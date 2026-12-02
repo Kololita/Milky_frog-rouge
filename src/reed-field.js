@@ -132,12 +132,45 @@ export function createReedField(scene){
  blades.colorSpace=THREE.SRGBColorSpace;
  blades.anisotropy=4;
  const material=new THREE.MeshStandardMaterial({map:blades,alphaTest:.45,alphaToCoverage:true,color:0xf2e9d6,side:THREE.DoubleSide,roughness:.87});
+ const bodies=[new THREE.Vector4(),new THREE.Vector4()];
+ const trails=[new THREE.Vector2(),new THREE.Vector2()];
+ let lastContactTime=-Infinity;
+ function trackContact(index,actor,radius,time){
+  const body=bodies[index],trail=trails[index];
+  if(!actor||!field.visible){body.w=0;return;}
+  const {x,z,height=0}=actor,dt=time-lastContactTime;
+  if(!body.w||dt<0||dt>.3||Math.hypot(x-body.x,z-body.y)>2)trail.set(x,z);
+  else {
+   const follow=1-Math.exp(-dt*7);
+   trail.x+=(x-trail.x)*follow;
+   trail.y+=(z-trail.y)*follow;
+  }
+  body.set(x,z,height,radius);
+ }
  material.onBeforeCompile=shader=>{
   shader.uniforms.reedClock=clock;
-  shader.vertexShader='uniform float reedClock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  shader.uniforms.reedBodies={value:bodies};
+  shader.uniforms.reedTrails={value:trails};
+  shader.vertexShader='uniform float reedClock; uniform vec4 reedBodies[2]; uniform vec2 reedTrails[2];\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    vec2 anchor=instanceMatrix[3].xz;
    float gust=.11+.09*sin(anchor.x*.42+anchor.y*.19-reedClock*1.6)+.026*sin(anchor.y*1.7-reedClock*2.3);
    vec2 wind=vec2(.91,.41); transformed.xz+=position.y*position.y*gust*vec2(dot(normalize(instanceMatrix[0].xz),wind),dot(normalize(instanceMatrix[2].xz),wind));
+   vec2 push=vec2(0.);
+   float stalkHeight=1.65*length(instanceMatrix[1].xyz);
+   for(int i=0;i<2;i++){
+    vec4 body=reedBodies[i];
+    if(body.w<=0.)continue;
+    vec2 path=body.xy-reedTrails[i];
+    float along=clamp(dot(anchor-reedTrails[i],path)/max(dot(path,path),.0001),0.,1.);
+    vec2 away=anchor-(reedTrails[i]+along*path);
+    float contact=(1.-smoothstep(.04,body.w,length(away)))*(1.-smoothstep(0.,stalkHeight,body.z));
+    vec2 direction=away+path*.65;
+    push+=contact*mix(.42,1.,along)*direction/max(length(direction),.07);
+   }
+   push/=max(1.,length(push));
+   float bend=pow(clamp(position.y/1.65,0.,1.),1.7);
+   transformed.xz+=bend*stalkHeight*.68*vec2(dot(instanceMatrix[0].xz,push)/dot(instanceMatrix[0].xz,instanceMatrix[0].xz),dot(instanceMatrix[2].xz,push)/dot(instanceMatrix[2].xz,instanceMatrix[2].xz));
+   transformed.y-=bend*.38*dot(push,push);
   `);
  };
  const reeds=new THREE.InstancedMesh(reed,material,4800);
@@ -163,5 +196,11 @@ export function createReedField(scene){
  reeds.count=count;
  reeds.userData.cameraOcclusion=false;
  field.add(reeds);
- return {root:field,boundaryRadius:reedFieldRadius,update(time,hero,foe){if(field.visible)clock.value=time;footsteps.update(time,hero,foe);}};
+ return {root:field,boundaryRadius:reedFieldRadius,update(time,hero,foe){
+  if(field.visible)clock.value=time;
+  trackContact(0,hero,.72,time);
+  trackContact(1,foe,.9,time);
+  lastContactTime=time;
+  footsteps.update(time,hero,foe);
+ }};
 }

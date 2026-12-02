@@ -4,8 +4,8 @@ import {tunable} from './tuning-registry.js';
 import {faceEnemy,steerEnemy} from './enemy-steering.js';
 import {ATTACK_PREVIEW_LEAD} from './attack-warning.js';
 import {COMBAT_DAMAGE_TYPES} from './combat-damage.js';
-export const SAMURAI_STATS=tunable('SAMURAI_STATS',{name:'武士',resistances:{normal:25,water:15,fire:20,electric:5,melee:15,ranged:10},visual:'samurai',model:'samurai',visualScale:1.35,bodyHeight:2.25,health:2200,attackPower:6,radius:.55,superArmor:false,impactResistance:1,speed:1.7,turnRate:Math.PI*100/180,windupTurnRate:Math.PI*65/180,turnResponse:5,turnAcceleration:12,noticeRange:40,stopDistance:1.85,approachTolerance:.04,reach:2.2,halfAngle:Math.PI*.45,motionMultiplier:4,startupResilience:1,impactLevel:2,windup:.6,recovery:1.6,respawn:5,spawn:{x:0,z:6},uiHeight:2.42});
-const cut=(label,windup,motionMultiplier,range,angle,lunge=0,swing=.26,startupResilience=3,motion='overhead',poseDamage=20,unblockable=false)=>new AttackMove({label,prepare:windup-swing,motionMultiplier,reach:range,halfAngle:(motion.includes('overhead')?75:angle)*Math.PI/180,lunge,swing,startupResilience,impactLevel:motion==='buried-overhead'?3:motion.includes('thrust')?2:startupResilience>=3?2:1,motion,poseDamage,unblockable,heightMin:motion==='round-sweep'?.1:motion.includes('thrust')?.65:motion.includes('overhead')?0:.45,heightMax:motion==='round-sweep'?.75:motion.includes('thrust')?1.4:motion.includes('overhead')?2.3:motion==='rising'?1.9:1.45});
+export const SAMURAI_STATS=tunable('SAMURAI_STATS',{name:'武士',resistances:{normal:25,water:15,fire:20,electric:5,melee:15,ranged:10},visual:'samurai',model:'samurai',visualScale:1.35,bodyHeight:2.25,health:1980,attackPower:6,radius:.55,superArmor:false,impactResistance:1,speed:1.7,turnRate:Math.PI*100/180,windupTurnRate:Math.PI*65/180,turnResponse:5,turnAcceleration:12,noticeRange:40,stopDistance:1.85,approachTolerance:.04,reach:2.2,halfAngle:Math.PI*.45,motionMultiplier:4,startupResilience:1,impactLevel:2,windup:.6,recovery:1.6,respawn:5,spawn:{x:0,z:6},uiHeight:2.42});
+const cut=(label,windup,motionMultiplier,range,angle,lunge=0,swing=.26,startupResilience=3,motion='overhead',poseDamage=18,unblockable=false)=>new AttackMove({label,prepare:windup-swing,motionMultiplier,reach:range,halfAngle:(motion.includes('overhead')?75:angle)*Math.PI/180,lunge,swing,startupResilience,impactLevel:motion==='buried-overhead'?3:motion.includes('thrust')?2:startupResilience>=3?2:1,motion,poseDamage,unblockable,heightMin:motion==='round-sweep'?.1:motion.includes('thrust')?.65:motion.includes('overhead')?0:.45,heightMax:motion==='round-sweep'?.75:motion.includes('thrust')?1.4:motion.includes('overhead')?2.3:motion==='rising'?1.9:1.45});
 export const SAMURAI_RECOVERY=tunable('SAMURAI_RECOVERY',{link:.32,settle:.36,extractMin:1,extractMax:2});
 // Each routine owns its base wait; phase modifiers apply once when it starts.
 export const SAMURAI_COMBOS=tunable('SAMURAI_COMBOS',{
@@ -15,11 +15,11 @@ export const SAMURAI_COMBOS=tunable('SAMURAI_COMBOS',{
 export const SAMURAI_PHASES=tunable('SAMURAI_PHASES',{
  phase1:{waitMultiplier:1},phase2:{healthThreshold:.75,waitMultiplier:.9},phase3:{healthThreshold:.4,waitMultiplier:.75},
 });
-export const SAMURAI_TRANSITION=tunable('SAMURAI_TRANSITION',{duration:5,strikeAt:2.2,radius:2.6,motionMultiplier:2,poseDamage:20,stunDuration:1,damageReduction:.4});
+export const SAMURAI_TRANSITION=tunable('SAMURAI_TRANSITION',{duration:5,strikeAt:2.2,radius:2.6,motionMultiplier:2,poseDamage:18,stunDuration:1,damageReduction:.4});
 export const SAMURAI_DISTANCE=tunable('SAMURAI_DISTANCE',{close:2.5,far:5,lightningChance:.5});
 const groundLightning=tunable('SAMURAI_GROUND_LIGHTNING',new AttackMove({...COMBAT_DAMAGE_TYPES.samuraiLightning,
  label:'雷击',motion:'ground-lightning',prepare:1,prepareOverride:1,swing:.18,reach:1,halfAngle:Math.PI,
- absoluteHeight:true,heightMin:0,heightMax:4,motionMultiplier:3,poseDamage:22,impactLevel:1,startupResilience:2}));
+ absoluteHeight:true,heightMin:0,heightMax:4,motionMultiplier:3,poseDamage:19.8,impactLevel:1,startupResilience:2}));
 export const samuraiWaitMultiplier=phase=>SAMURAI_PHASES[`phase${Math.max(1,Math.min(3,phase))}`].waitMultiplier;
 export const SAMURAI_EVADE=tunable('SAMURAI_EVADE',{range:2.7,chance:.28,baitDuration:1.4,cooldown:8,duration:.34,distance:1.7,counterPause:.42});
 const backstep=new MovementMove({label:'后闪',motion:'backstep',prepare:0,swing:.34,invulnerable:true});
@@ -28,14 +28,14 @@ export const SAMURAI_AIM=tunable('SAMURAI_AIM',{
   'buried-overhead':{rate:Math.PI*150/180,lockLead:.22},
 });
 export const SAMURAI_MOVES=tunable('SAMURAI_MOVES',{
-  double:[Object.assign(cut('二连斩 · 左斩',1.30,3.2,2.5,70,.35,.30,1,'double-left',26),{contactPhase:.35}),cut('二连斩 · 右返',.50,3.4,2.5,70,.35,.30,1,'double-right',28)],
-  quick:[Object.assign(cut('突刺斩 · 快斩',.64,3.2,2.2,75,.24,.26,1,'cross-right',24),{linkWait:.20}),cut('突刺斩 · 贯刺',.76,3.8,2.5,30,1.1,.30,1,'short-thrust',28,true)],
-  delay:[cut('慢刀 · 蓄势重斩',1.48,5.6,2.65,85,.7,.34,3,'overhead',40),cut('快刀 · 追击',.66,3.2,2.15,60,.25,.26,1,'short-thrust',22)],
-  mixed:[cut('慢刀 · 起手',1.04,3.4,2.3,70,.2,.30,3,'rising',30),cut('快刀 · 返斩',.64,2.8,2.2,70,.15,.26,1,'cross-right',24),cut('慢刀 · 压拍重斩',1.38,6,2.65,90,.45,.34,3,'overhead',38)],
-  thrust:[cut('突进 · 贯刺',1.02,4.8,2.35,28,3.1,.38,3,'long-thrust',32)],
-  sweep:[cut('慢刀 · 环身横扫',1.34,5,2.65,180,.1,.36,3,'round-sweep',36)],
-  heavy:[cut('特慢刀 · 钉地重斩',3.34,7,2.8,80,.35,.34,3,'buried-overhead',60,true)],
-  counter:[cut('后闪 · 反身贯刺',.74,5,2.6,28,2.65,.32,2,'counter-thrust',36,true)],
+  double:[Object.assign(cut('二连斩 · 左斩',1.30,3.2,2.5,70,.35,.30,1,'double-left',23.4),{contactPhase:.35}),cut('二连斩 · 右返',.50,3.4,2.5,70,.35,.30,1,'double-right',25.2)],
+  quick:[Object.assign(cut('突刺斩 · 快斩',.64,3.2,2.2,75,.24,.26,1,'cross-right',21.6),{linkWait:.20}),cut('突刺斩 · 贯刺',.76,3.8,2.5,30,1.1,.30,1,'short-thrust',25.2,true)],
+  delay:[cut('慢刀 · 蓄势重斩',1.48,5.6,2.65,85,.7,.34,3,'overhead',36),cut('快刀 · 追击',.66,3.2,2.15,60,.25,.26,1,'short-thrust',19.8)],
+  mixed:[cut('慢刀 · 起手',1.04,3.4,2.3,70,.2,.30,3,'rising',27),cut('快刀 · 返斩',.64,2.8,2.2,70,.15,.26,1,'cross-right',21.6),cut('慢刀 · 压拍重斩',1.38,6,2.65,90,.45,.34,3,'overhead',34.2)],
+  thrust:[cut('突进 · 贯刺',1.02,4.8,2.35,28,3.1,.38,3,'long-thrust',28.8)],
+  sweep:[cut('慢刀 · 环身横扫',1.34,5,2.65,180,.1,.36,3,'round-sweep',32.4)],
+  heavy:[cut('特慢刀 · 钉地重斩',3.34,7,2.8,80,.35,.34,3,'buried-overhead',54,true)],
+  counter:[cut('后闪 · 反身贯刺',.74,5,2.6,28,2.65,.32,2,'counter-thrust',32.4,true)],
 });
 function randomBetween(enemy,min,max){enemy.seed=(Math.imul(enemy.seed,1664525)+1013904223)>>>0;return min+(max-min)*enemy.seed/4294967296;}
 export function samuraiSequenceWait(enemy){
@@ -61,12 +61,12 @@ function windup(enemy){
 }
 export function samuraiSequence(name,phase=1){
  const sequence=(name==='lightning'?[groundLightning]:SAMURAI_MOVES[name]).map(move=>Object.assign(Object.create(Object.getPrototypeOf(move)),move));
- const follow=(motion,wait=.30)=>{const move=cut('追斩',wait+.28,3.4,2.5,75,.3,.28,1,motion,28);move.prepareOverride=wait;return move;};
+ const follow=(motion,wait=.30)=>{const move=cut('追斩',wait+.28,3.4,2.5,75,.3,.28,1,motion,25.2);move.prepareOverride=wait;return move;};
  if(name==='double'){
   sequence[0].prepareOverride=1;sequence[0].linkWait=.16;
   sequence[1].prepareOverride=.20;
   if(phase>=2){sequence[1].linkWait=.14;for(let i=0;i<3;i++){const move=follow(i%2?'cross-left':'cross-right',i===0?.36:.16);move.linkWait=.14;sequence.push(move);}}
-  if(phase>=3){const move=cut('终式 · 当头重劈',.86,6.5,2.8,85,.45,.36,3,'overhead',48);move.prepareOverride=.5;sequence.push(move);}
+  if(phase>=3){const move=cut('终式 · 当头重劈',.86,6.5,2.8,85,.45,.36,3,'overhead',43.2);move.prepareOverride=.5;sequence.push(move);}
  }else if(name!=='counter'&&name!=='lightning')for(let i=1;i<phase;i++)sequence.push(follow(i%2?'cross-right':'overhead',.35));
  if(phase>=2)for(const move of sequence)move.element='electric';
  sequence.recoveryWait=SAMURAI_COMBOS[name].recoveryWait*samuraiWaitMultiplier(phase);

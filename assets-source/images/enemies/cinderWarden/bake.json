@@ -1,0 +1,12 @@
+{
+  "source": "cinderWarden.glb",
+  "target": "cinderWarden_low.glb",
+  "resolution": 2048,
+  "alignmentScale": 0.9991290690885983,
+  "loops": 69612,
+  "textures": [
+    "basecolor",
+    "orm",
+    "normal"
+  ]
+}

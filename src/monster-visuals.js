@@ -189,7 +189,16 @@ export function createMonsterVisuals(parent){
    root.scale.y-=hop.compression;
   }
   entry.animate(e,battle.enemyTime,prep,strike,recover,hop);
-  for(const mat of entry.mats){mat.emissive.set('#eee4b1');mat.emissiveIntensity=Math.min(.7,e.flash*4);}
+  if(entry.model && battle.enemyStats.model==='cinderWarden')entry.model.scale.setScalar(battle.enemyStats.visualScale);
+  for(const mat of entry.mats){
+   if(mat.name.startsWith('CoalHeat')){
+    const phase=Number(mat.name.slice(-1))*2.1;
+    const t=battle.enemyTime;
+    const draft=e.state==='windup'&&e.move?.kind==='channel'?prep:0;
+    mat.emissiveIntensity=e.health>0?1.5+.52*Math.sin(t*2.6+phase)+.23*Math.sin(t*5.3-phase)+draft:0;
+    continue;
+   }
+   mat.emissive.set('#eee4b1');mat.emissiveIntensity=Math.min(.7,e.flash*4);}
   effects.get(entry.rigged?battle.enemyStats.model:battle.enemyStats.visual)
     .animate(e,battle.enemyTime,prep,strike,recover,entry.model,battle.rainZone);
   if(e.state==='dazed')root.rotation.z=.06*Math.sin(battle.enemyTime*9);

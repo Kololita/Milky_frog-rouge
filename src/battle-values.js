@@ -30,7 +30,7 @@ export const GUARD_TIERS=tunable('GUARD_TIERS',[
 ]);
 export const GUARD_STATS=tunable('GUARD_STATS',{halfAngle:Math.PI*75/180,lateDamageRatio:.30,breakMultiplier:1.2,breakStun:.8,counterDuration:5});
 // 0.7s preparation + 2.6s recovery = 3.3s, twice the former 1.65s cycle.
-export const ENEMY_STATS=tunable('ENEMY_STATS',{...COMBAT_DAMAGE_TYPES.punch,bodyHeight:1.55,heightMin:.35,heightMax:1,health:600,attackPower:5,superArmor:false,radius:.36,speed:1.05,turnRate:Math.PI/2,windupTurnRate:Math.PI*220/180,turnResponse:5,turnAcceleration:12,noticeRange:10,stopDistance:1.35,approachTolerance:.04,reach:1.55,halfAngle:Math.PI*65/180,motionMultiplier:2.4,poseDamage:20,startupResilience:0,impactLevel:1,windup:.7,recovery:2.6,settle:.3,respawn:3,spawn:{x:0,z:3.6}});
+export const ENEMY_STATS=tunable('ENEMY_STATS',{...COMBAT_DAMAGE_TYPES.punch,bodyHeight:1.55,heightMin:.35,heightMax:1,health:540,attackPower:5,superArmor:false,radius:.36,speed:1.05,turnRate:Math.PI/2,windupTurnRate:Math.PI*220/180,turnResponse:5,turnAcceleration:12,noticeRange:10,stopDistance:1.35,approachTolerance:.04,reach:1.55,halfAngle:Math.PI*65/180,motionMultiplier:2.4,poseDamage:18,startupResilience:0,impactLevel:1,windup:.7,recovery:2.6,settle:.3,respawn:3,spawn:{x:0,z:3.6}});
 export const IMPACT_LEVELS=tunable('IMPACT_LEVELS',{
   0:Object.freeze({stun:0,knockback:0}),
   1:Object.freeze({stun:.24,knockback:.12}),

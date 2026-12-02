@@ -4,7 +4,7 @@
 
 **源码 v0.5.0** · **Windows x64 安装版 v0.4.0**
 
-[查看 v0.5.0 源码](https://github.com/Kololita/Milky_frog-rouge/tree/v0.5.0) · [下载安装版](https://github.com/Kololita/Milky_frog-rouge/releases/download/v0.4.0/Naiwa-0.4.0-Setup-x64.exe) · [查看更新说明](https://github.com/Kololita/Milky_frog-rouge/releases/tag/v0.4.0)
+[查看当前源码](https://github.com/Kololita/Milky_frog-rouge/tree/main) · [下载安装版](https://github.com/Kololita/Milky_frog-rouge/releases/download/v0.4.0/Naiwa-0.4.0-Setup-x64.exe) · [查看更新说明](https://github.com/Kololita/Milky_frog-rouge/releases/tag/v0.4.0)
 
 ## 你会玩到什么
 
