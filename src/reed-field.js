@@ -1,3 +1,6 @@
+import {createFootWater} from './reed-foot-water.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {addWetland,bankDistance,streamCenter,streamWidth} from './reed-wetland.js';
 import * as THREE from 'three';
 
 const FIELD_RADIUS=16.5;
@@ -12,33 +15,12 @@ export function createReedField(scene){
  field.visible=false;
  scene.add(field);
  const clock={value:0};
- const land=new THREE.Mesh(new THREE.PlaneGeometry(150,150),new THREE.MeshStandardMaterial({color:'#555942',roughness:1}));
- land.rotation.x=-Math.PI/2;
- land.position.y=-.15;
- field.add(land);
- const surface=new THREE.MeshStandardMaterial({color:'#748076',roughness:.34,metalness:.2});
- surface.onBeforeCompile=shader=>{
-  shader.uniforms.reedClock=clock;
-  shader.vertexShader='varying vec2 fieldPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfieldPosition=position.xy;');
-  shader.fragmentShader='varying vec2 fieldPosition; uniform float reedClock;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   vec2 p=fieldPosition;
-   float distanceToBank=length(p*vec2(.84,1.));
-   float bank=smoothstep(5.8,7.3,distanceToBank+sin(p.x*.9)*.85+sin(p.y*.7)*.36);
-   float wave=sin(p.x*8.+p.y*4.+sin(p.y*2.-reedClock)*1.8-reedClock*2.2);
-   float detail=sin(p.x*28.+sin(p.y*21.)*2.)*sin(p.y*32.);
-   vec3 clay=vec3(.245,.216,.126)+detail*.035;
-   vec3 water=vec3(.27,.33,.30)+wave*.027+pow(.5+.5*wave,13.)*.038;
-   diffuseColor.rgb=mix(clay,water,bank);
-  `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.95,.22,bank);');
- };
- const clearing=new THREE.Mesh(new THREE.PlaneGeometry(110,110),surface);
- clearing.rotation.x=-Math.PI/2;
- clearing.receiveShadow=true;
- field.add(clearing);
+ const footsteps=createFootWater(field,clock,bankDistance);
+ const meadow=addWetland(field,clock,footsteps.impacts);
 
  // The foothills begin at the same contour used by the movement boundary.
  const mountain=new THREE.BufferGeometry();
- const positions=[],rockColors=[],indices=[];
+ const positions=[],rockColors=[],indices=[],ridgeUV=[];
  const rings=[0,2.4,6.8,11.4,20];
  const segments=112;
  const soil=new THREE.Color('#67634c'),rock=new THREE.Color('#777b70'),shade=new THREE.Color('#414b44');
@@ -46,8 +28,11 @@ export function createReedField(scene){
   const a=i/segments*Math.PI*2;
   const ridge=.52+.26*Math.sin(3*a+.6)+.15*Math.sin(9*a+.7)+.07*Math.sin(19*a);
   const radius=reedFieldRadius(a)+rings[j]+(j?Math.sin(17*a+j)*.65:0);
-  const height=[.02,.34+ridge*.55,1.4+ridge*5.8,1.6+ridge*7.8,.4+ridge][j];
-  positions.push(Math.cos(a)*radius,height,Math.sin(a)*radius);
+  const height=[.02,.34+ridge*.55,.7+ridge*2.5,1.1+ridge*3.3,.4+ridge][j];
+  const x=Math.cos(a)*radius,z=Math.sin(a)*radius;
+  const floodplain=THREE.MathUtils.smoothstep(bankDistance(x,z),.4,5.5);
+  positions.push(x,-.25+(height+.25)*floodplain,z);
+  ridgeUV.push(Math.cos(a)*radius*.24,Math.sin(a)*radius*.24);
   const color=soil.clone().lerp(rock,Math.min(1,height/4)).lerp(shade,.22*(.5+.5*Math.sin(i*2.1+j)));
   rockColors.push(color.r,color.g,color.b);
   if(j<rings.length-1){
@@ -57,37 +42,102 @@ export function createReedField(scene){
  }
  mountain.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
  mountain.setAttribute('color',new THREE.Float32BufferAttribute(rockColors,3));
+ mountain.setAttribute('uv',new THREE.Float32BufferAttribute(ridgeUV,2));
  mountain.setIndex(indices);
  mountain.computeVertexNormals();
- const ridgeMesh=new THREE.Mesh(mountain,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));
+ const ridgeMesh=new THREE.Mesh(mountain,new THREE.MeshStandardMaterial({map:meadow,vertexColors:true,roughness:1,side:THREE.DoubleSide}));
  ridgeMesh.userData.cameraOcclusion=false;
  field.add(ridgeMesh);
 
  let seed=29483;
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- const reed=new THREE.BufferGeometry();
- const vertices=[],colors=[];
- function triangle(a,b,c,color){vertices.push(...a,...b,...c);for(let i=0;i<3;i++)colors.push(color.r,color.g,color.b);}
- const stalk=new THREE.Color('#7c793e'),leaf=new THREE.Color('#8b8748'),plume=new THREE.Color('#e0c497');
- for(const angle of [0,Math.PI*.5]){
-  const dx=Math.cos(angle),dz=Math.sin(angle);
-  const point=(w,y)=>[w*dx+.11*y*y,y,w*dz];
-  triangle(point(-.018,0),point(.018,0),point(.012,1.12),stalk);
-  triangle(point(-.018,0),point(.012,1.12),point(-.012,1.12),stalk);
-  triangle(point(0,.36),point(.095,.52),point(.36,.77),leaf);
-  triangle(point(0,.67),point(-.08,.8),point(-.30,1.02),leaf);
-  triangle(point(-.035,1.07),point(.058,1.28),point(.14,1.53),plume);
-  triangle(point(-.035,1.07),point(.14,1.53),point(-.018,1.35),plume);
+ const treeMap=new THREE.TextureLoader().load('./textures/reed-field/trees.webp');
+ treeMap.colorSpace=THREE.SRGBColorSpace;
+ treeMap.anisotropy=4;
+ const treeMaterial=new THREE.MeshBasicMaterial({map:treeMap,alphaTest:.38,side:THREE.DoubleSide,vertexColors:true});
+ const placement=new THREE.Object3D();
+ const groundProbe=new THREE.Raycaster();
+ groundProbe.ray.direction.set(0,-1,0);
+ const treeCards=[];
+ // Horizontal trunk centres within the birch, oak, maple and willow atlas tiles.
+ const roots=[.483,.497,.457,.473];
+ for(let i=0;i<320;i++){
+  const a=random()*Math.PI*2,r=reedFieldRadius(a)+4+random()*13;
+  const x=r*Math.cos(a),z=r*Math.sin(a);
+  if(bankDistance(x,z)<1.5)continue;
+  const species=Math.floor(random()*4),h=2.6+random()**1.5*4.6;
+  const w=h*(.77+.24*random()),yaw=-a-Math.PI/2+(random()-.5)*.55;
+  let low=Infinity,high=-Infinity;
+  for(const side of [-1,0,1]){
+   const offset=side*w*.11;
+   groundProbe.ray.origin.set(x+Math.cos(yaw)*offset,16,z-Math.sin(yaw)*offset);
+   const hit=groundProbe.intersectObject(ridgeMesh,false)[0];
+   if(!hit){low=-Infinity;break;}
+   low=Math.min(low,hit.point.y);high=Math.max(high,hit.point.y);
+  }
+  if(!Number.isFinite(low)||high-low>.65)continue;
+  const card=new THREE.PlaneGeometry(w,h);
+  card.translate((.5-roots[species])*w,h*.5,0);
+  card.rotateY(yaw);card.translate(x,low-.14,z);
+  const uv=card.attributes.uv,brightness=.74+random()*.24,colors=[];
+  for(let k=0;k<uv.count;k++){
+   const v=uv.getY(k),light=brightness*(v?1:.70);
+   colors.push(light,light,light);
+   uv.setXY(k,((species%2)+.003+.994*uv.getX(k))*.5,((species<2?1:0)+.003+.994*v)*.5);
+  }
+  card.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  treeCards.push(card);
  }
- reed.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
- reed.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
- reed.computeVertexNormals();
- const material=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1});
+ const grove=new THREE.Mesh(mergeGeometries(treeCards),treeMaterial);
+ grove.name='坡地秋林';grove.userData.cameraOcclusion=false;field.add(grove);
+ const stoneShape=new THREE.IcosahedronGeometry(1,1);
+ const stones=new THREE.InstancedMesh(stoneShape,new THREE.MeshStandardMaterial({map:meadow,color:'#b6b6a4',roughness:.63}),120);
+ const wakeMaterial=new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,uniforms:{time:clock},
+  vertexShader:`varying vec2 p; varying float seed;
+   void main(){p=position.xy;seed=instanceMatrix[3].x;
+    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 p; varying float seed; uniform float time;
+   void main(){
+    float downstream=p.y+.33;
+    float crest=abs(p.x)-(.12+.28*downstream+.09*sin(7.*downstream+seed));
+    float band=exp(-1600.*crest*crest);
+    float fleck=.5+.5*sin(34.*downstream+sin(18.*p.x+seed)-4.*time);
+    float alpha=band*fleck*smoothstep(-.1,.06,downstream)*(1.-smoothstep(.1,.78,downstream));
+    gl_FragColor=vec4(.84,.88,.79,.54*alpha);
+    #include <colorspace_fragment>
+   }`
+ });
+ const wakes=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),wakeMaterial,stones.count);
+ wakes.count=0;wakes.renderOrder=2;wakes.userData.cameraOcclusion=false;
+ for(let i=0;i<stones.count;i++){
+  const z=(random()-.5)*31;
+  const x=streamCenter(z)+(random()<.5?-1:1)*streamWidth(z)*(.45+random()*.62);
+  const radius=.05+.17*random()**2;
+  placement.position.set(x,-.025,z);
+  placement.rotation.set(random()*.32,random()*6.28,random()*.18);
+  placement.scale.set(radius,radius*.46,radius*(.72+.6*random()));
+  placement.updateMatrix();stones.setMatrixAt(i,placement.matrix);
+  if(radius>.09 && bankDistance(x,z)<-.12){
+   placement.position.set(x,.009,z+.75*radius);
+   placement.rotation.set(-Math.PI/2,0,Math.PI);
+   placement.scale.set(radius*3.6,radius*5,1);
+   placement.updateMatrix();wakes.setMatrixAt(wakes.count++,placement.matrix);
+  }
+ }
+ stones.receiveShadow=true;field.add(stones,wakes);
+ const card=new THREE.PlaneGeometry(1.12,1.65,1,5).translate(.18,.825,0);
+ const reed=mergeGeometries([card,card.clone().rotateY(Math.PI*.5)]);
+ const blades=new THREE.TextureLoader().load('./textures/reed-field/susuki.webp');
+ blades.colorSpace=THREE.SRGBColorSpace;
+ blades.anisotropy=4;
+ const material=new THREE.MeshStandardMaterial({map:blades,alphaTest:.45,alphaToCoverage:true,color:0xf2e9d6,side:THREE.DoubleSide,roughness:.87});
  material.onBeforeCompile=shader=>{
   shader.uniforms.reedClock=clock;
   shader.vertexShader='uniform float reedClock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    vec2 anchor=instanceMatrix[3].xz;
-   transformed.x+=position.y*position.y*(.10*sin(reedClock*1.8+anchor.x*.44+anchor.y*.52)+.035*sin(reedClock*3.1+anchor.y));
+   float gust=.11+.09*sin(anchor.x*.42+anchor.y*.19-reedClock*1.6)+.026*sin(anchor.y*1.7-reedClock*2.3);
+   vec2 wind=vec2(.91,.41); transformed.xz+=position.y*position.y*gust*vec2(dot(normalize(instanceMatrix[0].xz),wind),dot(normalize(instanceMatrix[2].xz),wind));
   `);
  };
  const reeds=new THREE.InstancedMesh(reed,material,4800);
@@ -101,9 +151,10 @@ export function createReedField(scene){
   const x=Math.cos(a)*r,z=Math.sin(a)*r;
   for(let j=0;j<(interior?3:5);j++){
    pose.position.set(x+(random()-.5)*1.1,-.06,z+(random()-.5)*1.1);
+   if(bankDistance(pose.position.x,pose.position.z)<.12)continue;
    pose.rotation.y=random()*Math.PI*2;
    const size=interior?.11+random()*.14:.33+random()*.44;
-   pose.scale.set(size,size,size);
+   pose.scale.set(size*(.65+random()*.45),size,size);
    pose.updateMatrix();
    reeds.setMatrixAt(count,pose.matrix);
    reeds.setColorAt(count++,tint.setScalar(.68+random()*.32));
@@ -112,5 +163,5 @@ export function createReedField(scene){
  reeds.count=count;
  reeds.userData.cameraOcclusion=false;
  field.add(reeds);
- return {root:field,boundaryRadius:reedFieldRadius,update(time){if(field.visible)clock.value=time;}};
+ return {root:field,boundaryRadius:reedFieldRadius,update(time,hero,foe){if(field.visible)clock.value=time;footsteps.update(time,hero,foe);}};
 }

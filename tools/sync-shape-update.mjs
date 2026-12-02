@@ -9,7 +9,6 @@ const sections=new Map(raw.split(/^## /m).slice(1).map(block=>{
 const poolNames={armor:'护甲',weapon:'武器',accessory:'护符'};
 const rarities=['white','green','blue','purple','gold'];
 const catalog={},knownIds=new Set(),footprints=new Map();
-const legacyIds=new Set(Object.values(LEGACY_SHAPE_POOLS).flat().map(({id})=>id));
 function footprint(shape){
  const cells=shape.flatMap((row,y)=>[...row].flatMap((mark,x)=>mark==='.'?[]:[[x,y,mark]]));
  const variants=[];
@@ -33,7 +32,7 @@ for(const section of (sections.get('形状目录')??'').split(/^### /m).slice(1)
   if(!match)throw Error(`无效形状定义：${block.split('\n')[0]}`);
   const [,id,grid]=match;
   const shape=grid.split('\n');
-  if(knownIds.has(id)||legacyIds.has(id)||id.endsWith('-extra')||!/[#*]/.test(grid)||shape.some(row=>row.length!==shape[0].length)){
+  if(knownIds.has(id)||id.endsWith('-extra')||!/[#*]/.test(grid)||shape.some(row=>row.length!==shape[0].length)){
    throw Error(`形状重复或数据无效：${id}`);
   }
   const key=footprint(shape);
@@ -48,6 +47,7 @@ if(rarities.some(rarity=>!catalog[rarity]))throw Error('形状目录缺少品质
 const config={};
 for(const [type,name] of Object.entries(poolNames)){
  const grades=config[type]={};
+ const legacyIds=new Set((LEGACY_SHAPE_POOLS[type]??[]).map(({id})=>id));
  for(const block of (sections.get(name+'形状池')??'').split(/^### /m).slice(1)){
   const [rarity,...lines]=block.trim().split('\n');
   if(!rarities.includes(rarity)||grades[rarity])throw Error(`无效品质：${name} ${rarity}`);
@@ -55,7 +55,7 @@ for(const [type,name] of Object.entries(poolNames)){
   grades[rarity]=lines.filter(line=>line.trim()).map(line=>{
    const [,id,weightText]=line.trim().match(/^- `([\w-]+)` +(\d+(?:\.\d{1,2})?)$/)??[];
    const weight=Number(weightText);
-   if(!Object.hasOwn(catalog[rarity],id)||!(weight>0)||seen.has(id))throw Error(`无效或重复的池条目：${name} ${line}`);
+   if(!Object.hasOwn(catalog[rarity],id)||!(weight>0)||seen.has(id)||legacyIds.has(id))throw Error(`无效或重复的池条目：${name} ${line}`);
    seen.add(id);
    return {id,weight};
   });

@@ -12,7 +12,6 @@ export const SHAPE_CATALOG={
     "green-four-bar":["####"],
     "green-hinge-bridge":["##*##"],
     "green-diagonal-hook":["##.##","..*.."],
-    "green-diagonal-blank":["##.##","..#.."],
     "green-zig":[".##","##."],
     "green-cross":[".#.","###",".#."],
     "green-vacuum":[".#.","#.#",".#."],
@@ -20,9 +19,9 @@ export const SHAPE_CATALOG={
   blue:{
     "blue-block":["###","###"],
     "blue-guard":["#.#","###","#.#"],
-    "blue-split-hook":["#..","##.","#.#","#.#"],
+    "blue-split-flag":["#..","##.","###","#.."],
     "blue-stepped-spur":["#..","#.#","##.","#.."],
-    "blue-double-hinge":["#*#*##"],
+    "blue-double-hinge":["#*#*#"],
     "blue-diagonal-chain":["#....",".*...","..#..","...*.","....#"],
     "blue-diagonal-blank":["#....",".#...","..#..","...#.","....#"],
     "blue-fork":["####","#..#"],
@@ -64,22 +63,22 @@ export const SHAPE_CATALOG={
 export const AUTHORED_SHAPE_POOLS={
   armor:{
     "white":[{"id":"white-domino","weight":1.07},{"id":"white-elbow","weight":1.61},{"id":"white-bar","weight":1.59}],
-    "green":[{"id":"green-square","weight":1.05},{"id":"green-tee","weight":1.08},{"id":"green-hook","weight":1.07},{"id":"green-four-bar","weight":1.08},{"id":"green-hinge-bridge","weight":1.3},{"id":"green-diagonal-hook","weight":1.35},{"id":"green-diagonal-blank","weight":1.35}],
-    "blue":[{"id":"blue-block","weight":0.93},{"id":"blue-guard","weight":1.24},{"id":"blue-split-hook","weight":0.95},{"id":"blue-stepped-spur","weight":0.94},{"id":"blue-double-hinge","weight":0.92},{"id":"blue-diagonal-chain","weight":1.03},{"id":"blue-diagonal-blank","weight":1.03}],
+    "green":[{"id":"green-square","weight":1.05},{"id":"green-tee","weight":1.08},{"id":"green-hook","weight":1.07},{"id":"green-four-bar","weight":1.08},{"id":"green-hinge-bridge","weight":1.3},{"id":"green-diagonal-hook","weight":1.35}],
+    "blue":[{"id":"blue-block","weight":0.93},{"id":"blue-guard","weight":1.24},{"id":"blue-split-flag","weight":0.95},{"id":"blue-stepped-spur","weight":0.94},{"id":"blue-double-hinge","weight":0.8},{"id":"blue-diagonal-chain","weight":1.03},{"id":"blue-diagonal-blank","weight":1.03}],
     "purple":[{"id":"purple-offset-bridge","weight":1.47},{"id":"purple-step","weight":0.94},{"id":"purple-claw","weight":1.11},{"id":"purple-ring","weight":1.1},{"id":"purple-diagonal-wings","weight":1.04}],
     "gold":[{"id":"gold-s","weight":1.08},{"id":"gold-crown","weight":1.07},{"id":"gold-diagonal-star","weight":1.33},{"id":"gold-c","weight":0.86},{"id":"gold-cuirass","weight":1.5},{"id":"gold-bastion","weight":0.98}],
   },
   weapon:{
     "white":[{"id":"white-domino","weight":1.07},{"id":"white-bar","weight":1.59},{"id":"white-elbow","weight":1.61}],
-    "green":[{"id":"green-hook","weight":1.07},{"id":"green-zig","weight":1.09},{"id":"green-cross","weight":1.38},{"id":"green-four-bar","weight":1.08},{"id":"green-hinge-bridge","weight":1.3},{"id":"green-diagonal-hook","weight":1.35},{"id":"green-diagonal-blank","weight":1.35}],
-    "blue":[{"id":"blue-fork","weight":0.95},{"id":"blue-hook","weight":0.96},{"id":"blue-guard","weight":1.17},{"id":"blue-side-cross","weight":0.95},{"id":"blue-double-hinge","weight":0.95},{"id":"blue-diagonal-chain","weight":1.02},{"id":"blue-diagonal-blank","weight":1.02}],
+    "green":[{"id":"green-hook","weight":1.07},{"id":"green-zig","weight":1.09},{"id":"green-cross","weight":1.38},{"id":"green-four-bar","weight":1.08},{"id":"green-hinge-bridge","weight":1.3},{"id":"green-diagonal-hook","weight":1.35}],
+    "blue":[{"id":"blue-fork","weight":0.95},{"id":"blue-hook","weight":0.96},{"id":"blue-guard","weight":1.17},{"id":"blue-side-cross","weight":0.95},{"id":"blue-double-hinge","weight":0.8},{"id":"blue-diagonal-chain","weight":1.02},{"id":"blue-diagonal-blank","weight":1.02}],
     "purple":[{"id":"purple-gate","weight":1.12},{"id":"purple-river","weight":0.99},{"id":"purple-open-claw","weight":1.21},{"id":"purple-ring","weight":1.07},{"id":"purple-diagonal-wings","weight":1.04}],
-    "gold":[{"id":"gold-titan","weight":1.03},{"id":"gold-e","weight":1.15},{"id":"gold-crown","weight":1.13},{"id":"gold-c","weight":1.0},{"id":"gold-sword","weight":1.5},{"id":"gold-talons","weight":1.24}],
+    "gold":[{"id":"gold-titan","weight":1.03},{"id":"gold-e","weight":1.15},{"id":"gold-crown","weight":1.13},{"id":"gold-c","weight":1},{"id":"gold-sword","weight":1.5},{"id":"gold-talons","weight":1.24}],
   },
   accessory:{
     "white":[{"id":"white-single","weight":0.5},{"id":"white-domino","weight":1.07},{"id":"white-elbow","weight":1.61},{"id":"white-bar","weight":1.59}],
-    "green":[{"id":"green-tee","weight":1.08},{"id":"green-vacuum","weight":1.23},{"id":"green-zig","weight":1.09},{"id":"green-cross","weight":1.38},{"id":"green-four-bar","weight":1.08},{"id":"green-hinge-bridge","weight":1.3},{"id":"green-diagonal-hook","weight":1.35},{"id":"green-diagonal-blank","weight":1.35}],
-    "blue":[{"id":"blue-stair","weight":0.92},{"id":"blue-guard","weight":1.29},{"id":"blue-hook","weight":0.94},{"id":"blue-side-cross","weight":0.92},{"id":"blue-double-hinge","weight":0.92},{"id":"blue-diagonal-chain","weight":1.03},{"id":"blue-diagonal-blank","weight":1.03}],
+    "green":[{"id":"green-tee","weight":1.08},{"id":"green-vacuum","weight":1.23},{"id":"green-zig","weight":1.09},{"id":"green-cross","weight":1.38},{"id":"green-four-bar","weight":1.08},{"id":"green-hinge-bridge","weight":1.3},{"id":"green-diagonal-hook","weight":1.35}],
+    "blue":[{"id":"blue-stair","weight":0.92},{"id":"blue-guard","weight":1.29},{"id":"blue-split-flag","weight":0.94},{"id":"blue-side-cross","weight":0.92},{"id":"blue-double-hinge","weight":0.8},{"id":"blue-diagonal-chain","weight":1.03},{"id":"blue-diagonal-blank","weight":1.03}],
     "purple":[{"id":"purple-river","weight":0.92},{"id":"purple-bridge","weight":1.33},{"id":"purple-step","weight":0.9},{"id":"purple-ring","weight":0.94},{"id":"purple-diagonal-wings","weight":0.97}],
     "gold":[{"id":"gold-star","weight":1.48},{"id":"gold-crown","weight":1.07},{"id":"gold-e","weight":1.07},{"id":"gold-c","weight":0.92},{"id":"gold-pendant","weight":1.07}],
   },
@@ -328,6 +327,26 @@ export const LEGACY_SHAPE_POOLS={
       ],
       "weight": 1.23,
       "rarity": "gold"
+    },
+    {
+      "id": "green-diagonal-blank",
+      "rarity": "green",
+      "shape": [
+        "##.##",
+        "..#.."
+      ],
+      "weight": 1.35
+    },
+    {
+      "id": "blue-split-hook",
+      "rarity": "blue",
+      "shape": [
+        "#..",
+        "##.",
+        "#.#",
+        "#.#"
+      ],
+      "weight": 0.95
     }
   ],
   "weapon": [
@@ -535,6 +554,15 @@ export const LEGACY_SHAPE_POOLS={
       ],
       "weight": 1.13,
       "rarity": "gold"
+    },
+    {
+      "id": "green-diagonal-blank",
+      "rarity": "green",
+      "shape": [
+        "##.##",
+        "..#.."
+      ],
+      "weight": 1.35
     }
   ],
   "accessory": [
@@ -745,6 +773,26 @@ export const LEGACY_SHAPE_POOLS={
       ],
       "weight": 1.05,
       "rarity": "gold"
+    },
+    {
+      "id": "green-diagonal-blank",
+      "rarity": "green",
+      "shape": [
+        "##.##",
+        "..#.."
+      ],
+      "weight": 1.35
+    },
+    {
+      "id": "blue-hook",
+      "rarity": "blue",
+      "shape": [
+        "#..",
+        "##.",
+        "###",
+        "..#"
+      ],
+      "weight": 0.94
     }
   ]
 };

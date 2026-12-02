@@ -4,6 +4,7 @@ import {MONSTER_RULES,MOB_RULES,MOB_AI_DEFAULTS} from './monster-rules.js';
 import {updateMonster,reactToPressure} from './monster-ai.js';
 import {StatusEffects} from './status-effects.js';
 import {NO_RESISTANCES} from './combat-damage.js';
+import {attackLeapHeight} from './enemy-move.js';
 
 /** All enemy actors share lifecycle, crowd control, buffs and controller dispatch. */
 export class Monster{
@@ -34,6 +35,7 @@ export class Monster{
    this.state==='recover'&&this.move?.recoveryStrike&&!this.recoveryStrikeResolved;
   const actionDt=striking?dt*(battle.enemyAttackRate?.(this)??1):dt;
   this.elapsed+=actionDt;
+  this.height=(this.stats.height??0)+attackLeapHeight(this);
   if(this.state==='down'){if(battle.enemyTime>=this.downUntil-1e-9){this.state='rising';this.elapsed=0;}return;}
   if(this.state==='rising'){
    if(battle.enemyTime>=this.riseUntil-1e-9){this.state='idle';this.elapsed=0;this.throwVisual=null;this.turnVelocity=0;this.heading=Math.atan2(pose.x-this.x,pose.z-this.z);this.backThrowImmuneUntil=battle.time+BACK_THROW.regrabProtection;}

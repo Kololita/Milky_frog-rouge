@@ -7,7 +7,7 @@ def capture():
  if rig.animation_data:
   for t in rig.animation_data.nla_tracks:t.mute=True
  for action in bpy.data.actions:
-  if action.name not in ['Idle','Walk','Hurt','Death','CrossLeft','CrossRight','Overhead','Rising','RisingLeft','RisingRight','ShortThrust','LongThrust','RoundSweep','BuriedOverhead','Extract','DoubleLeft','DoubleRight','Backstep','CounterThrust','PhaseShift']:continue
+  if action.name not in ['Idle','Walk','WalkLeft','WalkRight','WalkBack','Hurt','Death','CrossLeft','CrossRight','Overhead','Rising','RisingLeft','RisingRight','ShortThrust','LongThrust','RoundSweep','BuriedOverhead','Extract','DoubleLeft','DoubleRight','Backstep','CounterThrust','PhaseShift']:continue
   rig.animation_data.action=action
   if action.slots:rig.animation_data.action_slot=action.slots[0]
   out=[]

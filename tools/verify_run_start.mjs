@@ -1,17 +1,61 @@
 import assert from 'node:assert/strict';
 import {Battle} from '../src/battle.js';
 import {PLAYER_STATS} from '../src/battle-values.js';
-import {createEquipmentMenu} from '../src/equipment.js';
+import {createEquipmentMenu,normalizeEquipmentLoadout} from '../src/equipment.js';
+import {AssemblyLoadout} from '../src/assembly-board.js';
 import {EQUIPMENT} from '../src/equipment-catalog.js';
-import {resolveEquipment} from '../src/equipment-rolls.js';
-import {rollLoot} from '../src/loot.js';
+import {resolveEquipment,rollEquipment,rollSeededEquipment} from '../src/equipment-rolls.js';
+import {EQUIPMENT_PASSIVES,RANDOM_PASSIVE_POOLS} from '../src/equipment-passives.js';
+import {createLootProtection,rollBattleLoot,rollLoot} from '../src/loot.js';
 import {RunProgress} from '../src/run-map.js';
 import {deriveSeed,seededRandom} from '../src/run-random.js';
 import {chooseElite,ENCOUNTER_POOLS} from '../src/encounter-formations.js';
 import {createRunStartUI,rollRunBoons,RUN_BOON_POOLS,runClasses} from '../src/run-start.js';
 import {createRunUI} from '../src/run-ui.js';
+import {createArenaMenu} from '../src/arena-menu.js';
+import {ENCOUNTERS} from '../src/encounters.js';
 
 const seed='001234567';
+for(const encounter of ENCOUNTERS.values()){
+ const members=encounter.members??[encounter.id];
+ if(!members.includes('lantern'))continue;
+ const battle=new Battle();
+ battle.reset(encounter.id);
+ assert.equal(battle.enemies.filter(enemy=>enemy.encounterId==='lantern').length,2,encounter.id);
+ assert.equal(battle.enemies.length,members.length);
+}
+for(const item of EQUIPMENT.filter(item=>Object.hasOwn(RANDOM_PASSIVE_POOLS,item.slot))){
+ const uniquePassives={'charm-empty-forge':{emptyForge:1},'charm-artisan':{artisan:1}};
+ const count=uniquePassives[item.id]?1:{white:0,green:1,blue:2,purple:3,gold:4}[item.rarity];
+ const roll=rollSeededEquipment(item.id,123);
+ const passives=resolveEquipment(item.id,roll).passives??{};
+ if(uniquePassives[item.id])assert.deepEqual(passives,uniquePassives[item.id]);
+ const singleSpecialist=item.rarity==='blue'&&Object.keys(passives).some(id=>id.endsWith('Specialist'));
+ assert.equal(Object.values(passives).reduce((a,b)=>a+b,0),singleSpecialist?1:count,item.id);
+ if(roll.passives)assert(Object.keys(roll.passives).every(id=>RANDOM_PASSIVE_POOLS[item.slot].includes(id)));
+}
+{
+ const id='fist-embergrip';
+ const repeated=rollEquipment(id,()=>0,()=>0);
+ assert.deepEqual(repeated.passives,{openingStrike:2});
+ const firstSpecialist=RANDOM_PASSIVE_POOLS.gloves.indexOf('fireSpecialist');
+ let draws=0;
+ const specialist=rollEquipment(id,()=>0,()=>{
+  draws++;
+  return (firstSpecialist+.1)/RANDOM_PASSIVE_POOLS.gloves.length;
+ });
+ assert.equal(draws,1);
+ assert.deepEqual(resolveEquipment(id,specialist).passives,{fireSpecialist:1});
+ const splitDraws=[0,.999];
+ const ordinary=rollEquipment(id,()=>0,()=>splitDraws.shift());
+ assert.deepEqual(ordinary.passives,{openingStrike:1,elementalFury:1});
+ assert.equal(EQUIPMENT_PASSIVES.fireSpecialist.max,1);
+ const restored=new AssemblyLoadout(JSON.parse(JSON.stringify(new AssemblyLoadout({rolls:{[id]:repeated}}).snapshot())));
+ const equipped=normalizeEquipmentLoadout({ultimate:'rage',installed:[id],rolls:restored.rolls});
+ const battle=new Battle();
+ battle.applyEquipment(equipped);
+ assert.equal(battle.passives.openingStrike,2);
+}
 const elites=ENCOUNTER_POOLS.elite;
 for(const previous of [null,...elites]){
  const eligible=elites.filter(id=>id!==previous),counts=new Map(eligible.map(id=>[id,0]));
@@ -40,7 +84,7 @@ for(const previous of [null,...elites]){
  saved.map.rows[next.layer].find(room=>room.id===next.id).encounter=first.encounter;
  assert.equal(RunProgress.restore(saved).selected.encounter,chosen);
 }
-assert.deepEqual(runClasses().map(item=>item.profession),['金龙','木龙','水龙','火龙','土龙','风龙','雨龙','雷龙','电龙']);
+assert.deepEqual(runClasses().map(item=>item.profession),['金之蛙','木之蛙','水之蛙','火之蛙','土之蛙','风之蛙','雨之蛙','雷之蛙','电之蛙']);
 assert.equal(RUN_BOON_POOLS.length,3);
 const boonSeeds=new Map();
 for(let n=0;n<80;n++){
@@ -55,13 +99,41 @@ for(let n=0;n<80;n++){
 assert.equal(boonSeeds.size,RUN_BOON_POOLS.flat().length);
 assert.throws(()=>new RunProgress(seed,{ultimate:'longarm',boon:'funds'}));
 assert.throws(()=>new RunProgress(seed,{ultimate:'rage',boon:'invalid'}));
+assert.equal(new RunProgress(seed,{ultimate:'rage'}).gold,50);
+{
+ let run=new RunProgress(boonSeeds.get('discount'),{ultimate:'rage',boon:'discount'});
+ run.gold=200;
+ const first=run.available()[0];first.type='shop';
+ assert(run.select(first.id)&&run.beginShop());
+ assert.deepEqual(['hinge','trim','potion'].map(key=>run.shopServicePrice(key)),[8,8,40]);
+ assert(run.payForService('hinge')&&run.payForService('potion'));
+ assert.equal(run.gold,152);
+ const offer=run.shopStock[0];assert(run.buy(offer.id));
+ assert.equal(run.gold,152-Math.round(offer.price*.8));
+ run=RunProgress.restore(JSON.parse(JSON.stringify(run.snapshot())));
+ assert(run.finishShop());
+ const second=run.available()[0];second.type='shop';
+ assert(run.select(second.id)&&run.beginShop());
+ assert.deepEqual(['hinge','trim','potion'].map(key=>run.shopServicePrice(key)),[16,8,60]);
+ const b=new Battle();b.reset('practice',run.playerModifiers);assert.equal(b.potionCapacity,5);
+ const glass=new RunProgress(boonSeeds.get('glass-cannon'),{ultimate:'rage',boon:'glass-cannon'});
+ for(let fight=0;fight<2;fight++){
+  b.reset('practice',{...glass.playerModifiers,profession:glass.startingUltimate});
+  assert.equal(b.maxHealth,b.profession.health/2);assert.equal(b.player.potions,0);
+  const baseline=b.playerDamage(2);
+  b.applyPlayerStatus(glass.battleStart().openingDamage);
+  assert.equal(b.playerDamage(2),baseline*2);
+  b.player.effects.update(998.99);assert.equal(b.glassCannonDamage,2);
+  b.player.effects.update(999);assert.equal(b.glassCannonDamage,1);
+ }
+}
 
 for(const item of runClasses())for(const boon of RUN_BOON_POOLS.flat()){
  const mapSeed=boonSeeds.get(boon.id);
  const run=new RunProgress(mapSeed,{ultimate:item.id,boon:boon.id});
  assert.equal(run.map.seed,mapSeed);
  assert.deepEqual(run.inventory,[item.id]);
- assert.equal(run.gold,boon.gold??0);
+ assert.equal(run.gold,boon.loseGold?0:50+(boon.gold??0));
  const restored=RunProgress.restore(JSON.parse(JSON.stringify(run.snapshot())));
  assert.equal(restored.startingUltimate,item.id);
  assert.equal(restored.startingBoon.id,boon.id);
@@ -70,8 +142,9 @@ for(const item of runClasses())for(const boon of RUN_BOON_POOLS.flat()){
   assert.equal(restored.status,'startingReward');
   assert.equal(restored.available().length,0);
   assert.deepEqual(restored.lootChoices,run.lootChoices);
-  assert.equal(restored.lootChoices.length,2);
+  assert.equal(restored.lootChoices.length,boon.reward.count);
   if(boon.reward.slot)assert(restored.lootChoices.every(id=>EQUIPMENT.find(i=>i.id===id).slot===boon.reward.slot));
+  if(boon.reward.rarity)assert(restored.lootChoices.every(id=>EQUIPMENT.find(i=>i.id===id).rarity===boon.reward.rarity&&EQUIPMENT.find(i=>i.id===id).slot!=='skill'));
   assert(restored.claimReward(restored.lootChoices[0]));
   assert.equal(restored.status,'map');
   assert.equal(restored.layer,0);
@@ -89,16 +162,21 @@ for(const item of runClasses())for(const boon of RUN_BOON_POOLS.flat()){
  assert.equal(menu.upgradeChoices().length,1);
  assert(menu.upgrade(item.id));
 
- battle.reset('practice',{runHealthBonus:boon.health??0});
- assert.equal(battle.maxHealth,PLAYER_STATS.health+(boon.health??0));
+ battle.reset('practice',restored.playerModifiers);
+ const expectedHealth=PLAYER_STATS.health*(boon.healthScale??1)+(boon.health??0);
+ assert.equal(battle.maxHealth,expectedHealth);
  assert.equal(battle.player.health,battle.maxHealth);
+ assert.equal(battle.maxPose,PLAYER_STATS.pose+(boon.pose??0));
+ assert.equal(battle.potionCapacity,boon.emptyPotions?0:4-(boon.potionCapacityLoss??0));
+ assert.equal(battle.player.potions,battle.potionCapacity);
+ assert.equal(battle.restPotionGain,Math.floor(battle.potionCapacity/2));
  battle.player.energy=100;
  assert(battle.beginUltimate());
  const ultimateEvent=item.id==='rage'?'rageStarted':item.id==='fistwind'?'fistwindStarted':'elementalUltimateStarted';
  assert(battle.takeEvents().some(event=>event.type===ultimateEvent&&(ultimateEvent!=='elementalUltimateStarted'||event.id===item.id)));
  battle.reset('raider');
- assert.equal(battle.maxHealth,PLAYER_STATS.health+(boon.health??0));
- battle.reset('practice',{runHealthBonus:0});
+ assert.equal(battle.maxHealth,expectedHealth);
+ battle.reset('practice',{runHealthBonus:0,runHealthScale:1});
  assert.equal(battle.maxHealth,PLAYER_STATS.health);
  menu.sandbox();
  assert(menu.selectUltimate(other.id));
@@ -251,9 +329,9 @@ for(const item of runClasses())for(const boon of RUN_BOON_POOLS.flat()){
  advance(thunder,.1);assert.equal(marked.health,970);assert.equal(marked.state,'dazed');assert.equal(marked.move,null);
  assert(Math.abs(marked.dazeUntil-thunder.enemyTime-1)<1e-8);
  advance(thunder,2.9);assert.equal(marked.health,970);
- advance(thunder,.1);assert.equal(marked.health,930);
- advance(thunder,2.9);assert.equal(marked.health,930);
- advance(thunder,.1);assert.equal(marked.health,880);assert.equal(thunder.enemy.health,1000);
+ advance(thunder,.1);assert.equal(marked.health,920);
+ advance(thunder,2.9);assert.equal(marked.health,920);
+ advance(thunder,.1);assert.equal(marked.health,850);assert.equal(thunder.enemy.health,1000);
  assert.equal(thunder.takeEvents().filter(event=>event.type==='elementalLightning').length,3);
 
  const electric=makeBattle('electric');
@@ -275,11 +353,11 @@ for(const item of runClasses())for(const boon of RUN_BOON_POOLS.flat()){
  advance(electric,.1);
  const linked=chain[2],x=linked.x;
  linked.act=(_battle,dt)=>{linked.x+=dt;};
- assert.equal(electric.enemyMovementRate(chain[0]),.4);
- assert.equal(electric.enemyMovementRate(chain[2]),.4);
+ assert.equal(electric.enemyMovementRate(chain[0]),.7);
+ assert.equal(electric.enemyMovementRate(chain[2]),.7);
  assert.equal(electric.enemyMovementRate(chain[3]),1);
  advance(electric,1/60);
- assert(Math.abs(linked.x-x-.4/60)<1e-8);
+ assert(Math.abs(linked.x-x-.7/60)<1e-8);
  assert(electric.beginUltimate(pose));assert.equal(electric.enemyMovementRate(linked),1);
 }
 
@@ -304,12 +382,40 @@ for(const item of runClasses())for(const boon of RUN_BOON_POOLS.flat()){
  const funded=new RunProgress(boonSeeds.get('funds'),{ultimate:'rage',boon:'funds'});
  assert(funded.select(funded.available()[0].id)&&funded.begin()&&funded.finish(true));
  assert(funded.lastGoldReward>=10&&funded.lastGoldReward<=20);
- assert.equal(funded.gold,70+funded.lastGoldReward);
+ assert.equal(funded.gold,130+funded.lastGoldReward);
 }
 for(const kind of ['monster','elite'])for(let n=0;n<100;n++){
  const options=rollLoot(kind,seededRandom(n),['rage']);
- assert.equal(options.length,2);
+ assert.equal(options.length,3);
  for(const id of options)assert.notEqual(EQUIPMENT.find(item=>item.id===id).slot,'ultimate');
+}
+{
+ const gearOnly=id=>EQUIPMENT.find(item=>item.id===id).slot!=='skill';
+ const protection=createLootProtection();
+ const miss=rollBattleLoot('elite',()=>0,()=>.5,[],protection);
+ assert(miss.guaranteedSkill&&miss.choices.length===3&&miss.choices.every(gearOnly));
+ const mob=rollBattleLoot('monster',()=>0,()=>0,[],protection,{guaranteedSkill:miss.guaranteedSkill});
+ assert(mob.guaranteedSkill&&mob.choices.every(gearOnly));
+ const guaranteed=rollBattleLoot('elite',()=>0,()=>.99,[],createLootProtection(),{guaranteedSkill:mob.guaranteedSkill});
+ assert(!guaranteed.guaranteedSkill&&guaranteed.choices.length===3);
+ assert(guaranteed.choices.slice(0,2).every(gearOnly)&&!gearOnly(guaranteed.choices[2]));
+ const skillDraws=[.1,.6,0];
+ const weightedSkill=rollBattleLoot('elite',()=>0,()=>skillDraws.shift(),[],createLootProtection());
+ assert.equal(weightedSkill.choices[2],'shield');
+ assert.equal(skillDraws.length,0);
+ const openingSkill=rollLoot('monster',()=>.6,[],createLootProtection(),{slot:'skill',count:1})[0];
+ assert.equal(EQUIPMENT.find(item=>item.id===openingSkill).rarity,'blue');
+ const rankProtection=createLootProtection();
+ const natural=rollBattleLoot('elite',()=>0,()=>.49,[],rankProtection);
+ assert(!gearOnly(natural.choices[2]));
+ assert.equal(rankProtection[EQUIPMENT.find(item=>item.id===natural.choices[2]).rarity],1);
+ const ownedSkills=EQUIPMENT.filter(item=>item.slot==='skill').map(item=>item.id);
+ assert(rollBattleLoot('elite',()=>0,()=>0,ownedSkills,createLootProtection(),{guaranteedSkill:true}).choices.every(gearOnly));
+ let run=new RunProgress(seed);run.guaranteedEliteSkill=true;
+ run=RunProgress.restore(JSON.parse(JSON.stringify(run.snapshot())));
+ const elite=run.available()[0];elite.type='elite';
+ assert(run.select(elite.id)&&run.begin()&&run.finish(true));
+ assert(!gearOnly(run.lootChoices[2])&&!run.guaranteedEliteSkill);
 }
 const legacy=new RunProgress(seed);
 legacy.select(legacy.available()[0].id);legacy.begin();legacy.finish(true);
@@ -349,12 +455,12 @@ for(const mapSeed of [undefined,seed]){
  assert.equal(elementLabel.textContent,'人物属性：火');
  closeDetail.click();
  const wind=roster.children[5],portrait=wind.children[1];
- assert.equal(wind.children[0].textContent,'风龙');
+ assert.equal(wind.children[0].textContent,'风之蛙');
  assert.match(wind.children[2].textContent,/^专属技能【拳风】：/);
  assert.equal(portrait.children[0].src,'/images/run-start/fistwind.png');
  portrait.click();
  assert(detail.open&&!classes.hidden&&boonScreen.hidden);
- assert.equal(title.textContent,'风龙');
+ assert.equal(title.textContent,'风之蛙');
  assert.equal(ultimateIcon.src,'/images/equipment/illustrated/fistwind.png');
  assert.equal(detailPortrait.src,'/images/run-start/fistwind.png');
  assert.match(description.textContent,/30秒/);
@@ -365,7 +471,7 @@ for(const mapSeed of [undefined,seed]){
  portrait.click();confirmClass.click();
  assert(classes.hidden&&!boonScreen.hidden);
  assert.equal(boonOptions.children.length,3);
- assert(confirm.disabled);
+ assert(!confirm.disabled);
  boonBack.click();assert(!classes.hidden&&boonScreen.hidden);
  assert(!detail.open);
  portrait.click();confirmClass.click();boonOptions.children[2].click();confirm.click();confirm.click();
@@ -375,7 +481,9 @@ for(const mapSeed of [undefined,seed]){
  if(mapSeed)assert.equal(actualSeed,mapSeed);
  assert.deepEqual(setup,{ultimate:'fistwind',boon:rollRunBoons(actualSeed)[2].id});
 }
-ui.open(seed);classBack.click();assert(classes.hidden);assert.equal(exits,1);assert.equal(starts.length,2);
+ui.open(seed);roster.children[3].children[1].click();confirmClass.click();confirm.click();
+assert.deepEqual(starts.at(-1),[seed,{ultimate:'rage',boon:null}]);
+ui.open(seed);classBack.click();assert(classes.hidden);assert.equal(exits,1);assert.equal(starts.length,3);
 
 function roomElement(tag){
  const node=element(),classes=new Set();
@@ -399,10 +507,11 @@ const roomDoc={body,createElement:roomElement,getElementById(id){
  return roomNodes.get(id);
 }};
 const room=id=>roomDoc.getElementById(id);
-let launch,awarded;
+let launch,awarded,potionPurchases=0;
 const runUI=createRunUI(roomDoc,{prepare(node,start){launch=start;},
  enterRest(){room('rest-screen').hidden=false;},
- award(item){awarded=item.id;},eventState:()=>({health:100,maxHealth:100,potions:6,capacity:6})});
+ award(item){awarded=item.id;},onPotionPurchased(){potionPurchases++;},
+ eventState:()=>({health:100,maxHealth:100,potions:4,capacity:4})});
 runUI.jump({type:'shop'});
 const shopNode=runUI.run.selected;
 const skillOffer=runUI.run.shopStock.find(({id})=>EQUIPMENT.find(item=>item.id===id).slot==='skill');
@@ -410,6 +519,11 @@ function findRoomElement(node,predicate){
  if(predicate(node))return node;
  for(const child of node.children){const match=findRoomElement(child,predicate);if(match)return match;}
 }
+const potionButton=findRoomElement(body,node=>node.className==='shop-potion-action');
+assert(!potionButton.disabled);potionButton.click();
+assert.equal(potionPurchases,1);assert.equal(runUI.run.gold,0);
+assert.equal(runUI.run.shopServicePrice('potion'),75);
+assert(findRoomElement(body,node=>node.className==='shop-potion-action').disabled);
 const skillPreview=findRoomElement(body,node=>node.className==='shop-skill-effects');
 assert(skillPreview?.open,'Shop skill effects should be visible before purchase');
 const effectLines=skillPreview.children[1].children.map(line=>line.children.map(part=>part.textContent).join(''));
@@ -460,7 +574,7 @@ runUI.tick({player:{health:100},allDefeated:true,enemies:[{}]});
 verifyMapRoundTrips('返回战利品');
 room('loot-choices').children[0].click();room('loot-confirm').click();
 assert.match(room('run-result-title').textContent,/\+1\d 金币|\+20 金币/);
-assert.equal(runUI.run.gold,70+runUI.run.lastGoldReward);
+assert.equal(runUI.run.gold,130+runUI.run.lastGoldReward);
 
 runUI.start(boonSeeds.get('spoils'),{ultimate:'rage',boon:'spoils'});
 assert(room('loot-dialog').open);
@@ -470,4 +584,42 @@ room('loot-choices').children[0].click();room('loot-confirm').click();
 assert.equal(awarded,startingId);
 assert.equal(runUI.run.status,'map');
 assert(!room('run-screen').hidden);
+runUI.start(boonSeeds.get('technique'),{ultimate:'rage',boon:'technique'});
+const [skillCard]=room('loot-choices').children;
+const [skillId]=runUI.run.lootChoices;
+assert(room('loot-dialog').open);
+assert.equal(room('loot-choices').children.length,1);
+assert(room('loot-confirm').disabled);
+skillCard.click();
+assert(!runUI.run.inventory.includes(skillId));
+assert(!room('loot-confirm').disabled);
+room('loot-confirm').click();
+assert(runUI.run.inventory.includes(skillId));
+assert.equal(runUI.run.status,'map');
+const activeRun=runUI.run;
+const originalRoom=activeRun.available()[0];
+room('run-map-canvas').children[activeRun.map.nodes.indexOf(originalRoom)].click();
+activeRun.gold=211;
+const inventoryBefore=[...activeRun.inventory], exitsBefore=[...originalRoom.next];
+assert(runUI.jump({type:'elite',encounter:'stonekeeper'}));
+assert.equal(runUI.run,activeRun);
+assert.equal(activeRun.selected,originalRoom);
+assert.deepEqual(originalRoom.next,exitsBefore);
+assert.equal(activeRun.gold,211);
+assert.deepEqual(activeRun.inventory,inventoryBefore);
+const restoredJump=RunProgress.restore(JSON.parse(JSON.stringify(activeRun.snapshot())));
+assert.equal(restoredJump.selected.encounter,'stonekeeper');
+launch();
+assert.equal(activeRun.status,'battle');
+assert(runUI.jump({type:'shop'}));
+assert.equal(activeRun.selected,originalRoom);
+assert.equal(activeRun.status,'shop');
+assert.deepEqual(activeRun.path,[]);
+assert.equal(activeRun.gold,211);
+let arenaSelection;
+const arena=createArenaMenu(roomDoc,{select:id=>{arenaSelection=id;}});
+assert.deepEqual(new Set(arena.entries.map(entry=>entry.id)),new Set(ENCOUNTERS.keys()));
+arena.setReady();
+arena.entries.find(entry=>entry.id==='double-spitter').button.click();
+assert.equal(arenaSelection,'double-spitter');
 console.log('RUN_START_VERIFIED: seeded pools, upgraded loot, shop navigation, shop/map location and battle gold display');

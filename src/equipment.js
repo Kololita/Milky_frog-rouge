@@ -16,8 +16,8 @@ export function normalizeEquipmentLoadout(loadout={}){
  // Old saves and direct combat tools may still supply category keys; the menu emits installed IDs.
  if(!Array.isArray(loadout.installed))return {...loadout};
  let skill=null;const installed=[...new Set(loadout.installed)].filter(id=>{const item=EQUIPMENT.find(item=>item.id===id&&item.slot!=='ultimate');if(!item)return false;if(item.slot==='skill'){if(skill)return false;skill=id;}return true;});
- const rolls=Object.fromEntries(installed.filter(id=>validEquipmentRoll(EQUIPMENT.find(i=>i.id===id),loadout.rolls?.[id])).map(id=>[id,{shapeId:loadout.rolls[id].shapeId}]));
- return {ultimate:loadout.ultimate,emptyCells:loadout.emptyCells,upgrades:loadout.upgrades??{},...(installed.length?{installed}:{}),...(skill?{skill}:{}),...(Object.keys(rolls).length?{rolls}:{})};
+ const rolls=Object.fromEntries(installed.filter(id=>validEquipmentRoll(EQUIPMENT.find(i=>i.id===id),loadout.rolls?.[id])).map(id=>[id,{...loadout.rolls[id]}]));
+ return {ultimate:loadout.ultimate,emptyCells:loadout.emptyCells,openCells:loadout.openCells,basicCells:loadout.basicCells,upgrades:loadout.upgrades??{},...(installed.length?{installed}:{}),...(skill?{skill}:{}),...(Object.keys(rolls).length?{rolls}:{})};
 }
 export function equipmentBonuses(value={}){
  const loadout=normalizeEquipmentLoadout(value),bonus={health:0,attack:0,regen:0,pose:0,attackSpeed:0,energyGain:0,range:0,potionHeal:0};
@@ -37,22 +37,26 @@ export function equipmentBonuses(value={}){
  bonus.potionHeal=potionMultiplier-1;bonus.resistances=combineResistances(...resistanceSources);return bonus;
 }
 /** The same aggregate used by combat; show installed skill separately from passive stats. */
-export function equipmentEffectSummary(value={}){
- const loadout=normalizeEquipmentLoadout(value),bonus=equipmentBonuses(loadout),rows=[];
+export function equipmentEffectSummary(value={},characterRows){
+ const loadout=normalizeEquipmentLoadout(value),rows=[];
  const emptyCells=loadout.emptyCells??0;
+ if(characterRows)rows.push(...characterRows);
+ else{
+ const bonus=equipmentBonuses(loadout);
  for(const [key,label,unit]of [['health','生命上限',''],['attack','攻击力',''],['pose','绷住上限',''],['regen','绷住恢复','/秒'],['attackSpeed','攻击速度','%'],['energyGain','能量获取','%'],['range','攻击距离','%'],['potionHeal','血瓶恢复量','%']]){
   const amount=bonus[key];if(Math.abs(amount)<1e-9)continue;
   rows.push({key,label,value:`${formatEquipmentBonus(unit==='%'?amount*100:amount)}${unit}`,negative:amount<0});
  }
  for(const [type,amount] of Object.entries(bonus.resistances))if(amount!==0)
   rows.push({key:type,label:RESISTANCE_LABELS[type],value:`${formatEquipmentBonus(amount)}%`,negative:amount<0});
+ }
  if(loadout.skill){const skill=resolveEquipment(loadout.skill,loadout.rolls?.[loadout.skill],loadout.upgrades?.[loadout.skill]);if(skill)rows.push({key:'skill',label:skill.name,value:equipmentDescription(skill)});}
  const ids=loadout.installed??Object.values(loadout).filter(id=>typeof id==='string');
  for(const [id,level]of Object.entries(passiveLevels(ids.map(id=>resolveEquipment(id,loadout.rolls?.[id],loadout.upgrades?.[id])).filter(Boolean)))){const passive=EQUIPMENT_PASSIVES[id];rows.push({key:`passive-${id}`,icon:passive.icon,label:passive.name,value:`等级 ${level}/${passive.max}`,tooltip:id==='emptyForge'?`${passive.effect(level)}
 当前增幅：生命 ${formatEquipmentBonus(2*emptyCells)} / 物理抗性${formatEquipmentBonus(emptyCells*EMPTY_FORGE_PHYSICAL_PER_CELL)}% / 攻击力 ${formatEquipmentBonus(.5*emptyCells)}`:passive.effect(level)});}
  return rows;
 }
-export function createEquipmentMenu(doc,win,{equip=()=>{},onOpen=()=>{},onClose=()=>{},canOpen=()=>true}={}){
+export function createEquipmentMenu(doc,win,{equip=()=>{},characterRows,onOpen=()=>{},onClose=()=>{},canOpen=()=>true}={}){
  const storage=win.naiwaSettings??win.localStorage,key='milk-heroes-assembly-v2';let owned=null,opened=false,model,fixedUltimate=null;
  let raw=null;try{raw=JSON.parse(storage?.getItem(key)??'null');}catch{}
  try{model=new AssemblyLoadout(raw??{});}catch{model=new AssemblyLoadout();}
@@ -81,7 +85,7 @@ export function createEquipmentMenu(doc,win,{equip=()=>{},onOpen=()=>{},onClose=
  function shapePreview(item){const cells=shapeCells(item.shape),size=shapeSize(cells),mini=doc.createElement('span');mini.className='equipment-shape-preview';mini.style.gridTemplateColumns=`repeat(${size.width},9px)`;mini.style.gridTemplateRows=`repeat(${size.height},9px)`;for(const [x,y]of cells){const square=doc.createElement('i');markPivot(square,item,x,y);square.style.gridColumn=String(x+1);square.style.gridRow=String(y+1);mini.append(square);}return mini;}
  function render(){
   if(!dialog)return;
-  if(effects){effects.replaceChildren();const rows=equipmentEffectSummary(model.loadout);if(!rows.length){const empty=doc.createElement('div');empty.className='equipment-effects-empty';empty.textContent='无';effects.append(empty);}let passiveHeading=false;for(const row of rows){if(row.key.startsWith('passive-')&&!passiveHeading){const heading=doc.createElement('div');heading.className='equipment-passives-heading';heading.textContent='附加被动';effects.append(heading);passiveHeading=true;}const line=doc.createElement('div'),label=doc.createElement('dt'),value=doc.createElement('dd');if(row.tooltip){line.title=row.tooltip;line.setAttribute('tabindex','0');line.setAttribute('aria-label',`${row.label} ${row.value}：${row.tooltip}`);}line.dataset.effect=row.key;line.className=row.key==='skill'?'equipment-effect-skill':row.negative?'is-negative':'';renderEquipmentText(doc,label,row.label,{lines:false});if(row.icon){const icon=doc.createElement("img");icon.className="equipment-effect-icon";icon.src=equipmentIconUrl(row.icon);icon.alt="";label.prepend(icon);}renderEquipmentText(doc,value,row.value);line.append(label,value);effects.append(line);}}
+  if(effects){effects.replaceChildren();const rows=equipmentEffectSummary(model.loadout,characterRows?.());if(!rows.length){const empty=doc.createElement('div');empty.className='equipment-effects-empty';empty.textContent='无';effects.append(empty);}let passiveHeading=false,talentHeading=false;for(const row of rows){if(row.key.startsWith('talent-')&&!talentHeading){const heading=doc.createElement('div');heading.className='equipment-passives-heading';heading.textContent='本局天赋';effects.append(heading);talentHeading=true;}if(row.key.startsWith('passive-')&&!passiveHeading){const heading=doc.createElement('div');heading.className='equipment-passives-heading';heading.textContent='附加被动';effects.append(heading);passiveHeading=true;}const line=doc.createElement('div'),label=doc.createElement('dt'),value=doc.createElement('dd');if(row.tooltip){line.title=row.tooltip;line.setAttribute('tabindex','0');line.setAttribute('aria-label',`${row.label} ${row.value}：${row.tooltip}`);}line.dataset.effect=row.key;line.className=row.key==='skill'?'equipment-effect-skill':row.negative?'is-negative':'';renderEquipmentText(doc,label,row.label,{lines:false});if(row.icon){const icon=doc.createElement("img");icon.className="equipment-effect-icon";icon.src=equipmentIconUrl(row.icon);icon.alt="";label.prepend(icon);}renderEquipmentText(doc,value,row.value);line.append(label,value);effects.append(line);}}
   slots.replaceChildren();const item=find(model.ultimate),wrap=doc.createElement('div'),title=doc.createElement('h3'),button=doc.createElement('button'),name=doc.createElement('p');title.textContent='大招';button.type='button';button.className='equipment-slot';button.disabled=Boolean(fixedUltimate);button.setAttribute('aria-label',fixedUltimate?'当前大招':'选择大招');if(item){button.setAttribute('data-rarity',item.rarity);button.append(image(item));}name.textContent=model.name();button.addEventListener('click',()=>choose('ultimate'));wrap.append(title,button,name);slots.append(wrap);
   const boardRows=model.mask().length,boardCols=model.mask()[0].length;
   if(board){board.style.gridTemplateColumns=`repeat(${boardCols},1fr)`;board.style.gridTemplateRows=`repeat(${boardRows},1fr)`;board.replaceChildren();for(let y=0;y<boardRows;y++)for(let x=0;x<boardCols;x++){const cell=doc.createElement('button');cell.type='button';cell.className='assembly-cell '+(model.mask()[y][x]==='#'?'is-open':'is-closed');cell.setAttribute('aria-label',`${x+1}列${y+1}行${model.mask()[y][x]==='#'?'开放':'未开放'}`);cell.dataset.x=String(x);cell.dataset.y=String(y);cell.addEventListener('click',()=>{if(suppressClick||!selected)return;const result=placeAt(selected,x,y);if(result.ok){selected=null;clearGhost();text('');commit();}else text(result.reason);});board.append(cell);}}
@@ -166,5 +170,5 @@ export function createEquipmentMenu(doc,win,{equip=()=>{},onOpen=()=>{},onClose=
  };
  get('equipment-add')?.addEventListener('click',()=>choose('equipment'));get('equipment-clear')?.addEventListener('click',()=>{api.clear();text('');});trash?.addEventListener('click',()=>{if(selected){api.remove(selected.id);selected=null;clearGhost();text('');}});
  startButton?.addEventListener('click',()=>{const start=startBattle;if(!opened||!start)return;api.close({starting:true});start();});get('equipment-close')?.addEventListener('click',()=>api.close());dialog?.addEventListener('cancel',event=>{event.preventDefault();api.close();});get('equipment-picker-close')?.addEventListener('click',()=>{picker.hidden=true;});
- render();equip(model.loadout);return api;
+ equip(model.loadout);render();return api;
 }

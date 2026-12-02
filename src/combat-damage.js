@@ -7,7 +7,7 @@ export function motionDamage(attacker,motionMultiplier,bonus=1){
 }
 import {tunable} from './tuning-registry.js';
 
-export const ELEMENTAL_DAMAGE=tunable('ELEMENTAL_DAMAGE',{furyPerLevel:.10,specialistConversion:.5,playerResistanceCap:99});
+export const ELEMENTAL_DAMAGE=tunable('ELEMENTAL_DAMAGE',{furyPerLevel:.15,specialistConversion:.5,playerResistanceCap:99});
 export const DAMAGE_DELIVERY={melee:'近战',ranged:'远程'};
 export const DAMAGE_ELEMENTS={normal:'普通',water:'水',fire:'火',electric:'电'};
 export const RESISTANCE_LABELS={normal:'物理抗性',water:'水抗性',fire:'火抗性',electric:'电抗性',melee:'近战抗性',ranged:'远程抗性'};

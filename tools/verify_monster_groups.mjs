@@ -84,6 +84,6 @@ for(let seed=0;seed<30;seed++){const r=new RunProgress(seed);r.ordinaryBattles=2
  g.tap('KeyQ');assert(g.read('targetLock.target===battle.nearestEnemy(player.position)'));
  g.read('battle.enemies[0].health=0;battle.enemies[0].state="dead"');g.tickFrames(1);assert.equal(g.read('runGame.run.status'),'battle');
  g.read('battle.enemies[1].health=0;battle.enemies[1].state="dead"');g.tickFrames(1);assert.equal(g.read('runGame.run.status'),'reward');
- assert(!g.read('inPractice'));assert.equal(g.hud.get('loot-choices').children.length,2);assert(g.read('enemyViews.every(v=>!v.group.visible)'));
+ assert(!g.read('inPractice'));assert.equal(g.hud.get('loot-choices').children.length,3);assert(g.read('enemyViews.every(v=>!v.group.visible)'));
 }
 console.log('MONSTER_GROUPS_VERIFIED: 2+ moves each; dual AI/rendering, support buff, damage, interruption, expiry, multi-hit, wave, collision, independent HUD and full-clear victory');

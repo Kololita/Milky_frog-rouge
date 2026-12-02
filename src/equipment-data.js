@@ -2,14 +2,14 @@ export const EQUIPMENT_DATA=[
   {id:'armor-tideweave',slot:'armor',name:'潮纹软甲',rarity:'blue',health:16,regen:1.5,passives:{elementalFury:1}},
   {id:'fist-embergrip',slot:'gloves',name:'余烬拳套',rarity:'blue',attackSpeed:.08,regen:1.2,passives:{elementalFury:1}},
   {id:'charm-sparkcoil',slot:'charm',name:'引电铜环',rarity:'blue',attack:1.1,pose:4,passives:{elementalFury:1}},
-  {id:'armor-stormmantle',slot:'armor',name:'雷纹披甲',rarity:'purple',physicalResistance:.06,regen:2,passives:{elementalFury:1,electricSpecialist:1}},
-  {id:'fist-tidebreaker',slot:'gloves',name:'破潮臂铠',rarity:'purple',attack:2.5,regen:1.8,passives:{elementalFury:1,waterSpecialist:1}},
+  {id:'armor-stormmantle',slot:'armor',name:'雷纹披甲',rarity:'purple',physicalResistance:.06,regen:2,passives:{elementalFury:1,electricSpecialist:1,poise:1}},
+  {id:'fist-tidebreaker',slot:'gloves',name:'破潮臂铠',rarity:'purple',attack:2.5,regen:1.8,passives:{elementalFury:1,waterSpecialist:1,reach:1}},
   {id:'charm-cinderlens',slot:'charm',name:'藏火棱镜',rarity:'purple',attackSpeed:.05,potionHeal:.10,passives:{elementalFury:2,fireSpecialist:1}},
   {id:'armor-triadcarapace',slot:'armor',name:'三相重铠',rarity:'gold',health:27,regen:3,passives:{elementalFury:2,impactImmunity:1,poise:1}},
   {id:'fist-triadforged',slot:'gloves',name:'三炼拳铠',rarity:'gold',attack:5,health:10,passives:{elementalFury:2,concentration:1,vigor:1}},
   {id:'charm-triadheart',slot:'charm',name:'三相之心',rarity:'gold',physicalResistance:.06,attack:1.5,passives:{elementalFury:2,energy:1,medicine:1}},
   {id:'charm-empty-forge',slot:'charm',name:'无相玉',rarity:'gold',passives:{emptyForge:1}},
-  {id:'charm-artisan',slot:'charm',name:'百炼刻印',rarity:'gold',regen:5,passives:{artisan:1,vigor:1}},
+  {id:'charm-artisan',slot:'charm',name:'百炼刻印',rarity:'purple',previousRarity:'gold',health:15,attackSpeed:.05,skipStatBudget:true,passives:{artisan:1}},
   {
     "id": "fist-dawn",
     "slot": "gloves",
@@ -38,13 +38,13 @@ export const EQUIPMENT_DATA=[
     "pose": 10,
     "attack": 2,
     "passives": {
-      "openingStrike": 1,
+      "openingStrike": 2,
       "golden": 1,
       "vigor": 1
     },
     "rarity": "gold",
     "icon": "armor-vanguard",
-    "description": "最大生命 +20，绷住上限 +10，攻击力 +2，附加被动：当头一棒+1、金钟护体+1、精神抖擞+1",
+    "description": "最大生命 +20，绷住上限 +10，攻击力 +2，附加被动：当头一棒+2、金钟护体+1、精神抖擞+1",
     "shape": [
       "###",
       "#..",
@@ -84,11 +84,11 @@ export const EQUIPMENT_DATA=[
     "passives": {
       "openingStrike": 1,
       "poise": 1,
-      "energy": 1
+      "sumo": 2
     },
     "rarity": "gold",
     "icon": "charm-tigerseal",
-    "description": "绷住上限 +15，攻击速度 +5%，附加被动：当头一棒+1、破绷抗性+1、能量精通+1",
+    "description": "绷住上限 +15，攻击速度 +5%，附加被动：当头一棒+1、破绷抗性+1、相扑手+2",
     "shape": [
       "..#..",
       ".###.",
@@ -254,7 +254,8 @@ export const EQUIPMENT_DATA=[
     "physicalResistance": 0.1,
     "passives": {
       "golden": 1,
-      "poise": 1
+      "poise": 1,
+      "impactImmunity": 1
     },
     "description": "最大生命 +35，绷住上限 +20，物理抗性+10%，附加被动：金钟护体+1、破绷抗性+1",
     "shape": [
@@ -364,7 +365,8 @@ export const EQUIPMENT_DATA=[
     "attack": 6,
     "passives": {
       "comeback": 1,
-      "reach": 1
+      "reach": 1,
+      "openingStrike": 1
     },
     "description": "最大生命 -20，攻击力 +6，附加被动：绝地反击+1、延锋+1",
     "shape": [
@@ -383,7 +385,8 @@ export const EQUIPMENT_DATA=[
     "attack": 4,
     "passives": {
       "vigor": 1,
-      "goldDuration": 1
+      "goldDuration": 1,
+      "concentration": 1
     },
     "description": "绷住上限 +15，攻击力 +4，附加被动：精神抖擞+1、余辉+1",
     "shape": [
@@ -402,11 +405,11 @@ export const EQUIPMENT_DATA=[
     "pose": 20,
     "attack": 6,
     "passives": {
-      "energy": 1,
       "reach": 1,
-      "poise": 1
+      "poise": 1,
+      "sumo": 2
     },
-    "description": "最大生命 +30，绷住上限 +20，攻击力 +6，附加被动：能量精通+1、延锋+1、破绷抗性+1",
+    "description": "最大生命 +30，绷住上限 +20，攻击力 +6，附加被动：延锋+1、破绷抗性+1、相扑手+2",
     "shape": [
       "###.#",
       "#.###",
@@ -516,7 +519,8 @@ export const EQUIPMENT_DATA=[
     "physicalResistance": 0.08,
     "passives": {
       "golden": 1,
-      "poise": 1
+      "poise": 1,
+      "comeback": 1
     },
     "description": "最大生命 +35，物理抗性+8%，附加被动：金钟护体+1、破绷抗性+1",
     "shape": [
@@ -536,7 +540,8 @@ export const EQUIPMENT_DATA=[
     "regen": 6,
     "passives": {
       "goldDuration": 2,
-      "poise": 1
+      "poise": 1,
+      "energy": 1
     },
     "description": "绷住上限 +20，绷住恢复 +6/秒，附加被动：余辉+2、破绷抗性+1",
     "shape": [
@@ -662,7 +667,8 @@ export const EQUIPMENT_DATA=[
     "regen": -1,
     "passives": {
       "golden": 1,
-      "sumo": 1
+      "sumo": 1,
+      "poise": 1
     },
     "description": "最大生命 +15，绷住恢复 -1/秒，附加被动：金钟护体+1、相扑手+1",
     "shape": [
@@ -681,7 +687,8 @@ export const EQUIPMENT_DATA=[
     "regen": 2,
     "passives": {
       "medicine": 1,
-      "poise": 1
+      "poise": 1,
+      "flasks": 1
     },
     "description": "绷住上限 +12，绷住恢复 +2/秒，附加被动：药理+1、破绷抗性+1",
     "shape": [
@@ -701,7 +708,8 @@ export const EQUIPMENT_DATA=[
     "physicalResistance": 0.06,
     "passives": {
       "impactImmunity": 2,
-      "golden": 1
+      "golden": 1,
+      "poise": 1
     },
     "description": "最大生命 +20，物理抗性+6%，附加被动：耐冲+2、金钟护体+1",
     "shape": [
@@ -720,7 +728,8 @@ export const EQUIPMENT_DATA=[
     "icon": "charm-lantern",
     "passives": {
       "vigor": 2,
-      "medicine": 1
+      "medicine": 1,
+      "goldDuration": 1
     },
     "description": "最大生命 +5，绷住上限 +10，附加被动：精神抖擞+2、药理+1",
     "pose": 10,
@@ -775,12 +784,12 @@ export const EQUIPMENT_DATA=[
     "health": 12,
     "regen": 1,
     "passives": {
-      "sumo": 1,
+      "sumo": 2,
       "comeback": 1,
       "poise": 1
     },
     "icon": "charm-earthring",
-    "description": "最大生命 +12，绷住恢复 +1/秒，附加被动：相扑手+1、绝地反击+1、破绷抗性+1",
+    "description": "最大生命 +12，绷住恢复 +1/秒，附加被动：相扑手+2、绝地反击+1、破绷抗性+1",
     "shape": [
       "..#..",
       ".###.",
@@ -814,7 +823,8 @@ export const EQUIPMENT_DATA=[
     "attackSpeed": 0.02,
     "passives": {
       "concentration": 1,
-      "goldDuration": 1
+      "goldDuration": 1,
+      "energy": 1
     },
     "icon": "charm-clearheart",
     "description": "最大生命 +12，攻击速度 +2%，附加被动：集中+1、余辉+1",
@@ -833,12 +843,12 @@ export const EQUIPMENT_DATA=[
     "physicalResistance": 0.04,
     "regen": 1,
     "passives": {
-      "concentration": 1,
+      "concentration": 2,
       "marksman": 1,
       "energy": 1
     },
     "icon": "armor-quietstorm",
-    "description": "绷住恢复 +1/秒，物理抗性+4%，附加被动：集中+1、射手潜能+1、能量精通+1",
+    "description": "绷住恢复 +1/秒，物理抗性+4%，附加被动：集中+2、射手潜能+1、能量精通+1",
     "shape": [
       "###",
       "#..",

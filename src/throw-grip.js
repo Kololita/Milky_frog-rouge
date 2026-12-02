@@ -1,6 +1,6 @@
 import {Vector3,Quaternion} from 'three';
 const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
-export const throwGripWeight=elapsed=>ease(elapsed/.18)*(1-ease((elapsed-.8)/.18));
+export const throwGripWeight=(elapsed,profile)=>ease(elapsed/.18)*(1-ease((elapsed-(profile?.gripRelease??.8))/(profile?.gripFade??.18)));
 /** Closed-form two-bone grips, with fixed outward elbow planes (no iterative jitter). */
 export function createThrowGrip(model,owner){
  const arms=['L','R'].map(side=>({upper:model.getObjectByName(`upper_arm${side}`),lower:model.getObjectByName(`forearm${side}`),hand:model.getObjectByName(`hand${side}`)}));
@@ -15,7 +15,7 @@ export function createThrowGrip(model,owner){
   bone.quaternion.copy(parent.invert().multiply(world));bone.updateWorldMatrix(false,true);
  }
  return {prepare,apply(state){
-  if(!state)return;const weight=throwGripWeight(state.elapsed);if(weight<=0)return;
+  if(!state)return;const weight=throwGripWeight(state.elapsed,state.carryProfile);if(weight<=0)return;
   const pose=state.sample.enemy;
   for(const {upper,lower,hand} of arms){
    if(!upper||!lower||!hand)continue;upper.updateWorldMatrix(true,true);

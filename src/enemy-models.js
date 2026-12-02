@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {loadModel} from './model-loading.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 
-export const ENEMY_MODEL_PROFILES=Object.freeze({raider:{motions:{jab:'Jab',hook:'Hook'},walkRate:1.8},shellbug:{motions:{charge:'Charge',spikes:'Spikes'},walkRate:2.2},lantern:{motions:{pulse:'Pulse',empower:'Empower',firebolt:'Firebolt'},walkRate:1.2},mirrorGuard:{revision:'mirror-guard-silver-fullshield-6',extra:['ParryPush'],feedbackClip:'ParryPush',motions:{'shield-thrust':'ShieldThrust',parry:'Parry',riposte:'Riposte','shield-throw':'ShieldThrow'},walkRate:1.6},scythemoth:{revision:'roster-v1',motions:{'cut-left':'CutLeft','cut-right':'CutRight',thrust:'Thrust',pounce:'Pounce'},walkRate:1.7},spitter:{revision:'roster-v1',motions:{shoot:'Shoot','tail-sweep':'TailSweep',retreat:'Retreat'},walkRate:1.8},samurai:{revision:'sarumai-lightning-phase-22',extra:['Extract','Backstep','PhaseShift'],extractionClip:'Extract',motions:{'double-left':'DoubleLeft','double-right':'DoubleRight','counter-thrust':'CounterThrust','cross-left':'CrossLeft','cross-right':'CrossRight',overhead:'Overhead',rising:'Rising','rising-left':'RisingLeft','rising-right':'RisingRight','short-thrust':'ShortThrust','long-thrust':'LongThrust','round-sweep':'RoundSweep','buried-overhead':'BuriedOverhead'},walkRate:1.35},stonekeeper:{revision:'stonekeeper-braced-inversion-10',motions:{smash:'Smash',sweep:'Sweep',quake:'Quake','rock-throw':'RockThrow','shoulder-rush':'ShoulderRush',stomp:'Stomp',uppercut:'Uppercut'},walkRate:1.1}});
+export const ENEMY_MODEL_PROFILES=Object.freeze({raider:{motions:{jab:'Jab',hook:'Hook'},walkRate:1.8},shellbug:{motions:{charge:'Charge',spikes:'Spikes'},walkRate:2.2},lantern:{motions:{pulse:'Pulse',empower:'Empower',firebolt:'Firebolt'},walkRate:1.2},mirrorGuard:{revision:'mirror-guard-silver-fullshield-6',extra:['ParryPush'],feedbackClip:'ParryPush',motions:{'shield-thrust':'ShieldThrust',parry:'Parry',riposte:'Riposte','shield-throw':'ShieldThrow'},walkRate:1.6},scythemoth:{revision:'roster-v1',motions:{'cut-left':'CutLeft','cut-right':'CutRight',thrust:'Thrust',pounce:'Pounce'},walkRate:1.7},spitter:{revision:'roster-v1',motions:{shoot:'Shoot','tail-sweep':'TailSweep',retreat:'Retreat'},walkRate:1.8},samurai:{revision:'sarumai-dojo-26',extra:['WalkLeft','WalkRight','WalkBack','Extract','Backstep','PhaseShift'],extractionClip:'Extract',motions:{'double-left':'DoubleLeft','double-right':'DoubleRight','counter-thrust':'CounterThrust','cross-left':'CrossLeft','cross-right':'CrossRight',overhead:'Overhead',rising:'Rising','rising-left':'RisingLeft','rising-right':'RisingRight','short-thrust':'ShortThrust','long-thrust':'LongThrust','round-sweep':'RoundSweep','buried-overhead':'BuriedOverhead'},walkRate:1.35},stonekeeper:{revision:'stonekeeper-earthsplit-boots-16',motions:{smash:'Smash',sweep:'Sweep',quake:'Quake',earthsplit:'Earthsplit','shoulder-rush':'ShoulderRush',stomp:'Stomp',uppercut:'Uppercut'},walkRate:1.1}});
 export const ENEMY_MODEL_IDS=Object.freeze(Object.keys(ENEMY_MODEL_PROFILES));
 const templates=new Map();
 export const hasEnemyModel=id=>templates.has(id);
@@ -32,12 +32,23 @@ export function enemyAnimationSample(id,e,time,hop=retreatHopPose(e)){
  if(id==='mirrorGuard'&&['thrown','down','rising','dazed'].includes(e.state))return {name:'Idle',phase:0};
  if(e.state==='dead')return {name:'Death',phase:clamp(e.elapsed/.65)};
  if(id==='samurai'&&e.state==='transition')return {name:'PhaseShift',phase:clamp(e.elapsed/Math.max(.01,e.transitionDuration))};
+ if(id==='samurai'&&e.move?.groundTarget&&['windup','recover'].includes(e.state)){
+  const phase=e.state==='windup'?.66*clamp(e.elapsed/e.hitAt)+.10*clamp((e.elapsed-e.hitAt)/e.swingDuration):.76+.24*clamp(e.elapsed/e.recovery);
+  return {name:'PhaseShift',phase};
+ }
  if(id==='samurai'&&e.state==='evade')return {name:'Backstep',phase:clamp(e.elapsed/Math.max(.01,e.evadeDuration??.34))};
  if(id==='samurai'&&e.state==='bait')return {name:'Walk',phase:(time*.65)%1};
  if(['hurt','knockback'].includes(e.state))return {name:'Hurt',phase:clamp(e.elapsed/Math.max(.1,e.stun??.4))};
  if(ENEMY_MODEL_PROFILES[id].feedbackClip&&e.move?.kind==='parry'&&time<(e.parryGlowUntil??-Infinity))return {name:ENEMY_MODEL_PROFILES[id].feedbackClip,phase:clamp((time-(e.parryFeedbackStart??time))/Math.max(.01,e.parryFeedbackDuration??.35))};
  if(ENEMY_MODEL_PROFILES[id].extractionClip&&e.state==='recover'&&e.extracting)return {name:ENEMY_MODEL_PROFILES[id].extractionClip,phase:clamp(e.elapsed/Math.max(.01,e.recovery))};
  if(id==='mirrorGuard'&&e.move?.motion==='shield-throw'&&e.state==='windup')return {name:'Parry',phase:.55};
+ if(id==='stonekeeper'&&e.move?.motion==='leaping-hammer'&&['windup','recover'].includes(e.state)){
+  const phase=e.state==='recover'?.70+.30*clamp(e.elapsed/.68)
+   :e.elapsed<e.telegraph?.17*clamp(e.elapsed/e.telegraph)
+   :e.elapsed<e.hitAt?.17+.455*clamp((e.elapsed-e.telegraph)/(e.hitAt-e.telegraph))
+   :.625+.075*clamp((e.elapsed-e.hitAt)/(e.windup-e.hitAt));
+  return {name:'Smash',phase};
+ }
  if(e.move?.kind==='parry'&&e.state==='windup')return {name:ENEMY_MODEL_PROFILES[id].motions[e.move.motion],phase:.55};
  if(e.move&&['windup','recover'].includes(e.state)){
   if(e.state==='recover'&&e.move.recoveryAnimation){
@@ -56,6 +67,7 @@ export function enemyAnimationSample(id,e,time,hop=retreatHopPose(e)){
 /** Cloned skeletons and materials keep simultaneous enemies independent. */
 export function createRiggedEnemy(id){
  const root=new THREE.Group();root.name=`${id}_low`;let model=null,mixer=null,actions=null,previous=null,lastTime=null;
+ let walkX,walkZ,walkActor,walkPhase=0,walkClip='Walk';
  const mats=[];
  function attach(){
   if(model||!templates.has(id))return;
@@ -76,7 +88,22 @@ export function createRiggedEnemy(id){
  return {root,mats,rigged:true,get ready(){attach();return Boolean(model);},get model(){return model;},get mixer(){return mixer;},
   animate(e,time,_prep,_strike,_recover,hop){
    attach();if(!model)return;
-   const sample=enemyAnimationSample(id,e,time,hop),action=actions.get(sample.name),delta=lastTime===null?0:Math.max(0,Math.min(.1,time-lastTime));lastTime=time;
+   const sample=enemyAnimationSample(id,e,time,hop),delta=lastTime===null?0:Math.max(0,Math.min(.1,time-lastTime));lastTime=time;
+   if(id==='samurai'){
+    if(sample.name==='Walk'){
+     const dx=e.x-walkX,dz=e.z-walkZ,distance=Math.hypot(dx,dz);
+     if(walkActor===e && delta>0 && distance>0.00001 && distance<1){
+      const sin=Math.sin(e.heading),cos=Math.cos(e.heading);
+      const lateral=dx*cos-dz*sin,forward=dx*sin+dz*cos;
+      walkClip=Math.abs(lateral)>Math.abs(forward)?(lateral>0?'WalkLeft':'WalkRight'):(forward<0?'WalkBack':'Walk');
+      walkPhase=(walkPhase+distance/.82)%1;
+     }
+     sample.name=walkClip;
+     sample.phase=walkPhase;
+    }else {walkClip='Walk';walkPhase=0;}
+    walkActor=e;walkX=e.x;walkZ=e.z;
+   }
+   const action=actions.get(sample.name);
    if(previous!==action){
     if(previous)previous.fadeOut(.08);
     action.reset().setEffectiveWeight(1).setEffectiveTimeScale(0).play();

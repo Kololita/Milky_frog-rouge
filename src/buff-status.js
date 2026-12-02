@@ -7,6 +7,7 @@ export function activeBuffs(battle){
  const buffs=[],add=(id,label,until=null,icon=id)=>buffs.push({id,label,until,icon});
  const integer=n=>Math.floor(n+1e-8);
  for(const effect of p.effects?.entries.values()??[])if(effect.type==='burn')add('burn','着火 · 持续失去生命，前滚扑灭',effect.until);
+ for(const effect of p.effects?.entries.values()??[])if(effect.type==='glassCannon')add('glass-cannon','玻璃大炮 · 伤害翻倍',effect.until,'attack');
  const levels=battle.passives??{};
  if(levels.vigor&&battle.invigorated)add('passive-vigor',`精神抖擞 · 伤害+${levels.vigor*5}%`,null,'attack');
  if(levels.comeback&&p.health<battle.maxHealth*.2)add('passive-comeback',`绝地反击 · 伤害+${levels.comeback*10}%`,null,'attack');

@@ -1,3 +1,4 @@
+import {createProfessionAppearance} from './profession-appearance.js';
 import {deriveSeed,seededRandom} from './run-random.js';
 import {GOLD_SKILLS,DEFAULT_GOLD_SKILL} from './gold-skills.js';
 import {createHingeWorkshop} from './hinge-workshop.js';
@@ -41,7 +42,7 @@ import {createEnemyView,createArenaView,BOSS_ARENA_RADIUS,createWaveView,createE
 import {createBattleHUD} from './battle-hud.js';
 import {dodgeInvulnerable} from './defense.js';
 import {RAGE_STATS,GUARD_TIERS,COMBAT_FPS,PLAYER_STATS} from './battle-values.js';
-import {canBackThrow,createBackThrowClip} from './back-throw.js';
+import {createBackThrowClip} from './back-throw.js';
 import {moveActorMotion} from './actor-collision.js';
 import {createThrowGrip} from './throw-grip.js';
 import {randomHomeArt} from './home-art.js';
@@ -50,6 +51,7 @@ import {createRestSite} from './rest-site.js';
 import {createRunUI} from './run-ui.js';
 import {createRunSaveStore} from './run-save.js';
 import {createHitboxView} from './hitbox-view.js';
+import {characterPanelRows} from './character-panel.js';
 import {createEquipmentMenu} from './equipment.js';
 import {createDeveloperSettings} from './developer-settings.js';
 
@@ -90,6 +92,7 @@ scene.add(grid);
 const player = new THREE.Group();
 player.userData.cameraOcclusion=false;
 scene.add(player);
+let professionAppearance;
 const modelPivot = new THREE.Group();
 player.add(modelPivot);
 const impactFeedback=new ImpactFeedback();
@@ -201,8 +204,8 @@ let readyCommand;
 let attackMotion = {}, dodgeMotion = {}, attackScale = 1, attackTravel = new THREE.Vector3();
 const gestures = [
   { name: 'Jump', code: 'Space' },
+  { name: 'Attack' },
   { name: 'Block', persistent: true },
-  { name: 'Attack', code: 'KeyJ' },
   { name: 'Hit', code: 'KeyK' },
   { name: 'Dodge' },
   { name: 'Blink', code: 'KeyB', overlay: true },
@@ -283,7 +286,6 @@ const settings=createSettings(document,window,{
     const mode=values.ui??'simple';
     const panel=document.getElementById?.('battle-hud');panel?.classList.toggle('detailed',mode==='detailed');
     if(panel)panel.style.display=mode==='none'?'none':'';
-    const feed=document.getElementById?.('battle-feed');if(feed)feed.style.display=mode==='detailed'?'':'none';
     resize(values);
   },
   onOpen(){exitActiveLaugh();clearInput();menuOpenedAt=performance.now()/1000;},
@@ -293,6 +295,7 @@ const settings=createSettings(document,window,{
 });
 let runGame;
 const equipmentMenu=createEquipmentMenu(document,window,{
+  characterRows:()=>characterPanelRows(battle),
   equip:loadout=>{battle.applyEquipment(loadout);battleHUD.update(battle);},
   canOpen:()=>!inPractice||battle.encounter.kind==='training',
   onOpen(){attackInputsHeld.clear();if(battle.counterCharge)cancelHeldCounterCharge();keys.clear();shiftTap.reset();blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});pointerX=undefined;menuOpenedAt=performance.now()/1000;},
@@ -318,7 +321,7 @@ function showHome(){
   if(!homeScreen)return;
   runGame?.abandon();restSite.close();document.getElementById('app').classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
-  clearInput();battle.reset('practice',{runHealthBonus:0,runGold:0,profession:null});arenaView.setMode('practice');returnToOrigin();inPractice=false;homeScreen.hidden=false;
+  clearInput();battle.reset('practice',{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0,runGold:0,profession:null,runTalents:null});arenaView.setMode('practice');returnToOrigin();inPractice=false;homeScreen.hidden=false;
   document.getElementById('app').classList.add('on-home');
   updateHomeRunButtons();
   clearCombatEffects();
@@ -331,7 +334,8 @@ function enterArena(mode='practice',{run=false,floor=0}={}){
   if(!run)runGame?.abandon();restSite.close();document.getElementById?.('app')?.classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
   const mapRun=run?runGame?.run:null;
-  settings.close();battle.reset(mode,{floor,runHealthBonus:mapRun?.startingBoon?.health??0,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??null});
+  const modifiers=mapRun?.playerModifiers??{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0};
+  settings.close();battle.reset(mode,{floor,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??null,runTalents:mapRun?.talents??null});
   if(mapRun)for(const enemy of battle.enemies)enemy.seed=deriveSeed(mapRun.seedFor('enemy-ai'),enemy.id);
   blinkRandom=mapRun?seededRandom(mapRun.seedFor('blink')):Math.random;
   blinkCountdown=nextBlinkDelay(blinkRandom);
@@ -377,17 +381,19 @@ runGame=createRunUI(document,{
   saveStore:runSave,
   getAssembly:()=>equipmentMenu.assembly,
   onSaveError:reportSaveError,
-  eventState:()=>({health:battle.player.health,maxHealth:battle.maxHealth,potions:battle.player.potions,capacity:battle.potionCapacity}),
+  eventState:()=>({health:battle.player.health,maxHealth:battle.maxHealth,potions:battle.player.potions,capacity:battle.potionCapacity,flaskRefillClaims:[...battle.flaskRefillClaims]}),
   applyEvent:effect=>{battle.player.health=effect.health;battle.player.potions=effect.potions;if(effect.item)equipmentMenu.grant(effect.item,effect.roll);battleHUD.update(battle);},
   onNew(save,progress){
-   equipmentMenu.startRun(save?.assembly??progress.startingAssembly,progress.inventory,{fixedUltimate:progress.startingUltimate});
-   battle.reset('practice',{floor:0,runHealthBonus:progress.startingBoon?.health??0,runGold:progress.gold,profession:progress.startingUltimate});
+   const assembly=save?.assembly??progress.startingAssembly;
+   equipmentMenu.startRun({...assembly,rolls:{...progress.equipmentRolls,...assembly?.rolls}},progress.inventory,{fixedUltimate:progress.startingUltimate});
+   battle.reset('practice',{floor:0,...progress.playerModifiers,runGold:progress.gold,profession:progress.startingUltimate});
+   battle.flaskRefillClaims=new Set(save?.player.flaskRefillClaims??battle.flaskEquipmentIds);
    if(save){
     const oldMax=save.player.maxHealth;
     const health=Number.isFinite(oldMax)&&oldMax>0?save.player.health/oldMax*battle.maxHealth:save.player.health;
     battle.player.health=Math.max(0,Math.min(battle.maxHealth,Math.round(health*100)/100));
     battle.player.potions=Math.max(0,Math.min(battle.potionCapacity,save.player.potions));
-   }else battle.player.potions=Math.max(0,battle.player.potions-(progress.startingBoon?.potionCost??0));
+   }
    battleHUD.update(battle);
    restoreStanding({clearKeys:true});
   },
@@ -398,9 +404,13 @@ runGame=createRunUI(document,{
    enterArena(node.encounter,{run:true,floor:node.layer+1});
    battle.player.health=Math.min(battle.maxHealth,health);
    battle.player.energy=opening.energy;battle.player.potions=potions;
+   battle.startTalentEncounter();
+   if(opening.openingDamage)battle.applyPlayerStatus(opening.openingDamage);
    if(opening.enemyHealthFactor!==1)for(const enemy of battle.enemies)enemy.health=enemy.maxHealth=Math.round(enemy.maxHealth*opening.enemyHealthFactor*100)/100;
   },
   enterRest:(leave,options)=>openRestSite(leave,options),
+  onPotionPurchased:progress=>{battle.runPotionCapacityDelta=progress.playerModifiers.runPotionCapacityDelta;battle.refillPotions(1);battleHUD.update(battle);},
+  awardTalent:talents=>{battle.applyRunTalents(talents);battleHUD.update(battle);},
   award:(item,roll,upgrade)=>equipmentMenu.grant(item.id,roll,upgrade),
   openInventory:()=>equipmentMenu.open(),
   openSettings:()=>settings.open(),
@@ -425,7 +435,7 @@ for(const [type,label] of Object.entries(NODE_LABELS)){
  }
  jumpSelect.append(group);
 }
-document.getElementById('developer-jump-go').addEventListener('click',()=>{if(!loaded)return;settings.close();equipmentMenu.close();tutorial.stop();restSite.close();clearInput();runGame.jump(jumpEntries[Number(jumpSelect.value)]);});
+document.getElementById('developer-jump-go').addEventListener('click',()=>{if(!loaded)return;settings.close();equipmentMenu.close({starting:true});tutorial.stop();restSite.close();clearInput();runGame.jump(jumpEntries[Number(jumpSelect.value)]);});
 
 const homeNewGame=document.getElementById('home-new-game'),homeContinue=document.getElementById('home-continue-game');
 const newGameDialog=document.getElementById('new-game-dialog'),discardGameDialog=document.getElementById('discard-game-dialog');
@@ -603,7 +613,6 @@ function controlKeyDown(event) {
 }
 function controlKeyUp(event) {
   if(battle.earthRoll||battle.earthExit){keys.delete(event.code);event.preventDefault();return;}
-  if(event.code==='KeyJ'&&!attackInputsHeld.size)releaseCounterCharge();
   if(settings.opened||equipmentMenu.opened)return;
   const dodgeKeys = isShift(event.code) ? shiftTap.release(event.code,performance.now(),keys) : null;
   keys.delete(event.code);
@@ -614,9 +623,9 @@ function controlKeyUp(event) {
 }
 function dispatchBinding(event,down,physical) {
   if(settings.opened||equipmentMenu.opened||!inPractice)return;
-  const code=settings.resolve(physical)??(physical==='ShiftRight'&&settings.values.bindings.ShiftLeft==='ShiftLeft'?'ShiftRight':null);
+  const code=settings.resolve(physical);
   if(!code)return;
-  if(code==='Mouse0'||code==='KeyJ'){
+  if(code==='Mouse0'){
     if(down)attackInputsHeld.add(physical);
     else attackInputsHeld.delete(physical);
   }
@@ -837,7 +846,7 @@ function restoreStanding({clearKeys=false,preserveCounter=false}={}) {
   battle.earthExit=null;
   modelPivot.visible=true;
   impactFeedback.reset();
-  impactRing.visible=false;
+  impactRingView.clear();
   pivot = undefined;
   turnTarget = null;
   modelPivot.rotation.y = 0;
@@ -1149,9 +1158,10 @@ function triggerGesture(spec, capturedAim = undefined) {
 }
 function canWalkForSprint(){return characterState.isFree&&!activeGesture&&!activeJump&&!activeDodge;}
 function tryStartBackThrow(){
-  if(!actions.BackThrow||!battle.enemies.some(e=>canBackThrow(battlePose(),e,battle.time)))return false;
+  const pose=battlePose();
+  if(!actions.BackThrow||!battle.backThrowTarget(pose))return false;
   restoreStanding({preserveCounter:true});
-  if(!battle.beginBackThrow(battlePose()))return false;
+  if(!battle.beginBackThrow(pose))return false;
   activeGesture={name:'BackThrow',action:actions.BackThrow};characterState.begin('BackThrow');
   currentAction=undefined;switchAction('BackThrow',true);actions.BackThrow.paused=true;return true;
 }
@@ -1327,7 +1337,7 @@ function updateBattle(dt) {
     }
     if(event.type==='backThrowCompleted')restoreStanding({preserveCounter:true});
     if(event.type==='enemyHit'&&event.label==='过肩背摔 · 坐砸'){
-      impactFeedback.trigger();impactRing.position.set(event.x,.008,event.z);
+      impactFeedback.trigger();impactRingView.trigger(event.x,event.z);
     }
     if(event.type==='potionStarted'){restoreStanding({preserveCounter:true});characterState.begin('Drink');activeGesture={name:'Drink',persistent:true,action:actions.Idle};}
     if(event.type==='potionUsed'||event.type==='potionInterrupted'){if(activeGesture?.name==='Drink')restoreStanding({preserveCounter:true});}
@@ -1395,6 +1405,7 @@ async function loadPlayer() {
     floorProbe=createFloorProbe(asset.model,{fullBody:true});
     rightHand=modelPivot.getObjectByName('handR');
     throwGrip=createThrowGrip(asset.model,player);
+    professionAppearance=createProfessionAppearance(asset.model,bounds);
     playerEffects.bind({
       model:asset.model,pivot:modelPivot,actions,rightHand,
       clips:asset.animations??Object.values(actions).map(action=>action.getClip()),
@@ -1566,6 +1577,7 @@ renderer.setAnimationLoop(time => {
   }
   if(equipmentMenu.opened&&tutorial.active)tutorial.update(tutorialState(),[],battle);
   if(settings.opened||equipmentMenu.opened){previousTime=time;nextFrameAt=time;return;}
+  professionAppearance?.set(battle.professionId);
   if(restSite.opened){
     previousTime=time;nextFrameAt=time;
     restSite.update(camera,time/1000);renderer.render(scene,camera);return;
@@ -1581,11 +1593,12 @@ renderer.setAnimationLoop(time => {
   profile?.begin(time);
   const combatStart = profile && performance.now();
   impactFeedback.update(dt);
+  impactRingView.update(dt);
   let battleEvents=[];
   if (loaded) {
     playerEffects.preparePose(throwGrip?.prepare);
     battle.debugHitboxes=Boolean(settings.values.hitboxes);
-    const raging=battle.isRaging(),attackSpeed=PLAYER_STATS.attackSpeed*(1+(battle.gear?.attackSpeed??0))*(raging?RAGE_STATS.attackSpeed:1);
+    const attackSpeed=battle.attackSpeedMultiplier;
     battleFrameTime=battle.enemyTime+dt;
     const earthControlled=Boolean(battle.earthRoll||battle.earthExit);
     if(!earthControlled)updateControlState(time/1000);
@@ -1613,10 +1626,10 @@ renderer.setAnimationLoop(time => {
       if(sample.landed && !activeAirAttack.impacted) {
         activeAirAttack.impacted=true;
         impactFeedback.trigger();
-        impactRing.position.set(player.position.x,.008,player.position.z);
+        impactRingView.trigger(player.position.x,player.position.z);
       }
     } else if(activeGesture && isAttack(activeGesture.name)) {
-      const intervalScale=PLAYER_STATS.attackInterval*(raging?RAGE_STATS.attackInterval:1);
+      const intervalScale=battle.attackIntervalMultiplier;
       activeGesture.action.setEffectiveTimeScale(attackRate(activeGesture.name,activeGesture.action.time,attackSpeed,intervalScale,battle.chargeTimeScale));
       activeGesture.action.time=advanceAttackTime(activeGesture.name,activeGesture.action.time,dt,attackSpeed,intervalScale,battle.chargeTimeScale);
     }
@@ -1651,7 +1664,7 @@ renderer.setAnimationLoop(time => {
       modelPivot.position.y+=desired-(floorProbe()-player.position.y);
       player.updateMatrixWorld(true);
     }
-    if(activeGesture && isAttack(activeGesture.name) && attackCanFinish(activeGesture.name,activeGesture.action.time,commandBuffer.has(activeGesture.name),PLAYER_STATS.attackInterval*(raging?RAGE_STATS.attackInterval:1))) {
+    if(activeGesture && isAttack(activeGesture.name) && attackCanFinish(activeGesture.name,activeGesture.action.time,commandBuffer.has(activeGesture.name),battle.attackIntervalMultiplier)) {
       completeAttack(time/1000);
     }
     if(canDodgeFromHit()&&commandBuffer.pending?.name==='Dodge')readyCommand=commandBuffer.take('Hit');
@@ -1680,7 +1693,6 @@ renderer.setAnimationLoop(time => {
   }
   profile?.mark('combatMs', performance.now() - combatStart);
   orbit.distance=advanceZoom(orbit.distance,targetDistance,dt);
-  impactRingView.update(impactFeedback.elapsed);
   updateCamera(dt);
   playerEffects.updateSkills(battle,camera,battleEvents,activeGesture,currentAction,!activeGesture&&!activeDodge&&!activeJump,dt);
   battleHUD.updateTarget(battle,camera,settings.values.ui!=='none');
@@ -1697,7 +1709,7 @@ renderer.setAnimationLoop(time => {
 
   const waterStart = profile && performance.now();
   profile?.beginPass('gpuWaterMs');
-  arenaView.reedField.update(battle.enemyTime);
+  arenaView.reedField.update(battle.enemyTime,arenaView.reedField.root.visible?battlePose():null,battle.enemy);
   const waterSteps = arenaView.boiler.update(battle,player.position,settings.values.bindings,camera);
   profile?.endPass('gpuWaterMs');
   profile?.mark('waterMs', performance.now() - waterStart);

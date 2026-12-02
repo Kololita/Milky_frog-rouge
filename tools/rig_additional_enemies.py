@@ -123,7 +123,7 @@ def build(name):
     for j in range(count):bone(f'finger_{side}_{digit}_{j}',points[j],points[j+1],'hand_'+side if j==0 else f'finger_{side}_{digit}_{j-1}')
   for side,s in [('L',-1),('R',1)]:
    bone('thigh_'+side,(s*.23,0,.78),(s*.28,-.04,.45),'pelvis');bone('shin_'+side,(s*.28,-.04,.45),(s*.34,0,.17),'thigh_'+side);bone('foot_'+side,(s*.34,0,.17),(s*.34,-.32,.12),'shin_'+side)
-  clips=['Idle','Walk','Smash','Sweep','Quake','RockThrow','ShoulderRush','Stomp','Uppercut','Hurt','Death']
+  clips=['Idle','Walk','Smash','Sweep','Earthsplit','Quake','RockThrow','ShoulderRush','Stomp','Uppercut','Hurt','Death']
  data=bpy.data.armatures.new(name+'_skeleton');rig=bpy.data.objects.new(name+'_rig',data);bpy.context.collection.objects.link(rig);bpy.context.view_layer.objects.active=rig;rig.select_set(True);mesh.select_set(False);bpy.ops.object.mode_set(mode='EDIT')
  for n,(a,b,parent) in bones.items():
   eb=data.edit_bones.new(n);eb.head=a;eb.tail=b
@@ -216,6 +216,16 @@ def build(name):
   locked_report=json.dumps({'sourceVertices':len(fist_vertices),'restPositions':[[surface[i].x,surface[i].z,-surface[i].y]for i in fist_vertices]},indent=2)
   (ROOT/'output/enemy-models/stonekeeper-locked-fist.json').write_text(locked_report)
   (EDIT/'stonekeeper-locked-fist.json').write_text(locked_report)
+  # Let the boot follow the ankle tightly while keeping a soft blend at the cuff.
+  for i,v in enumerate(mesh.data.vertices):
+   x,_,z=v.co
+   if not .17<abs(x)<.66 or z>=.22:continue
+   foot='foot_L' if x<0 else 'foot_R'
+   if weights[i].get(foot,0)<.25:continue
+   blend=smooth((.22-z)/.10)
+   w={bone:value*(1-blend) for bone,value in weights[i].items()}
+   w[foot]=w.get(foot,0)+blend
+   weights[i]=w
  for i,w in enumerate(weights):
   for n,v in w.items():groups[n].add([i],v,'REPLACE')
  mesh.parent=rig;mod=mesh.modifiers.new('Armature','ARMATURE');mod.object=rig
@@ -304,12 +314,17 @@ def build(name):
    pb=rig.pose.bones[n];pb.rotation_quaternion=Quaternion().slerp(pb.rotation_quaternion,weight);pb.location=(0,0,0)
   rig.pose.bones['elbow_'+side].rotation_quaternion=rig.pose.bones[lower].rotation_quaternion.copy()
   bpy.context.view_layer.update()
- def crouch(amount,lean,yaw):
+ def crouch(amount,lean,yaw,shift=0,right_step=None):
   pelvis=rig.pose.bones['pelvis'];matrix=pelvis.matrix.copy();matrix.translation.z-=amount;matrix.translation.y-=amount*.22;pelvis.matrix=matrix
+  if shift:
+   matrix.translation.x+=shift;pelvis.matrix=matrix;bpy.context.view_layer.update()
+  if right_step:
+   matrix.translation.y+=right_step.y*.56;pelvis.matrix=matrix;bpy.context.view_layer.update()
   rotate('spine',(0,0,1),yaw);rotate('chest',(1,0,0),lean)
   for side in ['L','R']:
    thigh,shin,foot=[n+'_'+side for n in ['thigh','shin','foot']]
    ankle=bones[foot][0];s=-1 if side=='L' else 1
+   if side=='L' and right_step:ankle=ankle+right_step
    _,end=bend_limb(thigh,shin,ankle,(s*.44,-.65,.42))
    rig.pose.bones[foot].matrix=Matrix.Translation(end)@rest[foot].to_3x3().to_4x4()
    bpy.context.view_layer.update()
@@ -432,6 +447,32 @@ def build(name):
      grip_hand('R',support_target,(1.15,-.35,1.40),weight)
     else:
      arm('R',V(arms['R'][2]).lerp(V((.72,-.52,1.18)),ready*(1-back)),(1.15,-.1,1.4),weight)
+   if action=='Earthsplit':
+    draw=smooth(t/.45);drive=smooth((t-.45)/.175);lift=smooth((t-.70)/.25);reset_weight=smooth((t-.86)/.14)
+    # This rig labels the anatomical right side L. Drive off the right foot before passing the weight forward.
+    stride=smooth((t-.49)/.125)
+    settle=smooth((t-.82)/.15)
+    step=V((0,-.54*stride*(1-settle),.14*4*stride*(1-stride)+.09*4*settle*(1-settle)))
+    crouch((.20*draw-.13*drive+.27*drive*drive)*(1-lift),
+           (-.10*draw+.85*drive)*(1-lift),
+           (-.75*draw+1.03*drive)*(1-lift),
+           (-.19*draw+.32*drive)*(1-lift),step)
+    shaft_rest=(bones['hammer'][1]-bones['hammer'][0]).normalized()
+    backswing=V((-.81,.45,.38)).normalized()
+    # Sweep from behind the left side and over the front before driving the head down.
+    sweep=smooth(drive/.62)
+    shaft=shaft_rest.lerp(backswing,draw).lerp(V((-.17,-.94,.29)).normalized(),sweep)
+    shaft=shaft.lerp(V((0,-math.cos(math.pi/12),-math.sin(math.pi/12))),smooth((drive-.38)/.62))
+    shaft=shaft.lerp(shaft_rest,lift).normalized()
+    grip=V((-.89,.01,1.28)).lerp(V((-.76,.21,1.43)),draw).lerp(V((-.20,-.87,.59)),drive)
+    grip.z+=.53*math.sin(math.pi*lift)
+    grip=grip.lerp(V((-.89,.01,1.28)),reset_weight)
+    weight=smooth(t/.18)*(1-reset_weight)
+    centre=grip_hand('L',grip,(-1.15,.60,1.28),weight)
+    slide=(.45+.26*drive)*draw*(1-lift)
+    aim=shaft_rest.rotation_difference(shaft)
+    rig.pose.bones['hammer'].matrix=Matrix.Translation(centre+shaft*slide)@aim.to_matrix().to_4x4()@rest['hammer'].to_3x3().to_4x4()
+    bpy.context.view_layer.update()
    if action in ['Quake','RockThrow']:
     ready=smooth(t/.45);strike=smooth((t-.45)/.175);follow=smooth((t-.625)/.075);back=smooth((t-.70)/.30)
     weight=smooth(t/.15)*smooth((1-t)/.13)
@@ -455,7 +496,7 @@ def build(name):
   bpy.context.view_layer.update()
   if action!='Death' or name=='stonekeeper':
    minimum=math.inf
-   for part in [mesh,weapon] if name=='stonekeeper' and action!='Smash' else [mesh]:
+   for part in [mesh,weapon] if name=='stonekeeper' and action not in ['Smash','Earthsplit'] else [mesh]:
     obj=part.evaluated_get(bpy.context.evaluated_depsgraph_get());geo=obj.to_mesh();minimum=min(minimum,min((obj.matrix_world@v.co).z for v in geo.vertices));obj.to_mesh_clear()
    if minimum<.002:
     m=rig.pose.bones['root'].matrix.copy();m.translation.z+=.002-minimum;rig.pose.bones['root'].matrix=m

@@ -1,11 +1,17 @@
 import {FISTWIND_STATS,PLAYER_STATS} from './battle-values.js';
 import {damageTypeOf,motionDamage} from './combat-damage.js';
 import {overlapsHeight} from './attack-volume.js';
-export function launchEnemyProjectiles(battle,move){
+import {faceEnemy} from './enemy-steering.js';
+export function launchEnemyProjectiles(battle,move,pose){
  const e=battle.enemy,stats=move.projectile;
+ let offset=e.radius+.12;
+ if(pose){
+  faceEnemy(e,pose);
+  offset=Math.min(offset,Math.hypot(pose.x-e.x,pose.z-e.z));
+ }
  for(let i=0;i<stats.count;i++){
   const heading=e.heading+(i-(stats.count-1)/2)*stats.spread;
-  battle.enemyProjectiles.push({id:++battle.nextEnemyProjectileId,owner:e,move:{...move},heading,x:e.x+Math.sin(heading)*(e.radius+.12),z:e.z+Math.cos(heading)*(e.radius+.12),height:stats.height,
+  battle.enemyProjectiles.push({id:++battle.nextEnemyProjectileId,owner:e,move:{...move},heading,x:e.x+Math.sin(heading)*offset,z:e.z+Math.cos(heading)*offset,height:stats.height,
    attackPower:e.attackPower*e.damageMultiplier,speed:stats.speed,radius:stats.radius,range:stats.range,color:stats.color,travel:0});
  }
  battle.emit('enemyProjectileReleased',{...damageTypeOf(move),enemy:e,x:e.x,z:e.z,label:move.label,damage:motionDamage(e,move.motionMultiplier)});
@@ -43,6 +49,7 @@ function advanceProjectile(battle,shot,dt,pose){
  if(battle.debugHitboxes)battle.emit('debugHitbox',{...volume,owner:shot.reflected?'player':'enemy',shape:'capsule',x,z,toX:shot.x,toZ:shot.z,radius:shot.radius});
  if(hitAt===Infinity)return;
  if(reflect){
+  shot.attackStart={x:shot.x,z:shot.z};
   shot.reflected=true;shot.heading+=Math.PI;shot.travel=0;shot.color='#d9fff3';
   battle.emit('windReflect',{x:shot.x,y:shot.height,z:shot.z,heading:shot.heading});
   advanceProjectile(battle,shot,Math.max(0,dt-step*fraction/shot.speed),pose);
@@ -50,8 +57,8 @@ function advanceProjectile(battle,shot,dt,pose){
  }
  const origin={x:shot.x,z:shot.z,height:shot.height,heading:shot.heading,attackPower:shot.attackPower};
  if(shot.reflected){
-  battle.damageEnemy(target,motionDamage(shot,shot.move.motionMultiplier),{...damageTypeOf(shot.move),
-   label:'拳风反弹',impactLevel:shot.move.impactLevel??0,origin,source:'reflectedProjectile'});
+  battle.damageEnemy(target,motionDamage(shot,shot.move.motionMultiplier,battle.glassCannonDamage),{...damageTypeOf(shot.move),
+   label:'拳风反弹',impactLevel:shot.move.impactLevel??0,origin,attackStart:shot.attackStart,source:'reflectedProjectile'});
  }else{
   const hit={...shot.move,reach:shot.radius+.002,halfAngle:Math.PI,heightMin:-shot.radius,heightMax:shot.radius};
   const lag=Math.max(0,dt-step*fraction/shot.speed)/(battle.worldTimeScale||1);

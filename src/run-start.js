@@ -7,16 +7,22 @@ import {deriveSeed,newMapSeed,seededRandom} from './run-random.js';
 
 export const RUN_BOON_POOLS=Object.freeze([
  [
-  {id:'funds',name:'远行盘缠',description:'开局获得 70 金币',gold:70},
-  {id:'vitality',name:'强健体魄',description:'本局最大生命 +20，以满生命出发',health:20},
+  {id:'funds',name:'远行盘缠',description:'额外获得 80 金币',gold:80},
+  {id:'vitality',name:'强健体魄',description:'本局生命上限 +20',health:20},
+  {id:'discount',name:'商旅通行证',description:'本局商店价格降低 20%',shopDiscount:.2},
+  {id:'composure',name:'沉着应战',description:'本局绷住上限 +15',pose:15},
  ],
  [
-  {id:'spoils',name:'拾遗赠礼',description:'按小怪掉率抽取两件装备或技能，选一件带走',reward:{}},
-  {id:'technique',name:'秘技挑选',description:'按小怪掉率抽取两件技能，选一件带走',reward:{slot:'skill'}},
+  {id:'spoils',name:'拾遗赠礼',description:'从三件装备中选一件',reward:{count:3}},
+  {id:'technique',name:'秘技馈赠',description:'随机获得一个技能',reward:{slot:'skill',count:1}},
+  {id:'talent-gift',name:'天赋馈赠',description:'随机获得一个天赋',talentReward:true},
  ],
  [
-  {id:'tempered',name:'磨刃契约',description:'失去 1 瓶血瓶，前两场普通战斗的战利品升一级',potionCost:1,upgradedBattles:2},
-  {id:'fortitude',name:'血换体魄',description:'失去 2 瓶血瓶，本局最大生命 +35，以满生命出发',potionCost:2,health:35},
+  {id:'tempered',name:'磨刃契约',description:'血瓶上限 −1，前两场普通战斗的战利品升一级',potionCapacityLoss:1,upgradedBattles:2},
+  {id:'fortitude',name:'血换体魄',description:'血瓶上限 −1，本局生命上限 +35',potionCapacityLoss:1,health:35},
+  {id:'glass-cannon',name:'玻璃大炮',description:'初始血瓶上限归零，初始生命上限减半，每场战斗伤害翻倍',emptyPotions:true,healthScale:.5,openingDamage:{type:'glassCannon',amount:2,duration:999}},
+  {id:'skill-trade',name:'以金换技',description:'失去所有金币，从两个技能中选择一个',loseGold:true,reward:{slot:'skill',count:2}},
+  {id:'blue-trade',name:'蓝装契约',description:'失去所有金币，从三件蓝色装备中选择一件',loseGold:true,reward:{rarity:'blue',count:3}},
  ],
 ]);
 const RUN_BOONS=RUN_BOON_POOLS.flat();
@@ -70,8 +76,11 @@ export function createRunStartUI(doc,{start,back}){
    button.type='button';
    button.setAttribute('aria-pressed','false');
    button.addEventListener('click',()=>{
-    if(container===boonList)for(const choice of buttons)choice.setAttribute('aria-pressed',String(choice===button));
-    onSelect(option);
+    if(container===boonList){
+     const selected=boon!==option.id;
+     for(const choice of buttons)choice.setAttribute('aria-pressed',String(selected&&choice===button));
+     onSelect(selected?option:null);
+    }else onSelect(option);
    });
    buttons.push(button);
    container.append(makeCard(option,button));
@@ -162,7 +171,7 @@ export function createRunStartUI(doc,{start,back}){
   get('run-boon-back').focus();
  });
  confirm.addEventListener('click',()=>{
-  if(boonScreen.hidden||!boon)return;
+  if(boonScreen.hidden||!ultimate)return;
   boonScreen.hidden=true;
   start(seed,{ultimate,boon});
  });
@@ -170,9 +179,8 @@ export function createRunStartUI(doc,{start,back}){
   seed=mapSeed??newMapSeed();
   if(detail.open)detail.close();
   ultimate=boon=pendingClass=null;
-  confirm.disabled=true;
   renderChoices(roster,runClasses(),classCard,showDetail);
-  renderChoices(boonList,rollRunBoons(seed),boonCard,option=>{boon=option.id;confirm.disabled=false;});
+  renderChoices(boonList,rollRunBoons(seed),boonCard,option=>{boon=option?.id??null;});
   roster.scrollLeft=0;
   showClasses();
  }};

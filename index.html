@@ -93,7 +93,7 @@
         </header>
         <div id="run-boon-options" class="run-boon-options" aria-label="可选增益"></div>
         <footer class="run-boon-footer">
-          <button id="run-boon-confirm" class="run-start-primary" type="button" disabled>开始远征</button>
+          <button id="run-boon-confirm" class="run-start-primary" type="button">开始远征</button>
         </footer>
       </section>
       <dialog id="tutorial-directory" aria-labelledby="tutorial-directory-title"><div class="settings-heading"><h2 id="tutorial-directory-title">新手教程</h2><button id="tutorial-directory-close" type="button">返回</button></div><nav aria-label="教程分类"><button id="tutorial-basics" type="button">基础操作与机制</button><button id="tutorial-equipment" type="button">装备与装配</button><button id="tutorial-moves" type="button">招式大全</button></nav></dialog>
@@ -109,6 +109,12 @@
       </header>
       <section id="run-screen" class="run-screen" hidden aria-label="地图">
         <div id="run-plans" class="run-plans" hidden></div>
+        <div class="run-map-zoom" role="group" aria-label="地图缩放">
+          <span id="run-map-tools" role="group" aria-label="地图标记"></span>
+          <button id="run-map-zoom-out" type="button" aria-label="缩小地图">−</button>
+          <button id="run-map-zoom-reset" type="button" aria-label="恢复地图原始大小">100%</button>
+          <button id="run-map-zoom-in" type="button" aria-label="放大地图">+</button>
+        </div>
         <div id="run-map-scroll"><div id="run-map-canvas"></div></div>
       </section>
       <dialog id="run-result"><h2 id="run-result-title"></h2><button id="run-result-next" type="button">下一层</button></dialog>
@@ -132,7 +138,6 @@
         <button id="potion-use" type="button" class="potion-use" aria-label="使用血瓶" title="血瓶"><svg viewBox="0 0 32 36" aria-hidden="true"><path d="M11 2H21V10L26 17V30Q26 34 22 34H10Q6 34 6 30V17L11 10Z"/><path class="potion-liquid" d="M8 22H24V30Q24 32 21 32H11Q8 32 8 30Z"/><path d="M10 3H22M11 9H21"/></svg><span id="potion-count">6 / 6</span></button>
         <div id="enemy-value" class="enemy-value detail-only"></div>
       </section>
-      <div id="battle-feed" class="battle-feed" aria-live="polite"></div>
       <div id="combo-damage" class="combo-damage" aria-label="本次连击累计伤害" hidden></div>
       <button id="settings-open" class="settings-open" type="button" aria-haspopup="dialog" aria-label="设置" title="设置 · Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l.6 2.4 2 .9 2.2-.7 3 5.2-1.7 1.8v2.1l1.7 1.8-3 5.2-2.2-.7-2 .9L15 24H9l-.6-2.4-2-.9-2.2.7-3-5.2L2.9 14v-2.1L1.2 10l3-5.2 2.2.7 2-.9z" transform="translate(1 -1) scale(.9)"/><circle cx="12" cy="11" r="3.2"/></svg></button>
       <dialog id="boss-arena-dialog" aria-labelledby="arena-title"><div class="settings-heading"><h2 id="arena-title">竞技场</h2><button id="arena-close" type="button" aria-label="关闭竞技场列表">返回</button></div><button id="home-samurai" type="button" disabled>武士 <small>困难 · 快慢刀</small></button><div id="arena-encounters"></div></dialog>
@@ -183,7 +188,7 @@
         <div id="equipment-slots"></div>
         <div class="equipment-layout">
           <div class="assembly-workspace"><div class="assembly-surface"><div id="assembly-board" aria-label="装配台"></div><div id="assembly-pieces"></div></div><div id="assembly-status" role="status" aria-live="polite"></div></div>
-          <aside class="assembly-sidebar"><section class="assembly-effects" aria-labelledby="equipment-effects-title"><h3 id="equipment-effects-title">当前效果</h3><dl id="equipment-effects" aria-live="polite"></dl></section><div class="assembly-actions"><button id="equipment-add" type="button">添加装备</button><button id="equipment-clear" type="button">清空装配台</button><button id="equipment-recycle" type="button" aria-label="回收站：卸下装备" title="回收站"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 13h26M18 13V7h10v6M14 13l2 26h14l2-26M20 19v14M26 19v14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></aside>
+          <aside class="assembly-sidebar"><section class="assembly-effects" aria-labelledby="equipment-effects-title"><h3 id="equipment-effects-title">角色面板</h3><dl id="equipment-effects" aria-live="polite"></dl></section><div class="assembly-actions"><button id="equipment-add" type="button">添加装备</button><button id="equipment-clear" type="button">清空装配台</button><button id="equipment-recycle" type="button" aria-label="回收站：卸下装备" title="回收站"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 13h26M18 13V7h10v6M14 13l2 26h14l2-26M20 19v14M26 19v14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></aside>
         </div>
         <section id="equipment-picker" hidden><div class="settings-heading"><h3 id="equipment-picker-title">选择装备</h3><button id="equipment-picker-close" type="button">×</button></div><div id="equipment-list" tabindex="0"></div></section>
         <button id="equipment-start" type="button" hidden>开始战斗</button>

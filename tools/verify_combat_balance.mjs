@@ -10,7 +10,7 @@ import {motionDamage} from '../src/combat-damage.js';
 const battle=new Battle();
 assert.equal(battle.maxPose,50);
 assert.equal(battle.player.pose,50);
-assert.equal(battle.laughRecoveryDuration,3.5);
+assert.equal(battle.laughRecoveryDuration,1+50/7);
 for(const floor of [0,1,8,16]){
  battle.reset('stonekeeper',{floor});
  const stone=MONSTER_STATS.stonekeeper;

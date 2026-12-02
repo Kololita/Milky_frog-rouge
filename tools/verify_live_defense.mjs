@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {gameFixture} from './game_fixture.mjs';
 import {DODGE_DEFENSE} from '../src/battle-values.js';
-
 const report=[];
 for(const fps of [30,60,144]) {
- const game=await gameFixture(fps);const {read,reset,mouse,key,tick,tickFrames,until,events,hud}=game;
+ const game=await gameFixture(fps);const {read,reset,mouse,key,tick,tickFrames,until,events}=game;
  game.freezeEnemy=true;
  const incoming=()=>read('battle.enemy.x=player.position.x;battle.enemy.z=player.position.z+1.05;battle.enemy.heading=Math.PI;battle.enemy.state="windup";battle.enemy.elapsed=.7;');
  for(const [frames,grade,cost,damage] of [[2,'perfect',5,0],[11,'precise',10,0],[17,'good',16,0],[25,'normal',24,0],[40,'late',24,3.6]]) {
@@ -13,15 +12,12 @@ for(const fps of [30,60,144]) {
   game.freezeEnemy=false;tickFrames(1);game.freezeEnemy=true;
   const block=events.find(e=>e.type==='blocked');assert(block,`No guard at ${fps}FPS, ${frames}f`);
   assert.equal(block.grade,grade);assert.equal(read('battle.player.guard'),100-cost);assert.equal(read('battle.player.health'),100-damage);
-  assert(hud.get('battle-feed').textContent.includes(block.label));
-  if(damage)assert(hud.get('battle-feed').textContent.includes('生命 −3.6'));
   mouse(2,false);
  }
  reset();read('battle.player.guard=3');mouse(2);incoming();game.freezeEnemy=false;tickFrames(1);game.freezeEnemy=true;
  assert.equal(read('battle.player.guard'),1);assert.equal(read('activeGesture.name'),'Block');mouse(2,false);
  reset();read('battle.player.lateGuardDamageRatio=.15');mouse(2);tickFrames(Math.ceil(.6*fps));incoming();game.freezeEnemy=false;tickFrames(1);game.freezeEnemy=true;
  assert.equal(read('battle.player.health'),98.2);mouse(2,false);
-
  // Repeated guard tapping keeps the four-frame release grace, then exposes a
  // full eight-frame vulnerable gap. A failed/empty attempt also contracts the
  // next perfect window from eight baseline frames to six for 0.5 seconds.
@@ -44,7 +40,6 @@ for(const fps of [30,60,144]) {
  tickFrames(Math.max(1,Math.round(7*fps/60)));incoming();game.freezeEnemy=false;tickFrames(1);game.freezeEnemy=true;
  assert.equal(events.at(-1).grade,'precise','Spam penalty still allowed an eight-frame perfect guard');
  mouse(2,false);
-
  // An actual non-perfect block is penalized; a prior perfect block is not.
  reset();mouse(2);tickFrames(Math.max(1,Math.round(10*fps/60)));incoming();game.freezeEnemy=false;tickFrames(1);game.freezeEnemy=true;
  assert.equal(events.at(-1).grade,'precise');mouse(2,false);mouse(2);assert(until('blockHeldAt!==null&&blockReleaseUntil===null',.4));
@@ -52,13 +47,11 @@ for(const fps of [30,60,144]) {
  reset();mouse(2);incoming();game.freezeEnemy=false;tickFrames(1);game.freezeEnemy=true;
  assert.equal(events.at(-1).grade,'perfect');mouse(2,false);mouse(2);assert(until('blockHeldAt!==null&&blockReleaseUntil===null',.4));
  assert.equal(read('blockPerfectScale'),1);mouse(2,false);
-
  // Waiting beyond the short-repeat window restores the original eight frames.
  reset();read('battle.enemy.z=30');mouse(2);tickFrames(1);mouse(2,false);tick(.55);mouse(2);
  assert.equal(read('blockPerfectScale'),1);
  incoming();game.freezeEnemy=false;tickFrames(1);game.freezeEnemy=true;
  assert.equal(events.at(-1).grade,'perfect');mouse(2,false);
-
  for(const [code,name] of [['KeyW','DodgeRoll'],['KeyS','DodgeBackflip'],['KeyA','DodgeSideL'],['KeyD','DodgeSideR']]) {
   reset();read('battle.enemy.z=30');mouse(0);tick(.05);key(code);key('ShiftLeft');key('ShiftLeft',false);key(code,false);
   assert(until('Boolean(activeDodge)',1));assert.equal(read('activeDodge.name'),name);

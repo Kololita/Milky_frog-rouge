@@ -51,6 +51,17 @@ export class MovementMove extends UtilityMove{
 export function retreatFlightProgress(enemy){
  return Math.max(0,Math.min(1,(enemy.elapsed-enemy.telegraph)/Math.max(.001,enemy.swingDuration)));
 }
+export function attackLeapHeight(enemy){
+ const leap=enemy.state==='windup'&&enemy.move?.leap;
+ if(!leap)return 0;
+ const apex=enemy.telegraph;
+ if(enemy.elapsed<apex){
+  const rise=Math.max(0,1-(apex-enemy.elapsed)/leap.rise);
+  return leap.height*rise*(2-rise);
+ }
+ const descent=Math.min(1,(enemy.elapsed-apex)/Math.max(.001,enemy.hitAt-apex));
+ return leap.height*(1-descent*descent);
+}
 export function retreatHopPose(enemy){
  const hop=enemy.move?.retreatHop;
  if(!hop)return null;

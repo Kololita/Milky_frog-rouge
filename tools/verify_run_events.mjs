@@ -29,7 +29,8 @@ function enter(run,type){
 }
 function win(run,data){
  assert(run.begin());assert(run.finish(true,1,data));
- if(run.status==='reward')assert(run.claimReward(run.lootChoices.at(-1)));
+ if(run.lootChoices.length)assert(run.claimReward(run.lootChoices.at(-1)));
+ if(run.talentChoices.length)assert(run.claimTalent(run.talentChoices.find(id=>id!=='gold')));
  assert(run.advance());
 }
 
@@ -56,7 +57,8 @@ function win(run,data){
  run.setEventPlan(delivery.plan);take(run,1);
  enter(run,'monster');assert.equal(run.battleStart().enemyHealthFactor,1.35);
  assert(run.begin());assert(run.finish(true));
- assert.equal(run.lootChoices.length,1);
+ assert.equal(run.lootChoices.length,3);
+ assert.equal(run.lastGoldReward,0);
  assert(['purple','gold'].includes(EQUIPMENT.find(item=>item.id===run.lootChoices[0]).rarity));
  assert(!run.plans.cargo&&!run.plans.cache);
 }
@@ -119,12 +121,12 @@ function win(run,data){
  assert.equal(restored.battleStart().energy,0);
 }
 {
- const rest=scenario('relay',['rest','boss']);take(rest,0);enter(rest,'rest');
- assert(rest.plans.rest.refill);assert(rest.beginRest()&&rest.finishRest());assert(!rest.plans.rest);
+ const rest=scenario('relay',['rest','boss']);assert.equal(take(rest,0).potions,6);enter(rest,'rest');
+ assert(rest.beginRest()&&rest.finishRest());assert(!rest.plans.rest);
  const voucher=scenario('voucher',['shop','boss']);take(voucher,1);enter(voucher,'shop');assert(voucher.beginShop());
  assert.equal(voucher.gold,155);assert.equal(voucher.shopServicePrice('hinge'),SHOP_SERVICE_PRICE);
  assert(voucher.payForService('trim')&&voucher.payForService('trim'));
- assert.equal(voucher.gold,155);assert.equal(voucher.shopServicePrice('trim'),SHOP_SERVICE_PRICE);
+ assert.equal(voucher.gold,155);assert.equal(voucher.shopServicePrice('trim'),30);
 }
 {
  const shop=scenario('bond',['shop','boss']);take(shop,1);enter(shop,'shop');assert(shop.beginShop());
@@ -137,6 +139,24 @@ function win(run,data){
  assert.equal(missed.gold,170);assert(!missed.plans.bond);
 }
 assert.equal(RUN_EVENTS.length,11);assert(!RUN_EVENTS.some(event=>event.id==='ember'));
+{
+ let run=new RunProgress(82412765);
+ const nodes=Array.from({length:13},(_,layer)=>({id:`${layer}-0`,type:'event',layer,eventSeed:0,
+  next:layer<12?[`${layer+1}-0`]:[],
+ }));
+ run.map={...run.map,nodes,rows:nodes.map(node=>[node])};
+ const visited=new Set();
+ for(const node of nodes){
+  assert(run.select(node.id)&&run.beginEvent());
+  const id=eventForNode(run.selected).id;
+  if(id!==null){assert(!visited.has(id));visited.add(id);}
+  else assert.equal(eventForNode(run.selected).choices.length,1);
+  run=RunProgress.restore(JSON.parse(JSON.stringify(run.snapshot())));
+  assert.equal(eventForNode(run.selected).id,id);
+  assert(run.finishEvent());
+ }
+ assert(visited.size>=RUN_EVENTS.length-1);
+}
 for(let seed=0;seed<50;seed++){
  const run=new RunProgress(seed);
  for(const node of run.map.nodes.filter(n=>n.type==='event')){

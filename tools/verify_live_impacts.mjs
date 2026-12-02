@@ -3,9 +3,9 @@ import fs from 'node:fs/promises';
 import {gameFixture} from './game_fixture.mjs';
 const report=[];
 for(const fps of [30,60,144]) {
- const game=await gameFixture(fps);const {read,reset,mouse,tick,tickFrames,until,tap,hud,events}=game;
+ const game=await gameFixture(fps);const {read,reset,mouse,tick,tickFrames,until,tap,events}=game;
  reset();mouse(2);read('battle.enemy.z=1.05;battle.enemy.heading=Math.PI;battle.enemy.state="windup";battle.enemy.elapsed=.7');tickFrames(1);
- assert(read('battle.player.counterReady&&battle.enemy.state==="hurt"'));assert(hud.get('battle-feed').textContent.includes('可推掌反击'));
+ assert(read('battle.player.counterReady&&battle.enemy.state==="hurt"'));
  mouse(0);assert.equal(read('activeGesture.name'),'Attack4','Held right button blocks perfect counter');assert(read('activeGesture.counter&&combo.stage===4'));
  assert(!read('battle.player.counterReady'));mouse(2,false);assert.equal(read('activeGesture.name'),'Attack4');
  assert(until('!activeGesture',2));assert.equal(read('battle.enemy.health'),128);

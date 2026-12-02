@@ -3,6 +3,12 @@ import {AttackMove,ProjectileMove,StanceMove,BuffMove,MovementMove,ChannelMove,A
 import {tunable} from './tuning-registry.js';
 import {FOUNDRY_ENEMY_SPAWN,FOUNDRY_PLAYER_SPAWN} from './cooling.js';
 const base=Mob.defaults;
+const fissureArea={reach:22,rectangleWidth:3,unblockable:true,heightMin:0};
+const fissureStrike={
+ at:2,lockTarget:true,waterDelay:.60,
+ attack:new AttackMove({...fissureArea,label:'抽槌裂地',motionMultiplier:2.8,poseDamage:24,impactLevel:1,heightMax:.55}),
+ water:new AttackMove({...fissureArea,label:'裂隙喷流',element:'water',motionMultiplier:2.2,poseDamage:20,impactLevel:2,heightMax:2.4}),
+};
 const stoneCadence={prepare:1.2,swing:.38,comboRecovery:.32,lockLead:.38};
 export const MONSTER_STATS=tunable('MONSTER_STATS',{
  raider:{...base,resistances:{normal:15,water:10,fire:15,electric:5,melee:10,ranged:0},health:240,attackPower:6,speed:1.3,stopDistance:1.2,name:"拳兵",model:"raider",color:"#557b54",
@@ -29,11 +35,11 @@ export const MONSTER_STATS=tunable('MONSTER_STATS',{
   moves:[
    new AttackMove({label:"灯焰震波",element:'fire',prepare:1.1,swing:0.22,recovery:1.65,motion:"pulse",absoluteHeight:true,motionMultiplier:2,poseDamage:20,reach:2.05,halfAngle:180*Math.PI/180,heightMin:0,heightMax:1}),
    new BuffMove({label:"增幅灯笼",prepare:2,swing:0.3,recovery:1,motion:"empower",cooldownKey:"nextEmpowerAt",effect:{type:"damageIncrease",amount:0.2,duration:30,group:"support-damage",stacking:"strongest"}}),
-   new ProjectileMove({label:"追光灯火",element:'fire',prepare:0.95,swing:0.24,recovery:1.3,motion:"firebolt",projectile:{"speed":8.5,"range":26,"radius":0.15,"height":0.8,"count":3,"spread":0.12,"lead":0.65,"color":"#ffb950"},motionMultiplier:1.8,poseDamage:18,reach:26,halfAngle:12*Math.PI/180,heightMin:0.6,heightMax:1}),
+   new ProjectileMove({label:"追光灯火",element:'fire',prepare:0.95,swing:0.24,recovery:1.3,motion:"firebolt",projectile:{"speed":8.5,"range":26,"radius":0.15,"height":0.8,"count":3,"spread":0.12,"color":"#ffb950"},motionMultiplier:1.8,poseDamage:18,reach:26,halfAngle:12*Math.PI/180,heightMin:0.6,heightMax:1}),
   ]},
  spitter:{...base,resistances:{normal:15,water:0,fire:35,electric:15,melee:0,ranged:15},combatRole:'ranged',bodyPlan:'nonhumanoid',bodyHeight:1.25,health:300,attackPower:6,radius:0.42,speed:1.6,turnRate:1.65,windupTurnRate:3.8,noticeRange:40,stopDistance:5.8,ai:{"startAnywhere":true,"lockRecovery":true,"rules":[{"min":"retreatDistance","inclusive":true,"move":0},{"ready":"nextRetreatAt","respectRecovery":true,"chance":"retreatChance","move":2,"cooldown":"retreatCooldown"},{"weighted":[{"move":0,"chance":"closeShotChance"},{"move":1}]}]},name:"弩尾蜥",visual:"spitter",model:"spitter",uiHeight:1.6,retreatDistance:2.5,retreatCooldown:10,retreatChance:0.35,closeShotChance:0.45,backThrowable:false,color:"#a66753",
   moves:[
-   new ProjectileMove({label:"晶矢三射",prepare:1.85,swing:0.25,recovery:2.1,motion:"shoot",recoveryMovement:{"start":0.5,"forward":0.85,"side":0.55},projectile:{"speed":10,"range":26,"radius":0.12,"height":0.85,"count":3,"spread":0.16,"lead":0.7,"color":"#ef7976"},motionMultiplier:1.8,poseDamage:20,reach:26,halfAngle:18*Math.PI/180,heightMin:0.73,heightMax:0.97}),
+   new ProjectileMove({label:"晶矢三射",prepare:1.85,swing:0.25,recovery:2.1,motion:"shoot",recoveryMovement:{"start":0.5,"forward":0.85,"side":0.55},projectile:{"speed":10,"range":26,"radius":0.12,"height":0.85,"count":3,"spread":0.16,"color":"#ef7976"},motionMultiplier:1.8,poseDamage:20,reach:26,halfAngle:18*Math.PI/180,heightMin:0.73,heightMax:0.97}),
    new AttackMove({label:"回身甩尾",startupResilience:2,prepare:0.75,swing:0.3,recovery:1.3,motion:"tail-sweep",motionMultiplier:2.3,poseDamage:25,reach:1.8,halfAngle:120*Math.PI/180,heightMin:0.05,heightMax:0.75}),
    new MovementMove({label:"后撤步",prepare:.18,swing:.70,recovery:1,motion:"retreat",retreat:4,retreatHop:{height:.36,settle:.20,compression:.10}}),
   ]},
@@ -42,17 +48,18 @@ export const MONSTER_STATS=tunable('MONSTER_STATS',{
    new AttackMove({label:"盾刃突刺",prepare:0.8,swing:0.28,motion:"shield-thrust",startupResilience:1,lunge:0.85,motionMultiplier:2.2,poseDamage:25,reach:2,halfAngle:40*Math.PI/180,heightMin:0.5,heightMax:1.35}),
    new StanceMove({label:"镜面架势",prepare:0.5,swing:1.2,recovery:1,motion:"parry",startupResilience:2,counterDelay:0.12,recoil:1,feedbackDuration:0.35,cooldown:3.5,counterIndex:2,reach:2,halfAngle:130*Math.PI/180,heightMin:0.3,heightMax:1.6}),
    new AttackMove({label:"弹反回斩",prepare:0.1,swing:0.25,recovery:2,motion:"riposte",skipWarning:true,startupResilience:1,lunge:0.45,impactLevel:2,motionMultiplier:2.8,poseDamage:30,reach:2.15,halfAngle:70*Math.PI/180,heightMin:0.4,heightMax:1.5}),
-   new ProjectileMove({label:"投镜追击",aimThroughout:true,prepare:1.05,swing:0.26,recovery:1.5,motion:"shield-throw",projectile:{"speed":10,"range":26,"radius":0.22,"height":0.95,"count":1,"spread":0,"lead":0.7,"color":"#7addff"},motionMultiplier:2,poseDamage:22,reach:26,halfAngle:12*Math.PI/180,heightMin:0.6,heightMax:1.2}),
+   new ProjectileMove({label:"投镜追击",aimThroughout:true,prepare:1.05,swing:0.26,recovery:1.5,motion:"shield-throw",projectile:{"speed":10,"range":26,"radius":0.22,"height":0.95,"count":1,"spread":0,"color":"#7addff"},motionMultiplier:2,poseDamage:22,reach:26,halfAngle:12*Math.PI/180,heightMin:0.6,heightMax:1.2}),
   ]},
- stonekeeper:{...base,resistances:{normal:35,water:60,fire:20,electric:0,melee:20,ranged:5},permanentSuperArmor:true,bodyHeight:2.15,health:900,attackPower:11,radius:0.64,speed:0.8,turnRate:1.05,windupTurnRate:1.3,stopDistance:2,ai:{rules:[{min:4,move:3,atDistance:true}],cycle:[[1,0,2],[4,6,0],[2,1,0],[5,1],[6,4,5]]},name:"石槌守卫",visual:"stonekeeper",model:"stonekeeper",uiHeight:2.45,impactResistance:1,color:"#78828b",
+ stonekeeper:{...base,resistances:{normal:35,water:60,fire:20,electric:0,melee:20,ranged:5},permanentSuperArmor:true,bodyHeight:2.15,health:900,attackPower:11,radius:0.64,speed:0.8,turnRate:1.05,windupTurnRate:1.3,stopDistance:2,ai:{rules:[{min:4,max:8,move:7,chance:.60,atDistance:true,ready:'nextLeapAt',retry:2.4,cooldown:4},{min:2,max:4.5,move:3,atDistance:true}],cycle:[[1,0,2],[4,6,0],[2,1,0],[5,1,3],[6,4,5]]},name:"石槌守卫",visual:"stonekeeper",model:"stonekeeper",uiHeight:2.45,impactResistance:1,color:"#78828b",
   moves:[
-   new AttackMove({...stoneCadence,label:"裂地重槌",recovery:2.8,comboRecovery:1.7,recoveryAnimation:{hold:.886,duration:.65},recoveryStrike:{at:1.08,forward:.85,side:-.30,attack:new AttackMove({label:'拔槌震荡',prepare:0,swing:0,motionMultiplier:1.5,poseDamage:18,impactLevel:1,reach:3.2,halfAngle:Math.PI,heightMin:0,heightMax:.85})},recoveryDamageTaken:1.35,motion:"smash",startupResilience:3,lunge:0.3,impactLevel:3,stunDuration:1,motionMultiplier:4,poseDamage:44,reach:2.8,halfAngle:75*Math.PI/180,heightMin:0,heightMax:2.25}),
-   new AttackMove({...stoneCadence,label:"横槌扫腿",recovery:1.8,motion:"sweep",startupResilience:2,impactLevel:2,motionMultiplier:2.5,poseDamage:30,reach:2.25,halfAngle:100*Math.PI/180,heightMin:0.05,heightMax:0.72}),
-   new AttackMove({...stoneCadence,label:"岩拳震地",recovery:2.2,recoveryDamageTaken:1.2,motion:"quake",startupResilience:3,impactLevel:2,stunDuration:1,motionMultiplier:3,poseDamage:36,reach:2.2,halfAngle:180*Math.PI/180,heightMin:0,heightMax:0.45}),
-   new ProjectileMove({label:"涡流水弹",element:"water",prepare:1.4,swing:0.3,recovery:2.2,lockLead:.55,motion:"rock-throw",startupResilience:2,impactLevel:2,projectile:{"speed":7,"range":18,"radius":0.32,"height":0.74,"count":1,"spread":0,"lead":0.2,"color":"#64c8e8"},motionMultiplier:2.8,poseDamage:30,reach:18,halfAngle:20*Math.PI/180,heightMin:0.42,heightMax:1.06}),
-   new AttackMove({...stoneCadence,label:'沉肩撞山',motion:'shoulder-rush',recovery:1.5,lunge:1.35,impactLevel:2,motionMultiplier:2.2,poseDamage:26,reach:1.35,halfAngle:Math.PI/6,heightMin:.35,heightMax:1.65}),
-   new AttackMove({...stoneCadence,label:'涌潮震足',element:'water',motion:'stomp',recovery:1.7,impactLevel:1,motionMultiplier:1.8,poseDamage:22,reach:2.6,halfAngle:Math.PI,heightMin:0,heightMax:.38}),
-   new AttackMove({...stoneCadence,label:'开山挑拳',motion:'uppercut',recovery:1.8,lunge:.32,impactLevel:2,motionMultiplier:2.8,poseDamage:31,reach:1.85,halfAngle:Math.PI/5,heightMin:.35,heightMax:2.25}),
+   new AttackMove({...stoneCadence,label:"裂地重槌",recovery:2.8,comboRecovery:1.7,recoveryAnimation:{hold:.886,duration:.65},recoveryStrike:{at:1.08,forward:.85,side:-.30,attack:new AttackMove({label:'拔槌震荡',prepare:0,swing:0,motionMultiplier:1.05,poseDamage:18,impactLevel:1,reach:3.2,halfAngle:Math.PI,heightMin:0,heightMax:.85})},recoveryDamageTaken:1.35,motion:"smash",startupResilience:3,lunge:0.3,impactLevel:3,stunDuration:1,motionMultiplier:2.8,poseDamage:44,reach:2.8,halfAngle:75*Math.PI/180,heightMin:0,heightMax:2.25}),
+   new AttackMove({...stoneCadence,label:"横槌扫腿",recovery:1.8,motion:"sweep",startupResilience:2,impactLevel:2,motionMultiplier:1.75,poseDamage:30,reach:2.25,halfAngle:100*Math.PI/180,heightMin:0.05,heightMax:0.72}),
+   new AttackMove({...stoneCadence,label:"岩拳震地",recovery:2.2,recoveryDamageTaken:1.2,motion:"quake",startupResilience:3,impactLevel:2,stunDuration:1,motionMultiplier:2.1,poseDamage:36,reach:2.2,halfAngle:180*Math.PI/180,heightMin:0,heightMax:0.45}),
+   new AttackMove({label:'开天辟地',motion:'earthsplit',prepare:1.45,swing:.46,recovery:3.15,comboRecovery:3.15,recoveryAnimation:{hold:1.8,duration:.8},recoveryStrike:fissureStrike,startupResilience:3,lockLead:0,impactLevel:1,motionMultiplier:2.1,poseDamage:42,reach:4.5,capsuleRadius:.65,heightMin:0,heightMax:1.3}),
+   new AttackMove({...stoneCadence,label:'沉肩撞山',motion:'shoulder-rush',recovery:1.5,lunge:1.35,impactLevel:2,motionMultiplier:1.54,poseDamage:26,reach:1.35,halfAngle:Math.PI/6,heightMin:.35,heightMax:1.65}),
+   new AttackMove({...stoneCadence,label:'涌潮震足',element:'water',motion:'stomp',recovery:1.7,impactLevel:1,motionMultiplier:1.26,poseDamage:22,reach:2.6,halfAngle:Math.PI,heightMin:0,heightMax:.38}),
+   new AttackMove({...stoneCadence,label:'开山挑拳',motion:'uppercut',recovery:1.8,lunge:.32,impactLevel:2,motionMultiplier:1.96,poseDamage:31,reach:1.85,halfAngle:Math.PI/5,heightMin:.35,heightMax:2.25}),
+   new AttackMove({label:'跃进重槌',motion:'leaping-hammer',prepare:1,swing:.65,recovery:1.8,startupResilience:3,lunge:7,leap:{height:1.18,rise:.28,landingGap:1.2,contact:.86},impactLevel:2,motionMultiplier:2.24,poseDamage:34,reach:2.1,halfAngle:Math.PI/3,heightMin:0,heightMax:1.55}),
   ]},
  scythemoth:{...base,resistances:{normal:20,water:20,fire:0,electric:60,melee:5,ranged:20},bodyPlan:'nonhumanoid',bodyHeight:1.95,health:560,attackPower:7,radius:0.38,speed:1.65,turnRate:1.8,windupTurnRate:3,stopDistance:1.7,ai:{"rules":[{"min":3,"max":7,"move":3,"atDistance":true}],"cycle":[0]},name:"镰足螳",visual:"scythemoth",model:"scythemoth",uiHeight:2.23,impactResistance:1,lowHealthThreshold:0.5,lowHealthLinkScale:0.75,color:"#729956",
   moves:[

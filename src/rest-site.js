@@ -1,7 +1,6 @@
 import {createHingeWorkshop} from './hinge-workshop.js';
 import * as THREE from 'three';
 import {ASSEMBLY_BOARDS} from './assembly-board.js';
-import {POTION_STATS} from './battle-values.js';
 export const REST_ACTIONS=[{id:'restock',label:'休息'},{id:'upgrade',label:'升级装配台'},{id:'equipment',label:'升级'}];
 export function createRestSite(scene,doc,{equipment=()=>null}={}){
  const group=new THREE.Group();group.name='林间休息处';group.visible=false;scene.add(group);
@@ -36,7 +35,7 @@ export function createRestSite(scene,doc,{equipment=()=>null}={}){
  }
  const glow=new THREE.PointLight('#ffd3a0',1.8,5,2);glow.position.set(1.6,.5,.1);group.add(glow);
  const screen=doc.getElementById?.('rest-screen'),options=doc.getElementById?.('rest-options'),count=doc.getElementById?.('rest-potions');
- let opened=false,battle,leave,order,potionBonus,refill,completed,onProgress;
+ let opened=false,battle,leave,order,completed,onProgress;
  const upgradeDialog=doc.getElementById?.('assembly-upgrade-dialog'),upgradeList=doc.getElementById?.('assembly-upgrade-list');
  const finish=()=>{const callback=leave;api.close();callback?.();};
  const workshop=createHingeWorkshop(doc,{equipment,finish:()=>complete('equipment')});
@@ -66,8 +65,7 @@ export function createRestSite(scene,doc,{equipment=()=>null}={}){
   for(const action of REST_ACTIONS){
    if((order==='forge'&&action.id==='restock')||(order==='restock'&&action.id!=='restock'))continue;
    const button=doc.createElement('button');button.type='button';button.textContent=action.label;
-   if(action.id==='restock'&&refill)button.textContent='休息（补满血瓶）';
-   else if(action.id==='restock'&&potionBonus)button.textContent=`休息（补 ${Math.max(0,POTION_STATS.restGain+potionBonus)} 瓶）`;
+   if(action.id==='restock')button.textContent=`休息（补充 ${battle.restPotionGain} 瓶血瓶）`;
    if(action.id==='equipment')button.disabled=!workshop.canOpen('upgrade');
    if(order==='forge'&&action.id==='upgrade')button.disabled=!equipment()?.upgradeChoices().some(choice=>choice.level<choice.maxLevel);
    if(completed.has(action.id)){button.disabled=true;button.textContent+='（已完成）';}
@@ -75,13 +73,13 @@ export function createRestSite(scene,doc,{equipment=()=>null}={}){
     if(!opened||button.disabled)return;
     if(action.id==='upgrade'){chooseUpgrade();return;}
     if(action.id==='equipment'){workshop.open();return;}
-    battle.refillPotions(refill?battle.potionCapacity-battle.player.potions:POTION_STATS.restGain+potionBonus);updateCount();complete('restock');
+    battle.refillPotions();updateCount();complete('restock');
    });
    options.append(button);
   }
  }
- const api={group,seat,get opened(){return opened;},open(current,onLeave,{order:nextOrder,refill:fullRefill=false,potionBonus:bonus=0,actions=[],saveProgress=()=>{}}={}){
-  battle=current;leave=onLeave;order=nextOrder;refill=fullRefill;potionBonus=bonus;completed=new Set(actions);onProgress=saveProgress;
+ const api={group,seat,get opened(){return opened;},open(current,onLeave,{order:nextOrder,actions=[],saveProgress=()=>{}}={}){
+  battle=current;leave=onLeave;order=nextOrder;completed=new Set(actions);onProgress=saveProgress;
   opened=true;group.visible=true;if(screen)screen.hidden=false;
   renderOptions();updateCount();
  },refresh(){if(opened){renderOptions();updateCount();}},close(){workshop.close();upgradeDialog?.close();opened=false;group.visible=false;if(screen)screen.hidden=true;leave=null;},update(camera,time){

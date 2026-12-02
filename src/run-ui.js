@@ -1,3 +1,4 @@
+import {RUN_TALENTS} from './run-talents.js';
 import {createRunEventUI,eventForNode} from './run-events.js';
 import {equipmentShape,fillEquipmentRewardCard} from './equipment-reward-view.js';
 import {renderEquipmentText} from './equipment-text.js';
@@ -5,6 +6,7 @@ import {resolveEquipment,equipmentDescription} from './equipment-rolls.js';
 import {RunProgress,MAP_LAYOUT,NODE_LABELS,SHOP_CATEGORIES,EXPEDITION_RULES} from './run-map.js';
 import {RARITIES,equipmentIconUrl} from './equipment.js';
 import {runMapIcon} from './run-map-icons.js';
+import {createMapTools} from './run-map-tools.js';
 
 const SHOP_SERVICES=[
  {
@@ -19,9 +21,39 @@ const SHOP_SERVICES=[
  },
 ];
 const MAP_PREVIEW_STATES=new Set(['event','rest','shop','reward','startingReward']);
-export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=>{},onMap=()=>{},prepare=()=>{},startBattle=()=>{},enterRest=()=>{},award=()=>{},openInventory=()=>{},openSettings=()=>{},openArtisan=()=>false,shopWorkshop,onExit=()=>{},saveStore,getAssembly=()=>({}),onSaveError=()=>{}}={}){
+export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=>{},onMap=()=>{},prepare=()=>{},startBattle=()=>{},enterRest=()=>{},award=()=>{},awardTalent=()=>{},onPotionPurchased=()=>{},openInventory=()=>{},openSettings=()=>{},openArtisan=()=>false,shopWorkshop,onExit=()=>{},saveStore,getAssembly=()=>({}),onSaveError=()=>{}}={}){
  const screen=doc.getElementById?.('run-screen');if(!screen)return null;
  const canvas=doc.getElementById('run-map-canvas'),scroll=doc.getElementById('run-map-scroll'),result=doc.getElementById('run-result');let run=null;
+ const mapTools=createMapTools(doc,scroll,canvas,doc.getElementById('run-map-tools'));
+ const zoomOut=doc.getElementById('run-map-zoom-out'),zoomReset=doc.getElementById('run-map-zoom-reset'),zoomIn=doc.getElementById('run-map-zoom-in');
+ const minZoom=.4,maxZoom=1.8;
+ let zoom=1;
+ function setZoom(value,x,y){
+  const next=Math.min(maxZoom,Math.max(minZoom,Math.round(value*100)/100));
+  if(next===zoom)return;
+  const viewport=scroll.getBoundingClientRect();
+  x??=viewport.left+scroll.clientWidth/2;
+  y??=viewport.top+scroll.clientHeight/2;
+  const before=canvas.getBoundingClientRect();
+  const relativeX=(x-before.left)/zoom,relativeY=(y-before.top)/zoom;
+  zoom=next;
+  canvas.style.zoom=zoom;
+  mapTools.updateCursor();
+  const after=canvas.getBoundingClientRect();
+  scroll.scrollLeft+=after.left+relativeX*zoom-x;
+  scroll.scrollTop+=after.top+relativeY*zoom-y;
+  if(zoomReset)zoomReset.textContent=`${Math.round(zoom*100)}%`;
+  if(zoomOut)zoomOut.disabled=zoom===minZoom;
+  if(zoomIn)zoomIn.disabled=zoom===maxZoom;
+ }
+ scroll.addEventListener('wheel',event=>{
+  if(!event.deltaY||event.shiftKey)return;
+  event.preventDefault();
+  setZoom(zoom*Math.exp(-Math.sign(event.deltaY)*.10),event.clientX,event.clientY);
+ },{passive:false});
+ zoomOut?.addEventListener('click',()=>setZoom(zoom-.1));
+ zoomReset?.addEventListener('click',()=>setZoom(1));
+ zoomIn?.addEventListener('click',()=>setZoom(zoom+.1));
  const toolbar=doc.getElementById('run-toolbar'),toolbarHome=toolbar.parentElement;
  const floorLabel=doc.getElementById('run-floor'),goldLabel=doc.getElementById('run-gold'),seedLabel=doc.getElementById('run-seed');
  const mapButton=doc.getElementById('run-view-map'),inventoryButton=doc.getElementById('run-view-inventory');
@@ -48,8 +80,16 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  confirm?.addEventListener('click',()=>{
   if(!selectedReward||!run)return;
   const {id,item,roll,upgrade}=selectedReward;
-  if(!run.claimReward(id))return;
-  selectedReward=null;confirm.disabled=true;award(item,roll,upgrade);loot.close();
+  if(selectedReward.talent){
+   if(!run.claimTalent(id))return;
+   awardTalent(run.talents);
+  }else{
+   if(!run.claimReward(id))return;
+   award(item,roll,upgrade);
+  }
+  selectedReward=null;confirm.disabled=true;
+  if(run.status==='reward'){checkpoint();showLoot();return;}
+  loot.close();
   if(run.status==='map')map();
   else {checkpoint();showResult();}
  });
@@ -75,7 +115,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   header.append(leave);shopPanel.append(header);shop.setAttribute('aria-labelledby',heading.id);
 
   const grid=doc.createElement('div');grid.className='run-shop-grid';
-  const stock=run.shopStock.map(({id,roll,price})=>({item:resolveEquipment(id,roll),roll,price}));
+  const stock=run.shopStock.map(({id,roll,price})=>({item:resolveEquipment(id,roll),roll,price:run.shopEquipmentPrice(price)}));
   for(const [slot,label] of SHOP_CATEGORIES){
    const shelf=doc.createElement('section');shelf.className=`run-shop-shelf shop-${slot}`;
    const title=doc.createElement('h3');title.textContent=label;shelf.append(title);grid.append(shelf);
@@ -130,6 +170,13 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    });
    card.append(service,info,tip);serviceGrid.append(card);
   }
+  const potion=doc.createElement('button'),potionName=doc.createElement('strong'),potionPrice=doc.createElement('span');
+  potion.type='button';potion.className='shop-potion-action';
+  potionName.textContent='购买血瓶';potionPrice.textContent=`血瓶上限 +1 · ${run.shopServicePrice('potion')} 金币`;
+  potion.append(potionName,potionPrice);
+  potion.disabled=!run.canBuyService('potion');
+  potion.addEventListener('click',()=>{if(run.payForService('potion')){onPotionPurchased(run);showShop();}});
+  serviceGrid.append(potion);
   shopPanel.append(grid);mountToolbar(shop);if(!shop.open)shop.showModal();checkpoint();
  }
  shop.addEventListener('cancel',event=>event.preventDefault());
@@ -141,15 +188,24 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  function showLoot(rewardId){
   selectedReward=null;if(confirm)confirm.disabled=true;choices.replaceChildren();
   const rewardStatus=run.status;
-  doc.getElementById('loot-title').textContent=rewardStatus==='startingReward'?'选择开局装备':`选择战利品 · +${run.lastGoldReward} 金币`;
-  for(const id of run.lootChoices){
-   const roll={...run.lootRolls[id]},upgrade=run.lootUpgrades[id],item=resolveEquipment(id,roll,upgrade),button=doc.createElement('button');
-   button.type='button';fillEquipmentRewardCard(doc,button,item);
+  const talent=!run.lootChoices.length&&run.talentChoices.length>0;
+  doc.getElementById('loot-title').textContent=talent?(rewardStatus==='startingReward'?'领取开局天赋':'选择天赋'):rewardStatus==='startingReward'
+   ?run.startingBoon?.reward?.slot==='skill'?'选择开局技能':'选择开局装备'
+   :`选择战利品 · +${run.lastGoldReward} 金币`;
+  for(const id of talent?run.talentChoices:run.lootChoices){
+   const roll={...run.lootRolls[id]},upgrade=run.lootUpgrades[id],item=talent?null:resolveEquipment(id,roll,upgrade),button=doc.createElement('button');
+   button.type='button';
+   if(talent){
+    button.className='loot-choice';button.dataset.rarity='gold';
+    const name=doc.createElement('strong'),description=doc.createElement('span');
+    [name.textContent,description.textContent]=RUN_TALENTS[id];
+    button.append(name,description);
+   }else fillEquipmentRewardCard(doc,button,item);
    const selected=id===rewardId;
-   if(selected){selectedReward={id,item,roll,upgrade};confirm.disabled=false;button.classList.add('selected');}
-   button.setAttribute('aria-pressed',String(selected));button.addEventListener('click',()=>{if(run?.status!==rewardStatus)return;selectedReward={id,item,roll,upgrade};for(const card of choices.children){card.classList.toggle('selected',card===button);card.setAttribute('aria-pressed',String(card===button));}if(confirm)confirm.disabled=false;});choices.append(button);
+   if(selected){selectedReward={id,item,roll,upgrade,talent};confirm.disabled=false;button.classList.add('selected');}
+   button.setAttribute('aria-pressed',String(selected));button.addEventListener('click',()=>{if(run?.status!==rewardStatus)return;selectedReward={id,item,roll,upgrade,talent};for(const card of choices.children){card.classList.toggle('selected',card===button);card.setAttribute('aria-pressed',String(card===button));}if(confirm)confirm.disabled=false;});choices.append(button);
   }
-  mountToolbar(loot);loot.showModal();
+  mountToolbar(loot);if(!loot.open)loot.showModal();
  }
  function render(){
   const reachable=new Set(run.available().map(n=>n.id)),visited=new Set(run.path);
@@ -205,6 +261,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
     render();centerMap();enterNode(node);
    });canvas.append(button);
   }
+  mapTools.mount(MAP_LAYOUT.width,run.map.height);
   updateToolbar();
  }
  function enterNode(node){
@@ -217,8 +274,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
      if(run.status!=='rest')run.beginRest();
      checkpoint();screen.hidden=true;
      enterRest(()=>{if(run?.finishRest())map();},{
-      order:run.plans.rest?.action,refill:run.plans.rest?.refill??false,
-      potionBonus:run.plans.rest?.action==='restock'&&!run.plans.rest.refill?EXPEDITION_RULES.restBonusPotions:0,
+      order:run.plans.rest?.action,
       actions:run.restActions,saveProgress:actions=>{run.restActions=actions;checkpoint();},
      });
      mountToolbar(restScreen);
@@ -230,7 +286,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
      if(!run.begin())return;
      battleEntryPlayer=entry;
      checkpoint();screen.hidden=true;mountToolbar(toolbarHome);startBattle(node,run.battleStart());
-    },()=>{run.cancel();render();checkpoint();});
+    },()=>{run.cancel();map();});
  }
  function mountToolbar(host){
   if(toolbar.parentElement!==host)host.prepend(toolbar);
@@ -251,16 +307,19 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  }
  function map({save=true}={}){
   closeMapPreview(false);
+  if(run.status==='map'&&run.layer>=run.map.rows.length){
+   run.status='won';screen.hidden=true;onMap();checkpoint();showResult();return;
+  }
   screen.hidden=false;mountToolbar(screen);onMap();render();centerMap();if(save)checkpoint();
  }
  function centerMap(){
   const row=run.map.rows[Math.min(run.layer,run.map.rows.length-1)];
   const center=run.selected?.y??row.reduce((sum,node)=>sum+node.y,0)/row.length;
-  scroll.scrollTop=Math.max(0,center-scroll.clientHeight/2);
+  scroll.scrollTop=Math.max(0,center*zoom-scroll.clientHeight/2);
   const reachable=run.available();
   const focus=run.selected?[run.selected]:reachable.length?reachable:row;
   const centerX=focus.reduce((sum,node)=>sum+node.x,0)/focus.length;
-  scroll.scrollLeft=Math.max(0,centerX-scroll.clientWidth/2);
+  scroll.scrollLeft=Math.max(0,centerX*zoom-scroll.clientWidth/2);
  }
  let previewOrigin;
  function viewMap(){
@@ -284,13 +343,25 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   mountToolbar(host);
   if(restoreFocus)mapButton.focus();
  }
- const api={jump({type,encounter,eventIndex}){
-  api.abandon();practiceRun=true;run=new RunProgress();onNew(null,run);
-  const node=run.map.nodes.find(room=>room.type===type);
-  run.layer=node.layer;run.select(node.id);
-  if(encounter!==undefined)node.encounter=encounter;
-  if(eventIndex!==undefined)node.debugEventIndex=eventIndex;
+ const api={jump(target){
+  if(!target)return false;
+  let node;
+  if(run){
+   node=run.selected??run.map.nodes.find(room=>room.id===run.path.at(-1))??run.map.rows[run.layer]?.[0];
+   if(!node)return false;
+   if(run.status==='battle'&&node.type==='monster'){
+    run.ordinaryBattles--;run.lastOrdinary=battleEntryPlayer.lastOrdinary;
+   }
+   closeMapPreview(false);eventUI.close();shopWorkshop?.close();shop.close();result.close();loot?.close();
+   battleEntryPlayer=null;selectedReward=null;
+  }else{
+   practiceRun=true;run=new RunProgress();onNew(null,run);
+   node=run.map.nodes.find(room=>room.type===target.type);
+   run.layer=node.layer;
+  }
+  run.replaceRoom(node,target);
   map();enterNode(node);
+  return true;
  },get run(){return run;},get opened(){return !screen.hidden;},
  start(seed,setup){
   api.abandon();run=new RunProgress(seed,setup);onNew(null,run);map();
@@ -306,7 +377,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  save:saveProgress,
  refreshEvent(){eventUI.refresh();},
  hide(){closeMapPreview(false);screen.hidden=true;},
- abandon(){closeMapPreview(false);eventUI.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
+ abandon(){closeMapPreview(false);mapTools.reset();eventUI.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
  exit(){api.abandon();onExit();},
  tick(battle){
   if(run?.status!=='battle')return;

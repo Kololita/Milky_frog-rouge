@@ -3,7 +3,7 @@ import {Battle} from '../src/battle.js';
 import {PLAYER_STATS,ENERGY_STATS,POTION_STATS} from '../src/battle-values.js';
 import {gameFixture} from './game_fixture.mjs';
 assert.equal(PLAYER_STATS.attackPower,10);assert.equal(ENERGY_STATS.healRatio,.1);assert.equal(ENERGY_STATS.fullHealRatio,.15);
-assert.deepEqual({...POTION_STATS},{capacity:6,healRatio:.5,restGain:3});
+assert.deepEqual({...POTION_STATS},{capacity:6,healRatio:.5,restFraction:.5});
 const b=new Battle();assert.equal(b.player.potions,6);assert(!b.usePotion());
 b.player.health=20;assert(b.usePotion());assert.equal(b.player.health,70);assert.equal(b.player.potions,5);
 assert(b.usePotion());assert.equal(b.player.health,100);assert.equal(b.player.potions,4);assert(!b.usePotion());

@@ -2,12 +2,13 @@ import {seededRandom} from './run-random.js';
 
 // Difficulty belongs to a formation, never to an individual monster instance.
 export const FORMATIONS={
- 'lantern-shellbug':['lantern','shellbug'],
- 'raider-lantern':['raider','lantern'],
+ lantern:['lantern','lantern'],
+ 'lantern-shellbug':['lantern','lantern','shellbug'],
+ 'raider-lantern':['raider','lantern','lantern'],
  'spitter-shellbug':['spitter','shellbug'],
  'spitter-raider':['spitter','raider'],
- 'spitter-lantern':['spitter','lantern'],
- 'mirror-lantern':['mirrorGuard','lantern'],
+ 'spitter-lantern':['spitter','lantern','lantern'],
+ 'mirror-lantern':['mirrorGuard','lantern','lantern'],
  'mirror-spitter':['mirrorGuard','spitter'],
  'double-spitter':['spitter','spitter'],
 };
@@ -17,10 +18,9 @@ export const ENCOUNTER_POOLS={
  elite:['cinderWarden','stonekeeper','scythemoth'],
 };
 export function chooseFormation(node,ordinaryBattles,lastEncounter=null){
- const pool=ENCOUNTER_POOLS[ordinaryBattles<2?'weak':'strong'];
- let index=node.encounterRoll%pool.length;
- if(pool[index]===lastEncounter)index=(index+1)%pool.length;
- return pool[index];
+ const pool=ENCOUNTER_POOLS[ordinaryBattles<2?'weak':'strong'].filter(id=>id!==lastEncounter);
+ const random=seededRandom(node.encounterRoll);
+ return pool[Math.floor(random()*pool.length)];
 }
 export function chooseElite(node,lastEncounter=null){
  const pool=ENCOUNTER_POOLS.elite.filter(id=>id!==lastEncounter);

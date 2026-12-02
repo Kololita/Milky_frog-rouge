@@ -2,9 +2,9 @@ import {tunable} from './tuning-registry.js';
 import {COMBAT_DAMAGE_TYPES} from './combat-damage.js';
 // Distances in metres; hit times are authored GLB clip seconds, not wall time.
 export const PLAYER_STATS=tunable('PLAYER_STATS',{bodyHeight:1.55,health:100,pose:50,guard:50,attackPower:10,attackSpeed:1,attackInterval:1.4,radius:.40,hitInvulnerability:.55,respawn:3});
-export const POTION_STATS=tunable('POTION_STATS',{capacity:6,healRatio:.5,restGain:3});
+export const POTION_STATS=tunable('POTION_STATS',{capacity:4,healRatio:.5,restFraction:.5});
 export const LAUGH_STATS=tunable('LAUGH_STATS',{damageMultiplier:.5,recoveryLead:1,minimumRegenRate:.001});
-export const POSE_STATS=tunable('POSE_STATS',{unblockedMultiplier:1,regenRate:20,regenDelay:2,regenTick:.1});
+export const POSE_STATS=tunable('POSE_STATS',{unblockedMultiplier:1,regenFraction:.2,regenDelay:5,regenTick:.1});
 // Reference rate for combat windows; render FPS never changes their real duration.
 export const COMBAT_FPS=60;
 export const ENERGY_STATS=tunable('ENERGY_STATS',{max:100,gain:25,healRatio:.10,fullHealRatio:.15,duration:1.25,raiseEnd:.38,rainEnd:.88,glowEnd:1.08});

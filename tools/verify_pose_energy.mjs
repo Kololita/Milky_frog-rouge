@@ -19,5 +19,5 @@ for(const fps of [30,60,144]){
  const before=b.player.pose;for(let i=0;i<Math.floor(3*fps);i++)b.update(1/fps,pose);
  assert.equal(b.player.pose,before,'Blocked hit failed to reset recovery delay');
 }
-assert.equal(POSE_STATS.regenRate,20);
+assert.equal(POSE_STATS.regenRate,12);
 console.log('POSE_ENERGY_VERIFIED: proportional damage, full bonus, unblocked cost, three-second wait, discrete ticks and configurable recovery');

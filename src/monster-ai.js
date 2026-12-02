@@ -1,5 +1,5 @@
 import {MOB_RULES,MOB_AI_DEFAULTS} from './monster-rules.js';
-import {steerEnemy} from './enemy-steering.js';
+import {faceEnemy,steerEnemy} from './enemy-steering.js';
 import {PLAYER_STATS} from './battle-values.js';
 import {retreatFlightProgress} from './enemy-move.js';
 import {launchEnemyProjectiles} from './enemy-projectiles.js';
@@ -23,13 +23,14 @@ function beginMove(battle,index,repeated=false){
  e.moveIndex=index;e.move=move;
  e.recoveryStrikeResolved=false;e.repeatQueued=null;e.repeatRemaining=!repeated&&e.move.repeatBelowRatio&&e.health<=e.maxHealth*e.move.repeatBelowRatio?1:0;
  e.swingDuration=move.swing;
- const contactOffset=move.kind==='channel'?0:e.swingDuration*MOB_RULES.hitProgress;
+ const contactOffset=move.kind==='channel'?0:e.swingDuration*(move.leap?.contact??MOB_RULES.hitProgress);
  const needsWarning=!move.skipWarning&&(move.dealsDamage||move.kind==='aura');
  e.telegraph=needsWarning?Math.max(move.prepare,ATTACK_PREVIEW_LEAD-contactOffset):move.prepare;
  e.hitAt=e.telegraph+contactOffset;
  e.nextChannelHit=e.hitAt;
  e.windup=e.telegraph+e.swingDuration;
  e.retreatHeading=e.heading;
+ e.leapDistance=0;
  e.state='windup';e.elapsed=0;e.hitResolved=false;e.lungeDone=0;e.retreatDone=0;e.superArmor=e.move.startupResilience>=3;e.moving=false;
  battle.emit('monsterMove',{label:e.move.label});
 }
@@ -45,7 +46,10 @@ function selectMove(battle,distance){
   if(rule.ready&&battle.enemyTime<(e[rule.ready]??0))continue;
   if(rule.respectRecovery&&battle.enemyTime<(e.actionReadyAt??0))continue;
   if(rule.attackingOrCadence&&!battle.attack){const c=rule.attackingOrCadence;if(e.decisions++%c.period!==c.index)continue;}
-  if(rule.chance!=null&&decisionRoll(e)>=value(rule.chance))continue;
+  if(rule.chance!=null&&decisionRoll(e)>=value(rule.chance)){
+   if(rule.ready&&rule.retry!=null)e[rule.ready]=battle.enemyTime+value(rule.retry);
+   continue;
+  }
   let index=rule.move;
   if(rule.weighted){const roll=decisionRoll(e);let total=0;index=rule.weighted.at(-1).move;for(const choice of rule.weighted){total+=value(choice.chance)??1;if(roll<total){index=choice.move;break;}}}
   if(!moveAvailable(battle,index,distance))continue;
@@ -68,9 +72,7 @@ function adjustSpacing(battle,pose,dt,target=battle.enemy.stats.ai?.preferredDis
 }
 export function updateMonster(battle,dt,pose){
  const e=battle.enemy,stats=battle.enemyStats;e.moving=false;
- const previous=e.playerSample,elapsed=previous?battle.enemyTime-previous.time:0;
- e.playerVelocity=elapsed>0?{x:Math.max(-MOB_RULES.maxPlayerSpeed,Math.min(MOB_RULES.maxPlayerSpeed,(pose.x-previous.x)/elapsed)),z:Math.max(-MOB_RULES.maxPlayerSpeed,Math.min(MOB_RULES.maxPlayerSpeed,(pose.z-previous.z)/elapsed))}:{x:0,z:0};
- e.playerSample={x:pose.x,z:pose.z,time:battle.enemyTime};
+ e.playerSample=pose;
  if(e.auraCasting&&(e.state!=='windup'||e.move!==e.auraCasting)){e.nextAuraAt=battle.enemyTime+e.auraCasting.aura.cooldown;e.auraCasting=null;}
  const auraIndex=stats.ai?.auraMove;
  if(auraIndex!=null&&!e.activeAura&&!e.auraCasting&&battle.enemyTime>=(e.nextAuraAt??0)&&['idle','chase','circle'].includes(e.state)&&!e.plannedMove?.combo&&!e.comboQueue?.length){beginMove(battle,auraIndex);return;}
@@ -82,9 +84,14 @@ export function updateMonster(battle,dt,pose){
  if(e.state==='windup'){
   const moveRate=battle.enemyMovementRate?.(e)??1;
   const trackingEnd=Math.max(0,e.telegraph-e.move.lockLead),trackDt=Math.max(0,Math.min(dt,trackingEnd-(e.elapsed-dt)));
-  const shot=e.move.projectile,lead=shot?Math.min(MOB_RULES.maxPrediction,shot.lead+Math.hypot(pose.x-e.x,pose.z-e.z)/shot.speed):0;
-  const aim={x:pose.x+e.playerVelocity.x*lead,z:pose.z+e.playerVelocity.z*lead};
-  if(e.move.kind==='parry'||e.move.aimThroughout)steerEnemy(e,pose,dt,e.move.trackingTurnRate??e.windupTurnRate);else if(trackDt)steerEnemy(e,aim,trackDt,e.windupTurnRate);else e.turnVelocity=0;
+  const startsLunge=e.move.lunge>0&&e.elapsed>=e.telegraph&&e.elapsed-dt<e.telegraph;
+  if(startsLunge){
+   faceEnemy(e,pose);
+   if(e.move.leap)e.leapDistance=Math.min(e.move.lunge,Math.max(0,Math.hypot(pose.x-e.x,pose.z-e.z)-e.move.leap.landingGap));
+  }
+  else if(e.move.kind==='parry'||e.move.aimThroughout&&!e.hitResolved)steerEnemy(e,pose,dt,e.move.trackingTurnRate??e.windupTurnRate);
+  else if(trackDt)steerEnemy(e,pose,trackDt,e.windupTurnRate);
+  else e.turnVelocity=0;
   if(e.move.retreat){
    const progress=e.move.retreatHop?retreatFlightProgress(e):e.elapsed/Math.max(e.telegraph,e.swingDuration);
    const travel=e.move.retreat*smooth(progress),step=Math.max(0,travel-e.retreatDone)*moveRate;
@@ -93,7 +100,8 @@ export function updateMonster(battle,dt,pose){
    e.x=result.x;e.z=result.z;e.retreatDone=travel;e.moving=step>0;
   }
   e.superArmor=e.move.startupResilience>=3;
-  const travel=e.move.lunge*smooth((e.elapsed-e.telegraph)/Math.max(.001,e.swingDuration)),fx=Math.sin(e.heading),fz=Math.cos(e.heading);
+  const leap=e.move.leap,lungeWindow=leap?e.hitAt-e.telegraph:e.swingDuration;
+  const travel=(leap?e.leapDistance:e.move.lunge)*smooth((e.elapsed-e.telegraph)/Math.max(.001,lungeWindow)),fx=Math.sin(e.heading),fz=Math.cos(e.heading);
   const dx=pose.x-e.x,dz=pose.z-e.z,along=dx*fx+dz*fz,side=dx*fz-dz*fx,clearance=e.radius+PLAYER_STATS.radius;
   let step=Math.max(0,travel-e.lungeDone)*moveRate;
   if(along>0&&Math.abs(side)<clearance)step=Math.min(step,Math.max(0,along-Math.sqrt(clearance*clearance-side*side)));
@@ -114,13 +122,18 @@ export function updateMonster(battle,dt,pose){
     battle.applyEffect(e.move.effect);
     if(e.move.cooldownKey)e[e.move.cooldownKey]=battle.enemyTime+e.move.effect.duration;
    }else if(e.move.kind==='projectile'){
-    if(canRelease)launchEnemyProjectiles(battle,e.move);
+    if(canRelease)launchEnemyProjectiles(battle,e.move,pose);
    }
    else if(!['parry','movement'].includes(e.move.kind))battle.strikePlayer(pose,e.move,Math.max(0,(e.elapsed-hitAt)/(battle.worldTimeScale||1)));
    if(e.state!=='windup')return;
   }
   if(e.elapsed>=e.windup-1e-9){
    e.state='recover';e.elapsed=0;e.superArmor=false;
+   e.recoveryTarget=e.move.recoveryStrike?.lockTarget?{
+    x:pose.x,z:pose.z,height:0,
+    heading:Math.hypot(pose.x-e.x,pose.z-e.z)>1e-5?Math.atan2(pose.x-e.x,pose.z-e.z):e.heading,
+   }:null;
+   e.recoveryWaterResolved=false;
    e.linkRecovery=Number.isFinite(e.move.link)&&e.moveIndex+1<stats.moves.length;
    e.recovery=e.linkRecovery?e.move.link*(e.health<=e.maxHealth*(stats.lowHealthThreshold??0)?stats.lowHealthLinkScale??1:1):e.move.recovery;
    if(e.comboQueue?.length)e.recovery=e.move.comboRecovery??Math.min(.25,e.move.recovery);
@@ -136,9 +149,14 @@ export function updateMonster(battle,dt,pose){
   if(release&&!e.recoveryStrikeResolved&&e.elapsed>=recoveryStrikeTime(release)-1e-9){
    e.recoveryStrikeResolved=true;
    const forward=release.forward??0,side=release.side??0;
-   const origin={...e,x:e.x+Math.sin(e.heading)*forward+Math.cos(e.heading)*side,z:e.z+Math.cos(e.heading)*forward-Math.sin(e.heading)*side};
+   const origin=e.recoveryTarget??{...e,x:e.x+Math.sin(e.heading)*forward+Math.cos(e.heading)*side,z:e.z+Math.cos(e.heading)*forward-Math.sin(e.heading)*side};
    battle.emit('monsterSwing',{label:release.attack.label,x:origin.x,z:origin.z});
    battle.strikePlayer(pose,release.attack,0,origin);
+   if(e.state!=='recover')return;
+  }
+  if(release?.water&&!e.recoveryWaterResolved&&e.elapsed>=recoveryStrikeTime(release)+release.waterDelay){
+   e.recoveryWaterResolved=true;
+   battle.strikePlayer(pose,release.water,0,e.recoveryTarget);
    if(e.state!=='recover')return;
   }
   if(e.move?.recoveryMovement&&e.elapsed>e.recovery*e.move.recoveryMovement.start&&e.elapsed<e.recovery){

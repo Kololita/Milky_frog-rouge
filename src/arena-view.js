@@ -42,8 +42,8 @@ export function createArenaView(scene,ground,grid,doc=globalThis.document){
   return {group,columnParts,boiler,stonePlatform,reedField,setMode(mode){
     const practice=mode==='practice',foundry=mode==='cinderWarden',stone=mode==='stonekeeper',reeds=mode==='samurai';
     reedField.root.visible=reeds;
-    scene.fog.near=reeds?12:fogNear;
-    scene.fog.far=reeds?40:fogFar;
+    scene.fog.near=reeds?20:fogNear;
+    scene.fog.far=reeds?75:fogFar;
     boiler.setMode(foundry);
     stonePlatform.visible=stone;
     ground.visible=!foundry&&!stone&&!reeds;

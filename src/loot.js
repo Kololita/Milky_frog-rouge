@@ -1,9 +1,12 @@
 import {EQUIPMENT} from './equipment-catalog.js';
-export const LOOT_WEIGHTS={monster:{white:55,green:35,blue:12,purple:6,gold:2},elite:{white:30,green:30,blue:20,purple:15,gold:5}};
+export const LOOT_WEIGHTS={monster:{white:55,green:35,blue:12,purple:6,gold:0},elite:{white:30,green:30,blue:20,purple:15,gold:5}};
 const rarityOrder=Object.keys(LOOT_WEIGHTS.monster);
+const ELITE_SKILL_CHANCE=.5;
+const canDrop=item=>item.slot!=='ultimate'&&item.droppable!==false;
+const isGear=item=>canDrop(item)&&item.slot!=='skill';
 export function hasLootAtLeast(owned,minimumRarity){
  const minimum=rarityOrder.indexOf(minimumRarity);
- return minimum>=0&&EQUIPMENT.some(item=>item.slot!=='ultimate'&&item.droppable!==false&&rarityOrder.indexOf(item.rarity)>=minimum&&!owned.includes(item.id));
+ return minimum>=0&&EQUIPMENT.some(item=>isGear(item)&&rarityOrder.indexOf(item.rarity)>=minimum&&!owned.includes(item.id));
 }
 export const createLootProtection=()=>Object.fromEntries(Object.keys(LOOT_WEIGHTS.monster).map(grade=>[grade,0]));
 export function lootWeights(kind,protection={}){
@@ -13,14 +16,14 @@ export function lootWeights(kind,protection={}){
  const weights=logs.map(([grade,value])=>[grade,Math.exp(value-peak)]),sum=weights.reduce((n,[,v])=>n+v,0);
  return Object.fromEntries(weights.map(([grade,value])=>[grade,value/sum]));
 }
-export function rollLoot(kind,random=Math.random,owned=[],protection=createLootProtection(),{slot,count=2,minimumRarity}={}){
+export function rollLoot(kind,random=Math.random,owned=[],protection=createLootProtection(),{slot,count=3,rarity,minimumRarity}={}){
  if(!LOOT_WEIGHTS[kind])return [];
  const excluded=new Set(owned),choices=[],appeared=new Set(),weights=lootWeights(kind,protection);
  const choose=items=>items[Math.min(items.length-1,Math.floor(random()*items.length))];
  for(let i=0;i<count;i++){
-  const available=EQUIPMENT.filter(item=>item.slot!=='ultimate'&&item.droppable!==false&&!excluded.has(item.id)&&(!slot||item.slot===slot));
+  const available=EQUIPMENT.filter(item=>canDrop(item)&&!excluded.has(item.id)&&(!rarity||item.rarity===rarity)&&(slot?item.slot===slot:isGear(item)));
   const minimumIndex=i===0?rarityOrder.indexOf(minimumRarity):-1;
-  const groups=Object.entries(weights).map(([rarity,weight])=>({rarity,weight,items:available.filter(item=>item.rarity===rarity)})).filter(group=>group.items.length);
+  const groups=Object.entries(weights).filter(([,weight])=>weight>0).map(([rarity,weight])=>({rarity,weight,items:available.filter(item=>item.rarity===rarity)})).filter(group=>group.items.length);
   const preferred=minimumIndex>=0?groups.filter(group=>rarityOrder.indexOf(group.rarity)>=minimumIndex):groups;
   const candidates=preferred.length?preferred:groups;
   const total=candidates.reduce((sum,g)=>sum+g.weight,0);if(!total)break;
@@ -28,7 +31,18 @@ export function rollLoot(kind,random=Math.random,owned=[],protection=createLootP
   const item=choose(group.items);appeared.add(item.rarity);
   choices.push(item.id);excluded.add(item.id);
  }
- // Once per reward screen: either offer resets that rarity, not only the claimed item.
+ // Once per reward screen: any offer resets that rarity.
  for(const grade of Object.keys(LOOT_WEIGHTS[kind]))protection[grade]=appeared.has(grade)?0:(protection[grade]??0)+1;
  return choices;
+}
+
+export function rollBattleLoot(kind,random,skillRandom,owned,protection,{minimumRarity,guaranteedSkill=false,count=3}={}){
+ const skills=kind==='elite'?EQUIPMENT.filter(item=>canDrop(item)&&item.slot==='skill'&&!owned.includes(item.id)):[];
+ const canOfferSkill=skills.length>0&&EQUIPMENT.filter(item=>isGear(item)&&!owned.includes(item.id)).length>=count-1;
+ const skillChance=canOfferSkill?skillRandom():1;
+ const offerSkill=canOfferSkill&&(guaranteedSkill||skillChance<ELITE_SKILL_CHANCE);
+ const skill=offerSkill?rollLoot(kind,skillRandom,owned,undefined,{slot:'skill',count:1})[0]:undefined;
+ const choices=rollLoot(kind,random,owned,protection,{count:skill?count-1:count,minimumRarity});
+ if(skill)choices.push(skill);
+ return {choices,guaranteedSkill:canOfferSkill?!skill:guaranteedSkill};
 }

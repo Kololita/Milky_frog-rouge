@@ -19,7 +19,7 @@ export function tuningFields(){
 }
 export function tuningRange(field){
   const key=field.path.at(-1),v=field.default;
-  const integer=/frames|Frame|Level|Resistance|Resilience|^health$|^pose$|^guard$|^max$|^maxStages$|^gain$|energyCost|^capacity$|^count$|^restGain$/.test(key);
+  const integer=/frames|Frame|Level|Resistance|Resilience|^health$|^pose$|^guard$|^max$|^maxStages$|^gain$|energyCost|^capacity$|^count$/.test(key);
   const positive=/^(health|pose|guard|max|duration|regenTick|energyCost|capacity|count|maxStages)$/.test(key);
   const min=v<0?v*3:v===0?0:integer?(positive?1:0):Math.min(.001,v/10);
   let max=Math.max(integer?10:.1,Math.abs(v)*3);

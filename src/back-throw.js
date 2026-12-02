@@ -1,6 +1,9 @@
 import {tunable} from './tuning-registry.js';
 import {AnimationClip,QuaternionKeyframeTrack,VectorKeyframeTrack,Quaternion} from 'three';
 export const BACK_THROW=tunable('BACK_THROW',{range:1.55,halfAngle:Math.PI*50/180,motionMultiplier:7.5,slamTakeoff:.95,slamApex:1.25,slamHeight:1.05,impact:1.55,flipStart:1.85,duration:3,recovery:4,regrabProtection:1});
+export const RAIN_BACK_THROW_CARRY = {
+ forwardClearance:.36, pitchDelay:.63, gripRelease:1.01, gripFade:.18/1.72,
+};
 const clamp=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>{const u=clamp(x);return u*u*(3-2*u);};
 const mix=(a,b,u)=>a+(b-a)*u;
@@ -14,7 +17,7 @@ export const throwRecovery=enemy=>BACK_THROW.recovery*.8**Math.max(0,Math.floor(
 export const backThrowLandingTime=()=>BACK_THROW.flipStart+(BACK_THROW.duration-BACK_THROW.flipStart)/1.15;
 /** Paired choreography in world space, shared by gameplay and offline review. */
 export function sampleBackThrow(throwState,time) {
-  const {origin,targetOrigin,heading}=throwState,fx=Math.sin(heading),fz=Math.cos(heading);
+  const {origin,targetOrigin,heading,carryProfile}=throwState,fx=Math.sin(heading),fz=Math.cos(heading);
   const anchor={x:targetOrigin.x-fx*.78,z:targetOrigin.z-fz*.78};
   const landing={x:anchor.x-fx*1.02,z:anchor.z-fz*1.02};
   const reach=smooth(time/.22),turn=smooth((time-.22)/.5),lift=smooth((time-.22)/.58),heave=smooth((time-.8)/.45);
@@ -23,7 +26,13 @@ export function sampleBackThrow(throwState,time) {
   x=mix(x,landing.x+fx*.23,sit)+fx*1.5*smooth(flip);
   z=mix(z,landing.z+fz*.23,sit)+fz*1.5*smooth(flip);
   const carry={x:anchor.x+fx*.08,z:anchor.z+fz*.08};
-  const targetX=mix(mix(targetOrigin.x,carry.x,lift),landing.x,heave),targetZ=mix(mix(targetOrigin.z,carry.z,lift),landing.z,heave);
+  const carryBlend=1-smooth((time-.93)/.32);
+  const forwardClearance=(carryProfile?.forwardClearance??0)*smooth((time-.15)/.31)*carryBlend;
+  const targetX=mix(mix(targetOrigin.x,carry.x,lift),landing.x,heave)+fx*forwardClearance;
+  const targetZ=mix(mix(targetOrigin.z,carry.z,lift),landing.z,heave)+fz*forwardClearance;
+  const targetPitch=mix(-Math.PI*.5*lift,-Math.PI/2,heave);
+  const delayedLift=smooth((time-(carryProfile?.pitchDelay??0)-.22)/.58);
+  const pitch=carryProfile?mix(targetPitch,-Math.PI*.5*delayedLift,carryBlend):targetPitch;
   const standing=(throwState.targetScale??1)*.83;
   const center=mix(mix(standing,1.9,lift),.29,heave)+.28*Math.sin(Math.PI*heave);
   const ascent=clamp((time-BACK_THROW.slamTakeoff)/(BACK_THROW.slamApex-BACK_THROW.slamTakeoff));
@@ -31,7 +40,7 @@ export function sampleBackThrow(throwState,time) {
   const leap=time<BACK_THROW.slamApex?BACK_THROW.slamHeight*(1-(1-ascent)**2):BACK_THROW.slamHeight*(1-descent*descent);
   const contact=.32*smooth((time-BACK_THROW.slamApex)/.3)*(1-smooth((time-BACK_THROW.flipStart)/.2));
   return {hero:{x,z,heading:heading+Math.PI*turn,height:leap+contact+.92*Math.sin(Math.PI*flip),landed:time>=backThrowLandingTime()-1e-9,time:Math.min(time,BACK_THROW.duration)},
-    enemy:{x:targetX,z:targetZ,center,pitch:mix(-Math.PI*.5*lift,-Math.PI/2,heave),heading:heading+Math.PI*turn}};
+    enemy:{x:targetX,z:targetZ,center,pitch,heading:heading+Math.PI*turn}};
 }
 /** Reuse authored joint poses, with a new timed grab/lift/heave/sit/backflip clip. */
 export function createBackThrowClip(clips) {

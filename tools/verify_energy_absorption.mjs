@@ -38,7 +38,6 @@ for(const fps of [30,60,144]) {
     assert(until('!battle.absorption',1));key('KeyW',false);if(layer===2)key('ShiftLeft',false);tickFrames(1);
     assert.equal(read('battle.player.energy'),layer*33);
     assert.equal(read('battle.player.health'),70,'Absorption must heal 10% maximum health');
-    assert(hud.get('battle-feed').textContent.includes('生命 +10'));
     assert(!read('battle.player.counterReady||guardEffect.glow.visible'),'Completed absorption leaves counter gold');
     assert(!read('absorptionView.rain.visible||absorptionView.light.visible'));
     assert.deepEqual(read('rageEyes.skins.map(mesh=>[mesh.material.emissiveIntensity,mesh.material.emissive.getHexString()])'),normalHeadEmission, 'Head/belly glow did not restore after absorption');
@@ -48,7 +47,6 @@ for(const fps of [30,60,144]) {
   tick(.5);assert.equal(read('battle.player.health'),40);
   assert(until('!battle.absorption',1));assert.equal(read('battle.player.health'),55,'Full energy must heal 15% maximum health');
   assert.equal(read('battle.player.energy'),99);assert(!read('battle.player.counterReady'));
-  assert(hud.get('battle-feed').textContent.includes('生命 +15'));
   grant();read('battle.player.health=85');mouse(1);assert(until('!battle.absorption',1.5));
   assert.equal(read('battle.player.health'),100);assert.equal(read('battle.player.energy'),99);
   grant();read('battle.player.health=50');mouse(1);tick(.2);key('ShiftLeft');key('ShiftLeft',false);tickFrames(1);
@@ -67,7 +65,7 @@ for(const fps of [30,60,144]) {
   // Healing is capped and is a single completion reward, not a repeating tick.
   reset();grant();read('battle.player.health=95');mouse(1);
   assert(until('!battle.absorption',1.5));assert.equal(read('battle.player.health'),100);
-  assert(hud.get('battle-feed').textContent.includes('生命 +5'));tick(.3);assert.equal(read('battle.player.health'),100);
+  tick(.3);assert.equal(read('battle.player.health'),100);
   for(const cancel of ['attack','dodge','hurt']) {
     reset();grant();read('battle.player.health=50');mouse(1);tick(.08);
     if(cancel==='attack')mouse(0);

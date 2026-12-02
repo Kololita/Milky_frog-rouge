@@ -2,19 +2,19 @@ import {tunable} from './tuning-registry.js';
 
 const percent=value=>`${Math.round(value*100)}%`;
 export const ELEMENTAL_ULTIMATES=tunable('ELEMENTAL_ULTIMATES',{
- metal:{name:'金震',profession:'金龙',accent:'#f0dba8',energyCost:100,radius:6,multiplier:4,stun:4,
+ metal:{name:'金震',profession:'金之蛙',accent:'#f0dba8',energyCost:100,radius:6,multiplier:4,stun:4,
   multiplierPerGold:.02,stunPerGold:.01,duration:.65,recoilTime:.24,recoilAngle:.15},
- wood:{name:'缚藤',profession:'木龙',accent:'#b4eba6',energyCost:100,duration:10,tick:1,drain:5,slow:.30},
- water:{name:'净潮',profession:'水龙',accent:'#a5e6ff',energyCost:100,duration:20,tick:.5,shield:3,poseRegen:3},
- earth:{name:'岩棘',profession:'土龙',accent:'#efb591',energyCost:100,duration:20,radius:.92,
+ wood:{name:'缚藤',profession:'木之蛙',accent:'#b4eba6',energyCost:100,duration:10,tick:1,drain:5,slow:.30},
+ water:{name:'净潮',profession:'水之蛙',accent:'#a5e6ff',energyCost:100,duration:20,tick:.5,shield:3,poseRegen:3},
+ earth:{name:'岩棘',profession:'土之蛙',accent:'#efb591',energyCost:100,duration:20,radius:.92,
   acceleration:15,drag:1.35,maxSpeed:7,enemyReboundSpeed:3,baseMultiplier:2,multiplierPerMeter:.3,
   exitDuration:.9,exitHeight:.85,crumbleDuration:.18},
- rain:{name:'雨幕',profession:'雨龙',accent:'#a9d8ff',energyCost:100,duration:8,tick:1,
+ rain:{name:'雨幕',profession:'雨之蛙',accent:'#a9d8ff',energyCost:100,duration:8,tick:1,
   radius:4.5,aimRange:7,forwardRange:4,multiplier:1.5,slow:.30,electricBonus:.20,fireResistance:.30},
- thunder:{name:'落雷',profession:'雷龙',accent:'#e1ccff',energyCost:100,
-  firstStrike:1,tick:3,multipliers:[3,4,5],stun:1},
- electric:{name:'跃电',profession:'电龙',accent:'#ebeb98',energyCost:0,
-  tick:.1,energyPerTick:1,multiplier:.15,reach:5,jumpReach:5,jumpMultiplier:.75,slow:.60,rampInterval:3,rampMultipliers:[1,2,5,15]},
+ thunder:{name:'落雷',profession:'雷之蛙',accent:'#e1ccff',energyCost:100,
+  firstStrike:1,tick:3,multipliers:[3,5,7],stun:1},
+ electric:{name:'跃电',profession:'电之蛙',accent:'#ebeb98',energyCost:0,
+  tick:.1,energyPerTick:1,multiplier:.15,reach:5,jumpReach:5,jumpMultiplier:.75,slow:.30,rampInterval:3,rampMultipliers:[1,2,5,15]},
 });
 
 export function electricChainStage(stats,elapsed){

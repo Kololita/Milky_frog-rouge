@@ -31,14 +31,11 @@ export function createTutorial(doc,{bindings,exit,prepareAssembly=()=>{},closeAs
   {title:'主动大笑',text:()=>`按 ${key('Laugh')} 开始大笑，绿条会按被动大笑的速度恢复，敌方攻击伤害减半。移动、攻击或转动视角会立即结束大笑。`,test:s=>s.activeLaugh},
  ];
  const moves=[
-  {id:'Attack1',title:'左直拳',text:()=>`靠近人偶，按 ${key('Mouse0')} 或 ${key('KeyJ')} 打出第一段左直拳。`,test:hit('左直拳')},
-  {id:'Attack2',title:'跨步右直拳',text:()=> '短时间内再次攻击，接第二段右直拳。出招过程中也可预输入下一段。',test:hit('跨步右直拳')},
-  {id:'Attack3',title:'三连拳',text:()=> '连续输入攻击至第三段，打出左右左三连拳。三拳快速连续打出。',test:hit('三连拳')},
-  {id:'Attack4',title:'重推掌',text:()=> '继续输入第四次攻击，短暂收手蓄势后重推掌。',test:hit('蓄力重推掌')},
-  {id:'RunAttack',title:'跑步攻击',text:()=>`疾跑中按 ${key('Mouse0')} 或 ${key('KeyJ')} 双掌前推。稳住身形时可立即走动、闪避，但0.5秒内不能再次攻击。`,test:hit('跑步双掌')},
+  {id:'Attack1',title:'近战四连招',text:()=>`靠近人偶，连续按 ${key('Mouse0')}，依次打出左直拳、跨步右直拳、左右左三连拳、蓄力重推掌。出招过程中可提前输入下一段。`,test:hit('蓄力重推掌')},
+  {id:'RunAttack',title:'跑步攻击',text:()=>`疾跑中按 ${key('Mouse0')} 双掌前推。稳住身形时可立即走动、闪避，但0.5秒内不能再次攻击。`,test:hit('跑步双掌')},
   {id:'jump',title:'原地跳、走跳与跑跳',text:()=>`站立、走动或疾跑时按 ${key('Space')}，会使用对应跳跃。跳跃不会打断移动方向。`,test:s=>Boolean(s.jumpName)},
   {id:'AirAttack',title:'跳跃下砸',text:()=>`先跳跃，再按攻击。会二次跃起蓄势，双拳向下砸地，随后后空翻站起；命中可击退并眩晕敌人。`,test:hit('跳跃下砸')},
-  {id:'CounterWave',title:'金光气功光球',gold:true,text:()=>`金光状态下按住 ${key('Mouse0')} 或 ${key('KeyJ')} 蓄力，松开后发射光球。点按时会自动蓄满${COUNTER_CHARGE.minimum}秒再发射。每档闪一下、增伤${Math.round(COUNTER_CHARGE.bonusPerStage*100)}%，最多${COUNTER_CHARGE.maxStages}档，满蓄额外增伤${Math.round(COUNTER_CHARGE.fullBonus*100)}%。光球可穿透多个敌人。`,test:(s,events)=>events.some(e=>e.type==='waveReleased')},
+  {id:'CounterWave',title:'金光气功光球',gold:true,text:()=>`金光状态下按住 ${key('Mouse0')} 蓄力，松开后发射光球。点按时会自动蓄满${COUNTER_CHARGE.minimum}秒再发射。每档闪一下、增伤${Math.round(COUNTER_CHARGE.bonusPerStage*100)}%，最多${COUNTER_CHARGE.maxStages}档，满蓄额外增伤${Math.round(COUNTER_CHARGE.fullBonus*100)}%。光球可穿透多个敌人。`,test:(s,events)=>events.some(e=>e.type==='waveReleased')},
   {id:'BackThrow',title:'背摔',text:()=> '靠近可背摔目标的背后，一个身位内按攻击：过肩摔后跃起坐砸。目标倒地无敌，起身时可以追击；非人形目标通常不能背摔。',test:(s,events)=>events.some(e=>e.type==='backThrowCompleted')},
   {id:'DodgeRoll',title:'前滚翻',text:()=>`朝人物前方输入方向并点按 ${key('ShiftLeft')}，前滚避开攻击。闪避开始就有短暂无敌。`,test:s=>s.dodgeName==='DodgeRoll'},
   {id:'DodgeBackflip',title:'后空翻',text:()=>`保持人物朝向，按后方向并点按 ${key('ShiftLeft')}。在攻击等动作后的连携态可做出后空翻。`,test:s=>s.dodgeName==='DodgeBackflip'},

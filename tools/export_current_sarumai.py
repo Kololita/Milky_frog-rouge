@@ -3,7 +3,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 bpy.ops.wm.open_mainfile(filepath=str(root/'assets-source/blender/sarumai.blend'))
 rig=next(o for o in bpy.data.objects if o.type=='ARMATURE')
-expected={'Idle','Walk','Hurt','Death','CrossLeft','CrossRight','Overhead','Rising','RisingLeft','RisingRight','ShortThrust','LongThrust','RoundSweep','BuriedOverhead','Extract','DoubleLeft','DoubleRight','Backstep','CounterThrust','PhaseShift'}
+expected={'Idle','Walk','WalkLeft','WalkRight','WalkBack','Hurt','Death','CrossLeft','CrossRight','Overhead','Rising','RisingLeft','RisingRight','ShortThrust','LongThrust','RoundSweep','BuriedOverhead','Extract','DoubleLeft','DoubleRight','Backstep','CounterThrust','PhaseShift'}
 assert expected.issubset({a.name for a in bpy.data.actions})
 rig.data.pose_position='POSE'
 for bone in rig.data.bones:

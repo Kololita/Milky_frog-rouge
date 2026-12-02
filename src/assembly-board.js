@@ -4,7 +4,7 @@ import {resolveEquipment,validEquipmentRoll,nextEquipmentUpgrade} from './equipm
 import {shapeCells,shapeSize} from './equipment-shapes.js';
 
 export const BOARD_SIZE=6;
-export const ASSEMBLY_BOARD_REVISION=4;
+export const ASSEMBLY_BOARD_REVISION=5;
 /** Each ultimate supplies explicit masks; future workbenches may be asymmetric or have holes. */
 export const ASSEMBLY_BOARDS=new Map();
 export function registerAssemblyBoard(id,definition){
@@ -87,14 +87,14 @@ const elementalBoardLayouts={
   '........',
  ],
  electric:[
-  '.33.....',
-  '3113....',
-  '100002..',
-  '2000003.',
-  '.3000002',
-  '..220021',
-  '....3113',
-  '........',
+  '....3333',
+  '...10033',
+  '..10002.',
+  '2200001.',
+  '.1000023',
+  '..0001..',
+  '..122...',
+  '..3.....',
  ],
 };
 for(const [id,layout] of Object.entries(elementalBoardLayouts)){
@@ -107,7 +107,7 @@ const copy=value=>JSON.parse(JSON.stringify(value));
 export class AssemblyLoadout{
  constructor(raw={},owned=null){
   raw=raw&&typeof raw==='object'?raw:{};this.owned=owned;this.ultimate=STARTING_LOADOUT.ultimate;this.boards={};this.rolls={};this.bends={};this.upgrades=copy(raw.upgrades??{});
-  for(const [id,roll]of Object.entries(raw.rolls??{}))if(this.has(id)&&validEquipmentRoll(itemById(id),roll))this.rolls[id]={shapeId:roll.shapeId};
+  for(const [id,roll]of Object.entries(raw.rolls??{}))if(this.has(id)&&validEquipmentRoll(itemById(id),roll))this.rolls[id]=copy(roll);
   for(const [id,history]of Object.entries(raw.bends??{})){try{if(this.has(id)&&itemById(id)&&(!raw.rolls?.[id]||validEquipmentRoll(itemById(id),raw.rolls[id]))){replayBends(resolveEquipment(id,this.rolls[id]).shape,history);this.bends[id]=[...history];}}catch{}}
   if(itemById(raw.ultimate)?.slot==='ultimate'&&ASSEMBLY_BOARDS.has(raw.ultimate)&&this.has(raw.ultimate))this.ultimate=raw.ultimate;
   for(const [id,value]of Object.entries(raw.boards??{})){
@@ -117,7 +117,7 @@ export class AssemblyLoadout{
    const level=Math.min(ASSEMBLY_BOARDS.get(id).levels.length-1,oldLevel+(legacy?1:0));
    const legacyElemental=Object.hasOwn(elementalBoardLayouts,id)&&(raw.boardRevision??0)<(weatherBoardIds.has(id)?4:3);
    const centeredOffset=legacyElemental?1:0;
-   const changedMask=legacyElemental||(legacy&&oldLevel===1)||(raw.boardRevision===1&&id==='rage'&&level===2);
+   const changedMask=legacyElemental||(id==='electric'&&(raw.boardRevision??0)<5)||(legacy&&oldLevel===1)||(raw.boardRevision===1&&id==='rage'&&level===2);
    const board=this.boards[id]={level,placements:[]},relocate=[];
    for(const p of (Array.isArray(value.placements)?value.placements:[])){
     if(!p||board.placements.some(existing=>existing.id===p.id))continue;
@@ -149,7 +149,7 @@ export class AssemblyLoadout{
   const item=itemById(id);
   if(!item||this.owned?.has(id))return false;
   this.owned?.add(id);
-  if(validEquipmentRoll(item,roll)&&!this.rolls[id])this.rolls[id]={shapeId:roll.shapeId};
+  if(validEquipmentRoll(item,roll)&&!this.rolls[id])this.rolls[id]=copy(roll);
   if(upgrade)this.upgrades[id]=copy(upgrade);
   return true;
  }
@@ -182,7 +182,8 @@ export class AssemblyLoadout{
  get placements(){return copy(this.board().placements);}
  get loadout(){const ids=this.board().placements.map(p=>p.id),skill=ids.find(id=>itemById(id)?.slot==='skill');const open=this.mask().reduce((sum,row)=>sum+[...row].filter(cell=>cell==='#').length,0);
  const used=ids.reduce((sum,id)=>sum+shapeCells(this.item(id).shape).length,0);
- return {ultimate:this.ultimate,...(ids.includes("charm-empty-forge")?{emptyCells:Math.max(0,open-used)}:{}),...(Object.keys(this.upgrades).length?{upgrades:copy(this.upgrades)}:{}),...(ids.length?{installed:ids}:{}),...(skill?{skill}:{}),...(ids.some(id=>this.rolls[id])?{rolls:Object.fromEntries(ids.filter(id=>this.rolls[id]).map(id=>[id,{...this.rolls[id]}]))}:{})};}
+ const basicCells=ids.reduce((sum,id)=>{const item=this.item(id);return sum+(item.slot!=='skill'&&['white','green'].includes(item.rarity)?shapeCells(item.shape).length:0);},0);
+ return {ultimate:this.ultimate,openCells:open,basicCells,emptyCells:Math.max(0,open-used),...(Object.keys(this.upgrades).length?{upgrades:copy(this.upgrades)}:{}),...(ids.length?{installed:ids}:{}),...(skill?{skill}:{}),...(ids.some(id=>this.rolls[id])?{rolls:Object.fromEntries(ids.filter(id=>this.rolls[id]).map(id=>[id,{...this.rolls[id]}]))}:{})};}
  snapshot(){return copy({boardRevision:ASSEMBLY_BOARD_REVISION,ultimate:this.ultimate,boards:this.boards,rolls:this.rolls,bends:this.bends,upgrades:this.upgrades});}
 }
 export {shapeCells,shapeSize};

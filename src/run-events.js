@@ -1,9 +1,9 @@
 import {deriveSeed,seededRandom} from './run-random.js';
 import {EQUIPMENT} from './equipment-catalog.js';
-import {resolveEquipment,rollEquipment} from './equipment-rolls.js';
+import {resolveEquipment,rollSeededEquipment} from './equipment-rolls.js';
 import {fillEquipmentRewardCard} from './equipment-reward-view.js';
 import {hasLootAtLeast,rollLoot} from './loot.js';
-import {EXPEDITION_RULES,MAP_LAYOUT,NODE_LABELS,SHOP_CATEGORIES,WORKSHOP_VOUCHER_PRICE} from './run-map.js';
+import {EXPEDITION_RULES,MAP_LAYOUT,NODE_LABELS,SHOP_CATEGORIES,WORKSHOP_VOUCHER_PRICE} from './run-rules.js';
 
 const {guideSteps,guideGold}=EXPEDITION_RULES;
 const surveyLastLayer=MAP_LAYOUT.layers/2;
@@ -13,11 +13,12 @@ const HUNTS=[
  {label:'连胜誓约',detail:'无伤完成接下来的三场普通战斗',type:'monster',remaining:3,bossHealthFactor:.88,rewardGold:45},
 ];
 const healthPercent=factor=>Math.round(factor*100);
-const healDetail=ratio=>`恢复 ${healthPercent(ratio)}% 最大生命`;
+const healDetail=ratio=>`恢复 ${healthPercent(ratio)}% 血量`;
 const cachePlan={key:'cache',healthFactor:1.35,minimumRarity:'purple'};
-const cargoPlan={key:'cargo',offerCount:1};
+const cargoPlan={key:'cargo'};
 const voucherUses=2;
 const pass={label:'离开'};
+const emptyEvent={id:null,name:'此处无事发生',choices:[pass]};
 export const RUN_EVENTS=[
  {id:'spring',name:'林间清泉',choices:[
   {label:'饮泉',detail:healDetail(.65),heal:.65},
@@ -26,7 +27,7 @@ export const RUN_EVENTS=[
   pass,
  ]},
  {id:'traveler',name:'受伤的行商',choices:[
-  {label:'抬起货架',detail:'失去 30% 最大生命，获得一件紫色装备',costHealth:.30,rarity:'purple'},
+  {label:'抬起货架',detail:'失去 30% 血量，获得一件紫色装备',costHealth:.30,rarity:'purple'},
   {label:'以药易金',detail:'交出 2 瓶血瓶，获得 95 金币',costPotion:2,gold:95},
   pass,
  ]},
@@ -37,7 +38,7 @@ export const RUN_EVENTS=[
  ]},
  {id:'toll',name:'断桥摆渡',choices:[
   {label:'购买船上补给',detail:`支付 40 金币，${healDetail(.60)}并补充 1 瓶血瓶`,costGold:40,heal:.60,potions:1},
-  {label:'替渡夫送货',detail:'立刻获得 55 金币。下一场普通战斗的战利品只有一个候选。',gold:55,plan:cargoPlan},
+  {label:'替渡夫送货',detail:'立刻获得 55 金币。下一场普通战斗不掉落金币。',gold:55,plan:cargoPlan},
   pass,
  ]},
  {id:'shrine',name:'旅途石龛',choices:[
@@ -46,15 +47,15 @@ export const RUN_EVENTS=[
   pass,
  ]},
  {id:'survey',name:'巡山人的底图',lastFloor:surveyLastLayer,choices:[
-  {label:'求迷问道',detail:(run,node)=>`按顺序走完标记的 ${guideSteps} 个房间可获得 ${guideGold} 金币。可以自由偏离，偏离后奖励失效。${run?' '+run.surveyRoute(node).map(id=>NODE_LABELS[run.map.nodes.find(room=>room.id===id).type]).join(' → '):''}`,plan:{key:'guide'},outcome:'路线已标在地图上。'},
+  {label:'求迷问道',detail:(run,node)=>`按顺序走完标记的 ${guideSteps} 个房间可获得 ${run?.eventGold?.(guideGold)??guideGold} 金币。可以自由偏离，偏离后奖励失效。${run?' '+run.surveyRoute(node).map(id=>NODE_LABELS[run.map.nodes.find(room=>room.id===id).type]).join(' → '):''}`,plan:{key:'guide'},outcome:'路线已标在地图上。'},
   {label:'无视',detail:'失去 1 瓶血瓶，自由选择路线。',costPotion:1,allowEmptyPotion:true,outcome:effect=>effect.potionCost?'失去了 1 瓶血瓶。':'血瓶已经用完。'},
  ]},
  {id:'commission',name:'折角工坊',equipmentChoice:true},
  {id:'hunt',name:'刻痕猎令',description:'誓约指定的战斗中，被敌人打掉生命即失败。',choices:HUNTS.map(({label,detail,...plan})=>({
   label,detail:`${detail}，获得 ${plan.rewardGold} 金币，首领最大生命降低 ${healthPercent(1-plan.bossHealthFactor)}%。`,plan:{key:'hunt',...plan},
  })).concat(pass)},
- {id:'relay',name:'守夜人的委托',description:'为下一处营地指定用途。',choices:[
-  {label:'送去药箱',detail:'休息时补满血瓶，无法升级装备或装配台。',plan:{key:'rest',action:'restock',refill:true}},
+ {id:'relay',name:'守夜人的委托',choices:[
+  {label:'领取药箱',detail:'立即补充 3 瓶血瓶',potions:3},
   {label:'布置锻台',detail:'装备和装配台各升级一次，无法补充血瓶',plan:{key:'rest',action:'forge'}},pass,
  ]},
  {id:'voucher',name:'巡回匠人',description:`预付 ${WORKSHOP_VOUCHER_PRICE} 金币。在下一家商店可使用两次同类改装，离店后工票作废。`,choices:[
@@ -72,13 +73,16 @@ export const RUN_EVENTS=[
 const earlySlots=[...RUN_EVENTS.slice(0,8),null,...RUN_EVENTS.slice(8)];
 const regularSlots=earlySlots.filter(event=>!event?.lastFloor);
 const earlyReplacements=earlySlots.filter(Boolean),regularReplacements=regularSlots.filter(Boolean);
-export function eventForNode(node){
+export function eventForNode(node,excluded=null){
  if(node.debugEventIndex!==undefined)return RUN_EVENTS[node.debugEventIndex];
+ if(Object.hasOwn(node,'eventId'))return RUN_EVENTS.find(event=>event.id===node.eventId)??emptyEvent;
  const early=node.layer<surveyLastLayer,pool=early?earlySlots:regularSlots;
- const seed=(node.eventSeed??node.encounterRoll)>>>0,event=pool[seed%pool.length];
- if(event)return event;
+ const seed=(node.eventSeed??node.encounterRoll)>>>0,random=seededRandom(seed);
+ const event=pool[Math.floor(random()*pool.length)];
  const replacements=early?earlyReplacements:regularReplacements;
- return replacements[deriveSeed(seed,'event-replacement')%replacements.length];
+ if(event&&!excluded?.has(event.id))return event;
+ const available=excluded?replacements.filter(event=>!excluded.has(event.id)):replacements;
+ return available.length?available[Math.floor(random()*available.length)]:emptyEvent;
 }
 function reachableWithin(run,node,type,steps){
  const byId=new Map(run.map.nodes.map(room=>[room.id,room]));
@@ -115,11 +119,12 @@ export function resolveRunEvent(node,choice,state,inventory=[],run=null){
  const health=Math.min(state.maxHealth,state.health-cost+Math.floor(state.maxHealth*(option.heal??0)));
  const potions=Math.min(state.capacity,state.potions-potionCost+(option.potions??0));
  if((option.heal||option.potions)&&health===state.health&&potions===state.potions)return null;
- const random=seededRandom(deriveSeed(node.eventSeed??node.encounterRoll,`choice:${choice}`));
+ const seed=deriveSeed(node.eventSeed??node.encounterRoll,`choice:${choice}`);
+ const random=seededRandom(seed);
  const pool=EQUIPMENT.filter(e=>e.rarity===option.rarity&&e.droppable!==false&&e.slot!=='ultimate'&&!inventory.includes(e.id));
  const item=option.rarity&&pool.length?pool[Math.floor(random()*pool.length)]:null;
  if(option.rarity&&!item)return null;
- return {gold:(state.gold??0)-(option.costGold??0)+(option.gold??0),health,potions,potionCost,item:item?.id,roll:item?rollEquipment(item.id,random):null,plan:option.plan};
+ return {gold:(state.gold??0)-(option.costGold??0)+(run?.eventGold?.(option.gold??0)??option.gold??0),health,potions,potionCost,item:item?.id,roll:item?rollSeededEquipment(item.id,deriveSeed(seed,`shape:${item.id}`)):null,plan:option.plan};
 }
 const WORKSHOP_OFFER_COUNT=3;
 export function rollWorkshopOffers(node,inventory,protection){
@@ -128,7 +133,7 @@ export function rollWorkshopOffers(node,inventory,protection){
   const random=seededRandom(deriveSeed(seed,`workshop-offers:${slot}`));
   const ids=rollLoot('monster',random,inventory,{...protection},{slot,count:WORKSHOP_OFFER_COUNT});
   const offers=ids.map(id=>{
-   const roll=rollEquipment(id,random);
+   const roll=rollSeededEquipment(id,deriveSeed(seed,`workshop-shape:${id}`));
    return {item:resolveEquipment(id,roll),roll};
   });
   return {slot,label:slot==='armor'?'护甲':label,offers};
@@ -224,7 +229,9 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
   for(let i=0;i<event.choices.length;i++){
    const choice=event.choices[i],button=doc.createElement('button'),name=doc.createElement('strong');
    button.type='button';name.textContent=choice.label;button.append(name);
-   const description=typeof choice.detail==='function'?choice.detail(run,node):choice.detail;
+   const baseDescription=typeof choice.detail==='function'?choice.detail(run,node):choice.detail;
+   const rewardGold=choice.gold??choice.plan?.rewardGold??choice.plan?.bonus;
+   const description=rewardGold?baseDescription?.replace(`${rewardGold} 金币`,`${run.eventGold(rewardGold)} 金币`):baseDescription;
    if(description){const detail=doc.createElement('span');detail.textContent=description;button.append(detail);}
    availability.push([button,i]);options.append(button);
    button.addEventListener('click',()=>{

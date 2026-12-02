@@ -1,6 +1,28 @@
 import * as THREE from 'three';
 import {electricChainStage} from './elemental-ultimates.js';
 
+function createThunderMarker(){
+ const shape=new THREE.Shape();
+ shape.moveTo(.11,.5);shape.lineTo(-.36,-.04);shape.lineTo(-.06,-.04);
+ shape.lineTo(-.17,-.5);shape.lineTo(.36,.13);shape.lineTo(.06,.13);shape.closePath();
+ const material=new THREE.ShaderMaterial({
+  uniforms:{tint:{value:new THREE.Color()},size:{value:.33}},
+  vertexShader:`uniform float size; void main(){
+   vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
+   gl_Position=projectionMatrix*(center+vec4(position.xy*size,0.,0.));
+  }`,
+  fragmentShader:`uniform vec3 tint; void main(){
+   gl_FragColor=vec4(tint,1.);
+   #include <colorspace_fragment>
+  }`,
+  depthWrite:false,side:THREE.DoubleSide,
+ });
+ const marker=new THREE.Mesh(new THREE.ShapeGeometry(shape),material);
+ marker.name='thunder-target-marker';
+ marker.visible=false;marker.frustumCulled=false;
+ return marker;
+}
+
 const rainVertex=`
  uniform float age;
  varying float depthFade;
@@ -23,6 +45,10 @@ export function createWeatherEffects(scene){
  root.name='weather-ultimate-effects';
  root.userData.cameraOcclusion=false;
  scene.add(root);
+ const thunderMarker=createThunderMarker();
+ root.add(thunderMarker);
+ const markerYellow=new THREE.Color('#ffdc35'),markerRed=new THREE.Color('#ff3525');
+ const thunderWarningDuration=.35;
  const blue=new THREE.Color('#a9d8ff');
  const edge=new THREE.Mesh(new THREE.RingGeometry(.988,1,80),new THREE.MeshBasicMaterial({
   color:blue,side:THREE.DoubleSide,transparent:true,depthWrite:false,opacity:.48,
@@ -75,9 +101,16 @@ export function createWeatherEffects(scene){
   }
  }
  return {clear(){
-  strike=null;edge.visible=rain.visible=bolts.visible=handGlow.visible=chainTube.visible=false;
+  strike=null;edge.visible=rain.visible=bolts.visible=handGlow.visible=chainTube.visible=thunderMarker.visible=false;
  },update(effect,time,events,hand){
   const raining=effect?.id==='rain',target=effect?.id==='thunder'?effect.target:null;
+  thunderMarker.visible=Boolean(target?.alive&&effect.strikes<effect.stats.multipliers.length);
+  if(thunderMarker.visible){
+   const warning=THREE.MathUtils.smoothstep(thunderWarningDuration-(effect.nextTick-time),0,thunderWarningDuration);
+   thunderMarker.position.set(target.x,(target.height??0)+(target.uiHeight??1.76)+.65+Math.sin(time*5)*.035,target.z);
+   thunderMarker.material.uniforms.tint.value.copy(markerYellow).lerp(markerRed,warning);
+   thunderMarker.material.uniforms.size.value=.33+.21*warning;
+  }
   rain.visible=raining;edge.visible=raining||Boolean(target?.alive);
   if(raining){
    rain.position.set(effect.x,0,effect.z);rain.scale.set(effect.stats.radius,1,effect.stats.radius);

@@ -199,16 +199,24 @@ export function createSamuraiPhaseEffects(root){
   slashLightning.visible=Boolean(alive&&blade&&e.phase>=2&&samuraiStrikeActive(e));
   if(slashLightning.visible)slashLightning.userData.update(e.phase,time);
   if(aura.visible){const phase=e.phase>=3?phase3:phase2;phase.userData.updateFlow(time);}
-  const age=time-(e.lightningAt??-Infinity);
-  bolt.visible=Boolean(alive&&blade&&age>=0&&age<.32);
+  const remote=e.groundLightning,remoteAge=time-(remote?.at??-Infinity);
+  const remoteStrike=remoteAge>=0&&remoteAge<.65;
+  const age=remoteStrike?remoteAge:time-(e.lightningAt??-Infinity);
+  bolt.visible=Boolean(alive&&(remoteStrike||blade)&&age>=0&&age<.32);
+  if(bolt.visible&&remoteStrike)root.worldToLocal(bolt.position.set(remote.x,.025,remote.z));
   if(bolt.visible)boltAge.value=age;
-  const preparing=e.state==='transition'&&!e.transitionHit&&attackWarningActive(e.elapsed,e.transitionStrikeAt);
+  const remoteAim=e.state==='windup'&&!e.hitResolved?e.move?.groundTarget:null;
+  const contact=remoteAim?e.hitAt:e.transitionStrikeAt;
+  const preparing=Boolean(remoteAim||e.state==='transition'&&!e.transitionHit)&&attackWarningActive(e.elapsed,contact);
   ground.visible=alive&&(preparing||age>=0&&age<.65);
   if(ground.visible){
+   const center=preparing?remoteAim:remoteStrike?remote:null;
+   if(center)root.worldToLocal(ground.position.set(center.x,.025,center.z));
+   else ground.position.set(0,.025,0);
    if(preparing)ground.material.uniforms.warningTint.value.set(attackWarningColor(e.move));
-   ground.material.uniforms.groundRadius.value=SAMURAI_TRANSITION.radius;
+   ground.material.uniforms.groundRadius.value=preparing?e.move.reach:center?.radius??SAMURAI_TRANSITION.radius;
    ground.material.uniforms.clock.value=time;
-   const warningElapsed=preparing?Math.max(0,e.elapsed-attackWarningStart(e.transitionStrikeAt)):age;
+   const warningElapsed=preparing?Math.max(0,e.elapsed-attackWarningStart(contact)):age;
    ground.material.uniforms.groundPhase.value.set(warningElapsed,ATTACK_PREVIEW_LEAD,preparing?1:0);
   }
  }};

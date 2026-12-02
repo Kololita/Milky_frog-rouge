@@ -1,20 +1,35 @@
 import {RESISTANCE_LABELS} from './combat-damage.js';
-import {EQUIPMENT_PASSIVES} from './equipment-passives.js';
+import {EQUIPMENT_PASSIVES,RANDOM_PASSIVE_COUNTS,RANDOM_PASSIVE_POOLS,isElementalSpecialist,rollEquipmentPassives} from './equipment-passives.js';
 import {EQUIPMENT} from './equipment-catalog.js';
 import {shapeForRoll,shapePoolFor,equipmentShapeType,SHAPE_REFERENCE_AREA} from './equipment-shapes.js';
 import {SKILL_STATS} from './skills.js';
+import {deriveSeed,seededRandom} from './run-random.js';
 export const EQUIPMENT_STAT_WEIGHTS={health:1,pose:.7,attack:10,physicalResistance:200,regen:4,attackSpeed:300,energyGain:240,range:100,potionHeal:50};
 export const EQUIPMENT_BALANCE={step:1.08,passivePointValue:2,perCell:{armor:2.5,weapon:7.5,accessory:4.5}};
 export function equipmentRawValue(item){return Object.entries(EQUIPMENT_STAT_WEIGHTS).reduce((sum,[key,weight])=>sum+(item[key]??0)*weight*((item[key]??0)<0?.5:1),0);}
 export function equipmentPassiveValue(item){return Object.values(item.passives??{}).reduce((sum,level)=>sum+level,0)*EQUIPMENT_BALANCE.passivePointValue;}
 export const EQUIPMENT_BUDGETS=Object.fromEntries(Object.entries(EQUIPMENT_BALANCE.perCell).map(([type,value])=>[type,Object.fromEntries(Object.entries(SHAPE_REFERENCE_AREA).map(([rarity,cells],tier)=>[rarity,value*cells*EQUIPMENT_BALANCE.step**tier]))]));
 export function validEquipmentRoll(item,roll){
- return Boolean(shapeForRoll(item,roll?.shapeId));
+ return Boolean(shapeForRoll(item,roll?.shapeId))&&(roll?.passives===undefined||Boolean(validRolledPassives(item,roll.passives)));
 }
-export function rollEquipment(id,random=Math.random){
+function validRolledPassives(item,passives){
+ const pool=RANDOM_PASSIVE_POOLS[item.slot],count=RANDOM_PASSIVE_COUNTS[item.rarity];
+ if(!pool||!count||!passives||typeof passives!=='object'||Array.isArray(passives))return;
+ let total=0;
+ for(const [id,level] of Object.entries(passives)){
+  if(!pool.includes(id)||!Number.isInteger(level)||level<1||level>EQUIPMENT_PASSIVES[id].max)return;
+  total+=level;
+ }
+ if(total===count||(item.rarity==='blue'&&total===1&&Object.keys(passives).some(isElementalSpecialist)))return passives;
+}
+export function rollEquipment(id,random=Math.random,passiveRandom=random){
  const item=EQUIPMENT.find(i=>i.id===id),pool=item&&shapePoolFor(item);if(!pool?.length)return null;
  const n=Math.max(0,Math.min(pool.length-1,Math.floor(random()*pool.length)));
- return {shapeId:pool[n].id};
+ const passives=rollEquipmentPassives(item,passiveRandom);
+ return {shapeId:pool[n].id,...(passives?{passives}:{})};
+}
+export function rollSeededEquipment(id,seed){
+ return rollEquipment(id,seededRandom(seed),seededRandom(deriveSeed(seed,'passives')));
 }
 export function equipmentBaseMultiplier(item,rarity=item.rarity){
  const target=EQUIPMENT_BUDGETS[equipmentShapeType(item)]?.[rarity];if(!target)return 1;
@@ -22,11 +37,11 @@ export function equipmentBaseMultiplier(item,rarity=item.rarity){
 }
 export function resolveEquipment(id,roll,upgrade=null){
  const item=EQUIPMENT.find(i=>i.id===id);if(!item)return null;
- const resolved={...item,shapeMultiplier:1,statMultiplier:1};
+ const resolved={...item,passives:validRolledPassives(item,roll?.passives)??item.passives,shapeMultiplier:1,statMultiplier:1};
  const shape=shapeForRoll(item,roll?.shapeId);
  if(shape){
   const budgetRarity=shape.rarity===item.previousRarity?shape.rarity:item.rarity;
-  const statMultiplier=shape.multiplier*equipmentBaseMultiplier(item,budgetRarity);
+  const statMultiplier=shape.multiplier*(item.skipStatBudget?1:equipmentBaseMultiplier(resolved,budgetRarity));
   Object.assign(resolved,{shape:shape.shape,shapeId:shape.id,shapeMultiplier:shape.multiplier,statMultiplier});
   for(const key of Object.keys(EQUIPMENT_STAT_WEIGHTS))if(item[key]!==undefined)resolved[key]=item[key]*statMultiplier;
  }
@@ -34,7 +49,7 @@ export function resolveEquipment(id,roll,upgrade=null){
  if(level&&item.slot!=='ultimate'){
   resolved.rarity=grades[grades.indexOf(item.rarity)+level];resolved.upgradeLevel=level;resolved.name=`${item.name}+${level}`;resolved.skillUpgradeLevel=level;
   for(const key of Object.keys(EQUIPMENT_STAT_WEIGHTS))if(resolved[key]>0)resolved[key]=upgradeStat(resolved[key],level,PERCENT_STATS.has(key)?100:1);
-  resolved.passives={...item.passives};for(const [key,amount]of Object.entries(upgrade?.passives??{}))if(resolved.passives[key]&&EQUIPMENT_PASSIVES[key])resolved.passives[key]=Math.min(EQUIPMENT_PASSIVES[key].max,resolved.passives[key]+Math.max(0,Math.floor(amount)));
+  resolved.passives={...resolved.passives};for(const [key,amount]of Object.entries(upgrade?.passives??{}))if(resolved.passives[key]&&EQUIPMENT_PASSIVES[key])resolved.passives[key]=Math.min(EQUIPMENT_PASSIVES[key].max,resolved.passives[key]+Math.max(0,Math.floor(amount)));
  }
  // Upgraded values are rounded in their displayed units and shared with combat.
  resolved.description=equipmentDescription(resolved);return resolved;

@@ -173,8 +173,6 @@ function lantern(root){
 function stonekeeper(root){
  const quake=ring(root,'stonekeeper_quake_effect','#9e927e');quake.rotation.x=Math.PI/2;quake.position.y=.035;
  const debris=motes(root,'stonekeeper_ground_debris','#77756e',24);
- const waterCharge=ring(root,'stonekeeper_water_charge','#77d9f5');
- waterCharge.position.set(.46,.92,.62);
  // One ground decal for all fissures. Branches open from the embedded head outwards.
  const fractureMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{growth:{value:0}},vertexShader:`varying vec2 ground;void main(){ground=(uv-.5)*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
  varying vec2 ground;uniform float growth;
@@ -190,18 +188,22 @@ function stonekeeper(root){
  }`});
  const fissures=new THREE.Mesh(new THREE.PlaneGeometry(1,1),fractureMaterial);
  fissures.rotation.x=-Math.PI/2;fissures.visible=false;root.add(fissures);
- return (e,time,prep)=>{
+ return (e,time)=>{
   const swinging=e.swingDuration??0;
   const release=e.move?.recoveryStrike;
   const releaseAt=release?recoveryStrikeTime(release):Infinity;
-  const extracting=e.state==='recover'&&e.elapsed>=releaseAt;
-  const age=extracting?e.elapsed-releaseAt:e.state==='recover'?e.elapsed+swinging*(1-MOB_RULES.hitProgress):e.elapsed-e.telegraph-swinging*MOB_RULES.hitProgress;
+  const extracting=e.state==='recover'&&!release?.lockTarget&&e.elapsed>=releaseAt;
+  const contact=e.hitAt??e.telegraph+swinging*MOB_RULES.hitProgress;
+  const age=extracting?e.elapsed-releaseAt:e.state==='recover'?e.elapsed+e.windup-contact:e.elapsed-contact;
   const struck=Boolean(e.hitResolved),progress=struck?clamp(age/.5):0;
-  const show=active(e)&&['quake','smash','stomp'].includes(e.move?.motion)&&progress<1;
-  const radius=extracting?e.move.recoveryStrike.attack.reach:e.move?.motion==='smash'?1:e.move?.reach??1.8;
+  const leaping=e.move?.motion==='leaping-hammer',earthsplit=e.move?.motion==='earthsplit';
+  const show=active(e)&&(['quake','smash','stomp'].includes(e.move?.motion)||(leaping||earthsplit)&&struck)&&progress<1;
+  const radius=extracting?e.move.recoveryStrike.attack.reach:earthsplit||e.move?.motion==='smash'?1:e.move?.reach??1.8;
   const offset=e.move?.motion==='smash'?e.move.recoveryStrike:null;
-  quake.position.set(offset?.side??0,.035,offset?.forward??0);
-  debris.mesh.position.set(offset?.side??0,0,offset?.forward??0);
+  const forward=offset?.forward??(earthsplit?2.26:leaping?.95:0);
+  const side=offset?.side??(earthsplit?-.19:0);
+  quake.position.set(side,.035,forward);
+  debris.mesh.position.set(side,0,forward);
   fissures.visible=Boolean(extracting&&age<.60);
   if(fissures.visible){
    fissures.position.set(offset.side,.025,offset.forward);
@@ -209,13 +211,6 @@ function stonekeeper(root){
    fractureMaterial.uniforms.growth.value=Math.min(1,age/.18);
   }
   const water=e.move?.element==='water';
-  waterCharge.visible=water&&e.move?.kind==='projectile'&&e.state==='windup';
-  if(waterCharge.visible){
-   waterCharge.material.uniforms.shape.value.set(.12,.23,0,2.2);
-   waterCharge.material.uniforms.motion.value.x=prep;
-   waterCharge.material.uniforms.clock.value=time;
-   waterCharge.material.opacity=.25+.55*prep;
-  }
   quake.material.color.set(water?'#64d6f5':'#9e927e');
   debris.mesh.material.color.set(water?'#a3e9ff':'#77756e');
   quake.visible=show;
