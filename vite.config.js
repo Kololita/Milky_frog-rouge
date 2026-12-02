@@ -1,6 +1,13 @@
 import {defineConfig} from 'vite';
+import {readFileSync} from 'node:fs';
+
+const {version}=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8'));
 
 export default defineConfig({
+  plugins:[{
+    name:'game-version',
+    transformIndexHtml:html=>html.replaceAll('%GAME_VERSION%',version),
+  }],
   server:{
     host:'127.0.0.1',port:5173,strictPort:true,
     headers:{'Cache-Control':'no-cache'},

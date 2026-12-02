@@ -18,7 +18,7 @@ for obj in list(bpy.context.scene.objects):
 apply_enemy_materials(mesh,name)
 for v in mesh.data.vertices:v.co*=1.8/.97856116
 for face in mesh.data.polygons:face.use_smooth=True
-# Preserve the baked patina and relief while warming the metal's albedo.
+# Keep the baked patina and normal relief. Set metal colors by part below.
 material=mesh.data.materials[0]
 shader=material.node_tree.nodes.get('Principled BSDF')
 base=shader.inputs['Base Color'].links[0].from_node.image
@@ -26,7 +26,8 @@ import numpy as np
 pixels=np.empty(len(base.pixels),dtype=np.float32)
 base.pixels.foreach_get(pixels)
 rgba=pixels.reshape(-1,4)
-rgba[:,:3]=np.minimum(1,rgba[:,:3]*[1.32,.70,.34])
+tone=rgba[:,:3]@[.2126,.7152,.0722]
+rgba[:,:3]=np.clip(tone[:,None]*1.42+.075,0,1)
 base.pixels.foreach_set(pixels)
 base.update()
 base.pack()
@@ -47,6 +48,33 @@ cut.object=cutter
 bpy.context.view_layer.objects.active=mesh
 bpy.ops.object.modifier_apply(modifier=cut.name)
 bpy.data.objects.remove(cutter,do_unlink=True)
+# Assign the palette in model space so the existing UV islands keep their
+# individual baked wear. The circular door and fittings are aged bronze.
+palette=mesh.data.color_attributes.new(name='MetalTint',type='FLOAT_COLOR',domain='POINT')
+enamel=np.array((.30,.33,.094))
+iron_tint=np.array((.19,.175,.15))
+bronze=np.array((.72,.48,.19))
+copper=np.array((.29,.20,.108))
+def edge(a,b,x):
+ u=max(0,min(1,(x-a)/(b-a)))
+ return u*u*(3-2*u)
+for vert in mesh.data.vertices:
+ x,y,z=vert.co
+ metal=enamel if abs(x)<.34 and z>.47 else iron_tint
+ door_radius=math.hypot(x-.06,(z-.777)/1.08)
+ door=edge(.13,.17,door_radius)*(1-edge(.206,.228,door_radius))*edge(.23,.29,-y)
+ bands=max(1-edge(.015,.047,abs(z-level)) for level in (.50,1.43))
+ bands*=1-edge(.305,.368,abs(x))
+ eye_distance=min(math.hypot(x-center,z-1.16) for center in (-.14,.17))
+ eyes=edge(.035,.05,eye_distance)*(1-edge(.061,.085,eye_distance))*edge(.20,.26,-y)
+ chimney=edge(1.60,1.68,z)*(1-edge(.075,.125,abs(x)))
+ shoulder=edge(.30,.39,abs(x))*(1-edge(.42,.49,abs(x)))*(1-edge(.085,.16,abs(z-1.16)))
+ handle=edge(.52,.57,-x)*(1-edge(.045,.115,abs(z-.77)))
+ trim=max(door,bands*.87,eyes,chimney,shoulder*.82,handle*.78)
+ shaft=edge(.50,.58,-x)*edge(.72,1.02,z)*(1-edge(1.54,1.64,z))
+ metal=metal*(1-shaft)+copper*shaft
+ stained=.84+.16*math.sin(z*7+x*12)**2
+ palette.data[vert.index].color=(*(metal*(1-trim)+bronze*trim)*stained,1)
 bones={}
 def bone(key,head,tail,parent=None):
  bones[key]=(Vector(head),Vector(tail),parent)
@@ -168,4 +196,4 @@ rig.animation_data.action=bpy.data.actions['Idle'];bpy.context.scene.frame_set(0
 bpy.context.scene.render.fps=60
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(source/'rigged/cinderWarden.blend'))
-bpy.ops.export_scene.gltf(filepath=str(root/'public/models/enemies/cinderWarden.glb'),export_animation_mode='ACTIONS',export_morph=False)
+bpy.ops.export_scene.gltf(filepath=str(root/'public/models/enemies/cinderWarden.glb'),export_animation_mode='ACTIONS',export_morph=False,export_vertex_color='ACTIVE')

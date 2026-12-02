@@ -34,7 +34,15 @@ export function uploadFoundryReflection(renderer, size, data) {
       void main(){pixelUV=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`uniform sampler2D source;
       varying vec2 pixelUV;
-      void main(){gl_FragColor=texture2D(source,pixelUV);}`,
+      void main(){
+        vec4 sampleColor=texture2D(source,pixelUV);
+        // Remove the strongly green cast baked into some window-facing texels.
+        // Keep warm and cool reflections and preserve reflected luminance.
+        float shoulder=max(sampleColor.r,sampleColor.b);
+        float excess=max(0.,sampleColor.g-shoulder*1.08);
+        sampleColor.rgb+=excess*vec3(.7152,-.2848,.7152);
+        gl_FragColor=sampleColor;
+      }`,
   });
   const quad = new FullScreenQuad(material);
   const previous = renderer.getRenderTarget();

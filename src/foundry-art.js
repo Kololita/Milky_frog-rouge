@@ -109,9 +109,9 @@ export function addFoundryDetails(root){
  for(let i=0;i<240;i++){const a=i*Math.PI/120;box([.035,.055,.55],black,[Math.sin(a)*10.98,.015,Math.cos(a)*10.98],[0,a,0]);}
  for(let x=-10;x<=10;x+=4)for(let z=-10;z<=10;z+=4)for(const dx of [-1.7,1.7])for(const dz of [-1.7,1.7])if(Math.hypot(x+dx,z+dz)<10.7)mesh(T.CylinderGeometry,[.055,.055,.018,8],steel,[x+dx,.015,z+dz]);
  for(const {geometry,material,matrices}of batches.values()){const inst=new T.InstancedMesh(geometry,material,matrices.length);matrices.forEach((v,i)=>inst.setMatrixAt(i,v));inst.castShadow=inst.receiveShadow=true;root.add(inst);}
- const light=new T.SpotLight('#fff0db',650,25,1.35,.4,2);light.position.set(0,5.3,0);light.target.position.set(0,0,0);light.castShadow=true;light.shadow.mapSize.set(2048,2048);light.shadow.camera.near=.1;light.shadow.camera.far=25;light.shadow.normalBias=.018;light.shadow.bias=-.0001;root.add(light,light.target);
+ const light=new T.SpotLight('#fff0db',520,25,1.35,.4,2);light.position.set(0,5.3,0);light.target.position.set(0,0,0);light.castShadow=true;light.shadow.mapSize.set(2048,2048);light.shadow.camera.near=.1;light.shadow.camera.far=25;light.shadow.normalBias=.018;light.shadow.bias=-.0001;root.add(light,light.target);
  for(let i=0;i<4;i++){const a=i*Math.PI/2,fill=new T.RectAreaLight('#c5daed',5,1.1,2.7);fill.position.set(Math.sin(a)*11.05,3.7,Math.cos(a)*11.05);fill.lookAt(0,2,0);fill.userData.lightingTier=1;root.add(fill);}
  // Broad warm bounce from the central pendant reveals rivets without washing out the floor.
- for(let i=0;i<4;i++){const a=i*Math.PI/2,bounce=new T.RectAreaLight('#ffe2b9',3.5,4,3);bounce.position.set(Math.sin(a)*2,4.4,Math.cos(a)*2);bounce.lookAt(Math.sin(a)*11,3.6,Math.cos(a)*11);bounce.userData.lightingTier=2;root.add(bounce);}
+ for(let i=0;i<4;i++){const a=i*Math.PI/2,bounce=new T.RectAreaLight('#ffe2b9',2.8,4,3);bounce.position.set(Math.sin(a)*2,4.4,Math.cos(a)*2);bounce.lookAt(Math.sin(a)*11,3.6,Math.cos(a)*11);bounce.userData.lightingTier=2;root.add(bounce);}
  return {steel,rust,black,gold};
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#dce8e9" />
-    <title>奶蛙 · 0.4.0</title>
+    <title>奶蛙 · %GAME_VERSION%</title>
   </head>
   <body>
     <main id="app" class="on-home">
@@ -28,7 +28,7 @@
             <button id="home-arena" type="button">竞技场 <small>Boss挑战</small></button>
             <button id="home-settings" type="button">设置</button>
           </nav>
-          <div class="home-version"><b>0.4.0</b></div>
+          <div class="home-version"><b>%GAME_VERSION%</b></div>
         </div>
       </section>
       <dialog id="new-game-dialog" class="home-game-dialog" aria-labelledby="new-game-title">
@@ -179,7 +179,7 @@
             </section>
           </fieldset>
         </form>
-        <div class="settings-bottom"><span>设置自动保存在本机 · v0.4.0</span><button id="return-home" type="button">保存并退出</button><button id="settings-reset" type="button">恢复默认</button></div>
+        <div class="settings-bottom"><span>设置自动保存在本机 · v%GAME_VERSION%</span><button id="return-home" type="button">保存并退出</button><button id="settings-reset" type="button">恢复默认</button></div>
       </dialog>
       <section id="boss-hud" class="boss-hud" hidden aria-label="Boss战斗状态"><span id="boss-name"></span><div class="boss-health"><i id="boss-health-fill"></i></div></section>
       <img id="skill-activation-icon" class="skill-activation-icon" alt="" hidden>

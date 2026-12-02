@@ -42,6 +42,11 @@ export function createFurnaceInterior(root,add,lava,stream){
  pour.userData.cameraHull=[new T.CylinderGeometry(.20,.25,outlet-bottom,8)];
  const moltenLight=new T.PointLight('#ff6b17',18,8,2);moltenLight.position.set(x,1.5,z);root.add(moltenLight);
  const ready=loadFoundryProps().then(()=>{const pendant=cloneFoundryProp('pendant');pendant.position.y=5.65;pendant.userData.cameraOcclusion=false;root.add(pendant);
+  pendant.traverse(part=>{
+   if(part.material?.name!=='Foundry_LampGlass')return;
+   part.material=part.material.clone();
+   part.material.emissiveIntensity*=.8;
+  });
  for(let i=0;i<24;i++){const a=i*Math.PI/12;if(i%3===0){const frame=cloneFoundryProp('window');frame.position.set(Math.sin(a)*11.27,3.7,Math.cos(a)*11.27);frame.rotation.y=a;frame.userData.cameraOcclusion=false;root.add(frame);}if(i%3===1){const lamp=cloneFoundryProp('wall-lantern');lamp.position.set(Math.sin(a)*11.03,3.1,Math.cos(a)*11.03);lamp.rotation.y=a;lamp.userData.cameraOcclusion=false;root.add(lamp);}}
  for(const a of FOUNDRY_CONTROL_ANGLES){
   const control=cloneFoundryProp('control');
