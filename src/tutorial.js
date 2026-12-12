@@ -2,9 +2,9 @@ import {COUNTER_CHARGE} from './battle-values.js';
 
 const label=code=>({Mouse0:'鼠标左键',Mouse1:'鼠标中键',Mouse2:'鼠标右键',ShiftLeft:'Shift',Space:'空格'}[code]??code.replace(/^Key|^Digit/,''));
 export const TUTORIAL_SECTIONS=[{id:'basics',name:'基础操作与机制'},{id:'equipment',name:'装备与装配'},{id:'moves',name:'招式大全'}];
-export function createTutorial(doc,{bindings,exit,prepareAssembly=()=>{},closeAssembly=()=>{},prepareAbility=()=>{},prepareMove=()=>{}}){
+export function createTutorial(doc,{bindings,exit,prepareAssembly=()=>{},closeAssembly=()=>{},prepareSkill=()=>{},prepareMove=()=>{}}){
  const panel=doc.getElementById('tutorial-panel'),host=panel?.parentElement;let index=-1,baseline,readyAt=null,done=false,section='basics',lessons=[],entered=false;
- const key=action=>label(bindings()[action]??(action==='Laugh'?'KeyE':action)),hit=label=>(s,events)=>events.some(e=>e.type==='enemyHit'&&e.label===label),skill=id=>(s,events)=>events.some(e=>e.type==='skillStarted'&&e.id===id);
+ const key=action=>label(bindings()[action]??action),hit=label=>(s,events)=>events.some(e=>e.type==='enemyHit'&&e.label===label);
  const basics=[
   {title:'移动',text:()=>`按 ${['KeyW','KeyA','KeyS','KeyD'].map(key).join(' / ')} 移动，走出几步。`,test:s=>Math.hypot(s.x-baseline.x,s.z-baseline.z)>2},
   {title:'观察四周',text:()=> '移动鼠标转动视角。战斗中鼠标锁在窗口内，可以持续向同一方向转动。',test:s=>Math.abs(s.yaw-baseline.yaw)>.5},
@@ -15,20 +15,18 @@ export function createTutorial(doc,{bindings,exit,prepareAssembly=()=>{},closeAs
   {title:'闪避',text:()=>`按住方向并点按、松开 ${key('ShiftLeft')} 闪避；持续按住则用于疾跑。`,test:s=>Boolean(s.dodgeName)},
   {title:'格挡',text:()=>`面对人偶，按住 ${key('Mouse2')} 挡住攻击。观察抬手与出拳预警，松开后结束格挡。`,live:true,test:(s,events)=>events.some(e=>e.type==='blocked')},
   {title:'完美格挡',text:()=>`在人偶攻击即将命中时按 ${key('Mouse2')}。时机准确会获得金光，连按格挡会使完美时机更难把握。`,live:true,test:(s,events)=>events.some(e=>e.type==='blocked'&&e.grade==='perfect')},
+  {title:'汲取金光',gold:true,text:()=>`获得金光后按 ${key('Mouse1')} 汲取金光，获得能量并恢复生命。攻击或闪避会中断，已获得的能量会保留。`,test:(s,events)=>events.some(e=>e.type==='energyGained')},
   {title:'使用血瓶',potion:true,text:()=>`按 ${key('KeyH')} 举瓶喝药。需要完整喝完2秒才治疗；可以走动转身，攻击或翻滚会中断，瓶数返还；受到硬直会中断。`,test:(s,events)=>events.some(e=>e.type==='potionUsed')},
  ];
  const equipment=[
-  {title:'选择大招',text:()=>`点击上方的大招图标，在弹出列表中选择一个大招。大招决定装配台形状；能量充满后按 ${key('KeyF')} 释放。`,test:s=>s.equipment&&(s.assemblyActions?.ultimateSelect??0)>(baseline.assemblyActions?.ultimateSelect??0)},
+  {title:'选择装配台',text:()=> '点击上方的大招图标，在列表中选择一个大招。每个大招有独立的装配台形状与装备布局。',test:s=>s.equipment&&(s.assemblyActions?.ultimateSelect??0)>(baseline.assemblyActions?.ultimateSelect??0)},
   {title:'放入装备',text:()=> '点击“添加装备”，选一件演示装备，再点击棋盘放入。装备不能重叠；也可以拖动放置。',test:s=>s.equipment&&(s.placements?.length??0)>0},
   {title:'旋转装备',text:()=> '选中装备，按 R 整体旋转、F镜像翻转，再放回棋盘。',test:s=>s.equipment&&s.placements?.some(p=>p.rotation!==0)},
   {title:'折叠装备',text:()=> '选择“守势拳套”，黄色高亮叉线格是当前拐点。按 T 折叠较小一侧，再放回棋盘。',test:s=>s.equipment&&(s.assemblyActions?.bend??0)>(baseline.assemblyActions?.bend??0)&&!s.holding},
   {title:'切换拐点',text:()=> '再次选中“守势拳套”，按 Y 切换拐点，再按 T 折叠并放回。',test:s=>s.equipment&&(s.assemblyActions?.switchBend??0)>(baseline.assemblyActions?.switchBend??0)&&(s.assemblyActions?.bend??0)>(baseline.assemblyActions?.bend??0)&&!s.holding},
   {title:'卸下装备',text:()=> '选中一件已放入的装备，拖进红色回收站松开，或选中后点击回收站。装备会回到背包。',test:s=>s.equipment&&!s.holding&&(s.placements?.length??0)<(baseline.placements?.length??0)},
   {title:'装配一个技能',text:()=>`点击“添加装备”，选择长臂、汲能、护盾或聚能并放入棋盘。每次最多装一个技能。`,test:s=>s.equipment&&Boolean(s.skillEquipped)},
-  {title:'释放技能',close:true,ability:'skill',energy:true,text:()=>`按 ${key('KeyE')} 释放刚装配的技能，消耗和效果由技能决定。`,test:(s,events)=>events.some(e=>e.type==='skillStarted')},
-  {title:'释放大招',ability:'ultimate',energy:true,text:()=>`按 ${key('KeyF')} 释放当前大招。狂暴提供霸体、加快攻击，命中时回血；拳风让拳掌攻击附带远程劲风。`,test:(s,events)=>events.some(e=>['rageStarted','fistwindStarted','elementalUltimateStarted'].includes(e.type))},
-  {title:'转化金光',gold:true,text:()=>`获得金光后按 ${key('Mouse1')} 释放默认金光技能「汲取金光」，获得能量并恢复生命。攻击或闪避会中断，但已经汇聚的能量会保留。`,test:(s,events)=>events.some(e=>e.type==='energyGained')},
-  {title:'主动大笑',text:()=>`按 ${key('Laugh')} 开始大笑，绿条会按被动大笑的速度恢复，敌方攻击伤害减半。移动、攻击或转动视角会立即结束大笑。`,test:s=>s.activeLaugh},
+  {title:'释放技能',close:true,text:()=>`按 ${key('KeyE')} 释放刚装配的技能，消耗和效果由技能决定。`,test:(s,events)=>events.some(e=>e.type==='skillStarted')},
  ];
  const moves=[
   {id:'Attack1',title:'近战四连招',text:()=>`靠近人偶，连续按 ${key('Mouse0')}，依次打出左直拳、跨步右直拳、左右左三连拳、蓄力重推掌。出招过程中可提前输入下一段。`,test:hit('蓄力重推掌')},
@@ -43,10 +41,10 @@ export function createTutorial(doc,{bindings,exit,prepareAssembly=()=>{},closeAs
  ];
  const snapshot=s=>({...s,assemblyActions:{...s.assemblyActions}});
  const groups={basics,equipment,moves};
- function attachPanel(){if(!panel)return;if(section==='equipment'&&index<7){const dialog=doc.getElementById('equipment-dialog');if(dialog)dialog.insertBefore(panel,dialog.querySelector('.equipment-layout'));}else host?.append(panel);}
+ function attachPanel(){if(!panel)return;if(section==='equipment'&&!lessons[index]?.close){const dialog=doc.getElementById('equipment-dialog');if(dialog)dialog.insertBefore(panel,dialog.querySelector('.equipment-layout'));}else host?.append(panel);}
  function render(){if(!panel)return;panel.hidden=index<0;if(index<0)return;const lesson=lessons[index];panel.querySelector('h2').textContent=done?'本部分完成':`${index+1} / ${lessons.length}　${lesson.title}`;panel.querySelector('p').textContent=done?'按 Enter 返回教程目录。':lesson.text();panel.querySelector('progress').max=lessons.length;panel.querySelector('progress').value=done?lessons.length:index;const footer=panel.querySelector('small');if(footer)footer.textContent=section==='moves'?'N 下一招 · P 上一招 · Esc 返回目录':lesson.manual?'N 继续 · Esc 返回目录':'N 跳过此步 · Esc 返回目录';}
  function stop(){index=-1;readyAt=null;done=false;entered=false;if(host&&panel)host.append(panel);render();}
- function enter(battle){const lesson=lessons[index];entered=true;if(section==='moves')prepareMove(lesson.id);if(lesson.close){closeAssembly();attachPanel();}if(lesson.ability)prepareAbility(lesson.ability);if(lesson.gold){battle.player.counterReady=true;battle.player.counterUntil=battle.time+120;}if(lesson.energy)battle.player.energy=100;if(lesson.potion){battle.player.health=battle.maxHealth*.4;battle.player.potions=Math.max(1,battle.player.potions);}battle.enemy.state='idle';battle.enemy.elapsed=0;}
+ function enter(battle){const lesson=lessons[index];entered=true;if(section==='moves')prepareMove(lesson.id);if(lesson.close){closeAssembly();attachPanel();prepareSkill();}if(lesson.gold){battle.player.counterReady=true;battle.player.counterUntil=battle.time+120;}if(lesson.potion){battle.player.health=battle.maxHealth*.4;battle.player.potions=Math.max(1,battle.player.potions);}battle.enemy.state='idle';battle.enemy.elapsed=0;}
  doc.addEventListener('keydown',event=>{if(index<0)return;if(['Escape','KeyN'].includes(event.code)||section==='moves'&&event.code==='KeyP'||done&&event.code==='Enter'){event.preventDefault();event.stopImmediatePropagation();if(event.code==='Escape'||done){stop();exit();}else if(event.code==='KeyP'){index=Math.max(0,index-1);readyAt=null;entered=false;render();}else readyAt=0;}},true);
  return {stop,get active(){return index>=0;},get section(){return section;},start(state,part='basics'){section=groups[part]?part:'basics';lessons=groups[section];index=0;baseline=snapshot(state);readyAt=null;done=false;entered=false;if(section==='equipment')prepareAssembly();attachPanel();render();},update(s,events,battle){
   if(index<0)return;if(!entered)enter(battle);

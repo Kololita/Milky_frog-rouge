@@ -1,10 +1,10 @@
 const emblems={
  monster:`
-  <path class="crest-light" d="M32 49 16 27l-2-11 11 4 19 17Z"/>
-  <path class="crest-light" d="m40 49 16-22 2-11-11 4-19 17Z"/>
-  <path class="crest-detail" d="m18 20 21 22m15-22L33 42"/>
-  <path class="crest-ink" d="m39 41 9-8 4 4-9 8 6 7-5 5-7-7-4-4Z"/>
-  <path class="crest-ink" d="m33 41-9-8-4 4 9 8-6 7 5 5 7-7 4-4Z"/>
+  <path class="crest-light" d="m20 16 10 4 19 24-6 5-22-23Z"/>
+  <path class="crest-light" d="m52 16-10 4-19 24 6 5 22-23Z"/>
+  <path class="crest-detail" d="m23 21 19 24m7-24L30 45"/>
+  <path class="crest-dark" d="m38 48 13-11 3 4-13 11Zm-4 0L21 37l-3 4 13 11Z"/>
+  <path class="crest-ink" d="m43 49 5-4 7 8-5 4Zm-14 0-5-4-7 8 5 4Z"/>
  `,
  elite:`
   <path class="crest-ink" d="M27 30 19 27l-5-7 2-7 5 7 10 3m14 7 8-3 5-7-2-7-5 7-10 3"/>
@@ -14,26 +14,24 @@ const emblems={
   <path class="crest-detail" d="m33 48 3-3 3 3"/>
  `,
  shop:`
-  <path class="crest-light" d="M18 33h36v22H18Z"/>
-  <path class="crest-ink" d="M37 55V42h11v13Z"/>
-  <path class="crest-dark" d="M23 42h9v6h-9Z"/>
-  <path class="crest-ink" d="M22 17h28l7 13H15Z"/>
-  <path class="crest-light" d="M30 17h6v13h-10Zm12 0h5l5 13H43Z"/>
-  <path class="crest-dark" d="M15 30h42v4q-3 7-9 2-6 5-12 0-6 5-12 0-6 5-9-2Z"/>
-  <path class="crest-detail" d="M15 55h42"/>
+  <path class="crest-dark" d="M18 33h36v20H18Z"/>
+  <path class="crest-light" d="M16 27l7-10h26l7 10v6q-5 6-10 0-5 6-10 0-5 6-10 0-5 6-10 0Z"/>
+  <path class="crest-detail" d="M16 27h40m-27-10-3 10m17-10 3 10"/>
+  <path class="crest-light" d="M24 41h11v7H24Z"/>
+  <path class="crest-ink" d="M41 41h7v12h-7Z"/>
+  <path class="crest-light" d="M15 53h42v4H15Z"/>
  `,
  rest:`
-  <path class="crest-light" d="M36 13q3 9 9 14 9 7 9 15a18 18 0 0 1-36 0q0-6 5-12 1 5 5 6 1-5-1-10 6-4 9-13Z"/>
-  <path class="crest-ink" d="M37 30q0 7 6 12 3 2 3 6a10 10 0 0 1-20 0q0-5 4-8 0 5 4 6 4-6 3-16Z"/>
-  <path class="crest-dark" d="m18 53 37 6-1 5-37-6Zm36-1 2 5-37 7-2-5Z"/>
-  <path class="crest-detail" d="M15 24v5m-2-2.5h4m38-8v6m-3-3h6"/>
+  <path class="crest-dark" d="m19 55 32-9 2 5-32 9Zm34 0-32-9-2 5 32 9Z"/>
+  <path class="crest-light" d="M36 14q0 8 8 14 8 6 8 13 0 11-16 12-16-1-16-12 0-6 7-13 0 6 4 8 5-7 5-22Z"/>
+  <path class="crest-dark" d="M37 35q1 5 5 8 5 7-6 9-8-1-7-7 1-3 3-5l2 4q3-4 3-9Z"/>
+  <path class="crest-detail" d="m22 21 2 3m27-2-2 3"/>
  `,
  event:`
-  <path class="crest-dark" d="M23 16h29l-7 7v28q0 5-6 5H21l5-7V23Z"/>
-  <path class="crest-light" d="M23 16h25q-5 4-5 9v23H21V25q2-5 2-9Z"/>
-  <path class="crest-ink" d="M15 49h30q-1 8-8 8H19q-6 0-4-8Z"/>
-  <path class="crest-detail crest-question" d="M27 28q0-4 5-4 5 0 5 4 0 3-3 4-2 1-2 4m0 5v.5"/>
-  <path class="crest-light" d="m54 27 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z"/>
+  <path class="crest-dark" d="m36 13 20 23-20 23-20-23Z"/>
+  <path class="crest-light" d="m36 18 15 18-15 18-15-18Z"/>
+  <path class="crest-detail crest-question" d="M31 31q0-5 5-5t5 5q0 3-3 4-2 1-2 4m0 6v.3"/>
+  <path class="crest-light" d="m15 19 1.5 3.5L20 24l-3.5 1.5L15 29l-1.5-3.5L10 24l3.5-1.5Zm42 24 1.5 3.5L62 48l-3.5 1.5L57 53l-1.5-3.5L52 48l3.5-1.5Z"/>
  `,
  boss:`
   <path class="crest-light" d="m16 25 10 8 10-13 10 13 10-8-5 23H21Z"/>

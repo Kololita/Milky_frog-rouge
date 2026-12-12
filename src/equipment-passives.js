@@ -1,4 +1,5 @@
 import {DAMAGE_ELEMENTS,ELEMENTAL_DAMAGE,ELEMENTAL_SPECIALISTS} from './combat-damage.js';
+import {MONSTER_GEAR_EFFECTS as GEAR} from './monster-equipment.js';
 
 const elementalSpecialists=Object.fromEntries(Object.entries(ELEMENTAL_SPECIALISTS).map(([element,id])=>[id,{
  name:DAMAGE_ELEMENTS[element]+'系专职',max:1,
@@ -10,6 +11,13 @@ export const EMPTY_FORGE_PHYSICAL_PER_CELL=1;
 export const GOLDEN_GUARD={healthThreshold:.8,physicalPerLevel:4};
 export const EQUIPMENT_PASSIVES={
  ...elementalSpecialists,
+ raiderReprisal:{name:'连续拳',max:1,unique:true,effect:()=>`每次拳头命中使伤害乘以 ${GEAR.raiderComboStep}，最高 ${GEAR.raiderComboCap} 倍；受到敌方攻击伤害时重置`},
+ shellThorns:{name:'荆棘',max:1,unique:true,effect:()=>`将敌方攻击实际扣除生命的 ${GEAR.thorns*100}% 反弹给攻击者`},
+ spitterSplash:{name:'散矢',max:1,unique:true,effect:()=>`远程命中后，对目标 ${GEAR.spitterSplashRange} 米内所有其他敌人造成 ${GEAR.spitterSplash*100}% 的同属性溅射伤害`},
+ mirrorReturn:{name:'镜返',max:1,unique:true,effect:()=>`完美格挡时获得 ${GEAR.mirrorShield} 点护盾`},
+ cinderFeed:{name:'添炉',max:1,unique:true,effect:()=>`对敌方造成火系伤害时，获得火系伤害量 ${GEAR.cinderEnergy*100}% 的能量`},
+ stoneForce:{name:'重槌节奏',max:1,unique:true,effect:()=> '近战攻击速度减半，攻击间隔翻倍，近战伤害翻倍'},
+ scytheExecution:{name:'雷镰收割',max:1,unique:true,effect:()=>`攻击生命低于 ${GEAR.scytheThreshold*100}% 的敌人时，附带本次攻击 ${GEAR.scytheDamage*100}% 的电系伤害`},
  elementalFury:{name:'元素之怒',max:5,icon:'elemental-fury',effect:l=>`水、火、电属性伤害+${Math.round(l*ELEMENTAL_DAMAGE.furyPerLevel*100)}%`},
  emptyForge:{name:'无中生有',max:1,effect:()=>`每个未占据的开放格提供最大生命+2、物理抗性+${EMPTY_FORGE_PHYSICAL_PER_CELL}%、攻击力+0.5`},
  artisan:{name:'工匠',max:1,effect:()=> '战斗胜利时，若期间未因敌方攻击损失生命，可精简一件装备'}, 
@@ -30,22 +38,34 @@ export const EQUIPMENT_PASSIVES={
 };
 export function passiveLevels(items){const levels={};for(const item of items)for(const [id,level]of Object.entries(item.passives??{}))if(EQUIPMENT_PASSIVES[id])levels[id]=Math.min(EQUIPMENT_PASSIVES[id].max,(levels[id]??0)+level);return levels;}
 
-export const RANDOM_PASSIVE_COUNTS={green:1,blue:2};
+export const RANDOM_PASSIVE_COUNTS=Object.freeze({green:1,blue:2,purple:3,gold:4});
+export function canRollEquipmentPassives(item,rarity=item?.rarity){
+ return Boolean(item&&RANDOM_PASSIVE_COUNTS[rarity]&&RANDOM_PASSIVE_POOLS[item.slot]?.length&&
+  !item.monster&&!item.passives?.emptyForge&&!item.passives?.artisan);
+}
 export const RANDOM_PASSIVE_POOLS={
  gloves:['openingStrike','comeback','reach','marksman','sumo','concentration','vigor','elementalFury','fireSpecialist','waterSpecialist','electricSpecialist'],
  armor:['impactImmunity','poise','golden','medicine','flasks','comeback'],
  charm:['energy','goldDuration','flasks','medicine','concentration','vigor','elementalFury','fireSpecialist','waterSpecialist','electricSpecialist'],
 };
 
-export function rollEquipmentPassives(item,random){
- const options=RANDOM_PASSIVE_POOLS[item.slot]??[];
+export function rollEquipmentPassives(item,random,rarity=item?.rarity){
+ if(!canRollEquipmentPassives(item,rarity))return undefined;
+ const options=RANDOM_PASSIVE_POOLS[item.slot];
  const pool=options.filter(id=>!isElementalSpecialist(id));
- const count=RANDOM_PASSIVE_COUNTS[item.rarity]??0;
- if(!pool.length||!count)return undefined;
+ const choose=items=>items[Math.floor(random()*items.length)];
  const passives={};
- for(let i=0;i<count;i++){
-  const candidates=item.rarity==='blue'&&i===0?options:pool;
-  const id=candidates[Math.floor(random()*candidates.length)];
+ if(rarity==='purple'||rarity==='gold'){
+  const levels=rarity==='gold'?[2,1,1]:random()<.5?[2,1]:[1,1,1];
+  for(const level of levels){
+   const id=choose(pool.filter(id=>EQUIPMENT_PASSIVES[id].max>=level));
+   passives[id]=level;
+   pool.splice(pool.indexOf(id),1);
+  }
+  return passives;
+ }
+ for(let i=0;i<RANDOM_PASSIVE_COUNTS[rarity];i++){
+  const id=choose(rarity==='blue'&&i===0?options:pool);
   passives[id]=(passives[id]??0)+1;
   if(isElementalSpecialist(id))break;
   if(passives[id]===EQUIPMENT_PASSIVES[id].max)pool.splice(pool.indexOf(id),1);

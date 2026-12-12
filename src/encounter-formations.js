@@ -14,7 +14,7 @@ export const FORMATIONS={
 };
 export const ENCOUNTER_POOLS={
  weak:['raider','shellbug','lantern'],
- strong:['lantern-shellbug','raider-lantern','spitter-shellbug','spitter-raider','spitter-lantern','mirror-lantern','mirror-spitter','double-spitter','mirrorGuard'],
+ strong:['lantern-shellbug','raider-lantern','spitter-shellbug','spitter-raider','spitter-lantern','mirror-lantern','mirror-spitter','double-spitter'],
  elite:['cinderWarden','stonekeeper','scythemoth'],
 };
 export function chooseFormation(node,ordinaryBattles,lastEncounter=null){

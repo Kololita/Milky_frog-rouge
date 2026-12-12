@@ -1,3 +1,4 @@
+import {SELECTABLE_ENCOUNTERS} from '../src/encounters.js';
 import assert from 'node:assert/strict';
 import {Battle} from '../src/battle.js';
 import {PLAYER_STATS} from '../src/battle-values.js';
@@ -25,6 +26,7 @@ for(const encounter of ENCOUNTERS.values()){
  assert.equal(battle.enemies.length,members.length);
 }
 for(const item of EQUIPMENT.filter(item=>Object.hasOwn(RANDOM_PASSIVE_POOLS,item.slot))){
+ if(item.monster){assert.deepEqual(resolveEquipment(item.id,rollSeededEquipment(item.id,123)).passives,item.passives);continue;}
  const uniquePassives={'charm-empty-forge':{emptyForge:1},'charm-artisan':{artisan:1}};
  const count=uniquePassives[item.id]?1:{white:0,green:1,blue:2,purple:3,gold:4}[item.rarity];
  const roll=rollSeededEquipment(item.id,123);
@@ -71,7 +73,7 @@ for(const previous of [null,...elites]){
  const run=new RunProgress(seed);
  const first=run.available()[0];first.type='elite';
  assert(run.select(first.id)&&run.begin()&&run.finish(true));
- assert(run.claimReward(run.lootChoices[0])&&run.advance());
+ assert(run.claimReward(run.lootChoices[0])&&run.claimTalent(run.talentChoices[0])&&run.advance());
  const rest=run.available()[0];rest.type='rest';
  assert(run.select(rest.id)&&run.beginRest()&&run.finishRest());
  const next=run.available()[0];next.type='elite';next.encounterRoll=first.encounterRoll;
@@ -377,7 +379,7 @@ for(const item of runClasses())for(const boon of RUN_BOON_POOLS.flat()){
   menu.startRun(run.startingAssembly,run.inventory,{fixedUltimate:'rage'});
   assert(menu.grant(id,run.lootRolls[id],run.lootUpgrades[id]));
   assert.deepEqual(menu.assembly.upgrades[id],run.lootUpgrades[id]);
-  assert(run.claimReward(id)&&run.advance());
+  assert(run.claimReward(id)&&(!run.talentChoices.length||run.claimTalent(run.talentChoices[0]))&&run.advance());
  }
  const funded=new RunProgress(boonSeeds.get('funds'),{ultimate:'rage',boon:'funds'});
  assert(funded.select(funded.available()[0].id)&&funded.begin()&&funded.finish(true));
@@ -427,23 +429,23 @@ assert.equal(RunProgress.restore(legacy.snapshot()).status,'victory');
 function element(){
  return {children:[],attributes:{},listeners:{},open:false,disabled:false,
   append(...children){this.children.push(...children);},
-  replaceChildren(){this.children=[];},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];},
+  replaceChildren(...children){this.children=children;},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];},
   addEventListener(name,handler){this.listeners[name]=handler;},
   showModal(){this.open=true;},close(){this.open=false;},focus(){},
   click(){if(!this.disabled)this.listeners.click?.();},
  };
 }
-const ids=['class-screen','boon-screen','class-roster','class-scroll','class-detail','class-back','boon-options','boon-back','boon-confirm','class-detail-title','class-ultimate-name','class-ultimate-description','class-element','class-detail-portrait','class-stat-list','class-detail-close','class-detail-confirm','class-ultimate-icon'];
+const ids=['class-screen','class-roster','class-scroll','class-detail','class-back','class-detail-title','class-ultimate-name','class-ultimate-description','class-element','class-detail-portrait','class-stat-list','class-detail-close','class-detail-confirm','class-ultimate-icon'];
 const elements=Object.fromEntries(ids.map(name=>[`run-${name}`,element()]));
-const starts=[];let exits=0;
+const starts=[];let exits=0,offering,stage;
 const ui=createRunStartUI({getElementById:id=>elements[id],createElement:element},{
- start:(...args)=>starts.push(args),back:()=>exits++,
+ offer:options=>{offering=options;},start:(...args)=>starts.push(args),back:()=>exits++,
 });
-const [classes,boonScreen,roster,slider,detail,classBack,boonOptions,boonBack,confirm,title,,description,elementLabel,detailPortrait,statList,closeDetail,confirmClass,ultimateIcon]=Object.values(elements);
+const [classes,roster,slider,detail,classBack,title,,description,elementLabel,detailPortrait,statList,closeDetail,confirmClass,ultimateIcon]=Object.values(elements);
 Object.assign(roster,{scrollWidth:900,clientWidth:500});
 for(const mapSeed of [undefined,seed]){
  ui.open(mapSeed);
- assert(!classes.hidden&&boonScreen.hidden&&!detail.open);
+ assert(!classes.hidden&&!detail.open);
  for(const card of roster.children){
   const summary=card.children[2].textContent.split('：')[1];
   assert(summary&&[...summary].length<=30&&!/\p{Number}/u.test(summary),card.children[0].textContent);
@@ -459,7 +461,7 @@ for(const mapSeed of [undefined,seed]){
  assert.match(wind.children[2].textContent,/^专属技能【拳风】：/);
  assert.equal(portrait.children[0].src,'/images/run-start/fistwind.png');
  portrait.click();
- assert(detail.open&&!classes.hidden&&boonScreen.hidden);
+ assert(detail.open&&!classes.hidden);
  assert.equal(title.textContent,'风之蛙');
  assert.equal(ultimateIcon.src,'/images/equipment/illustrated/fistwind.png');
  assert.equal(detailPortrait.src,'/images/run-start/fistwind.png');
@@ -467,28 +469,32 @@ for(const mapSeed of [undefined,seed]){
  assert.equal(elementLabel.textContent,'人物属性：普通');
  assert.equal(statList.children.length,8);
  assert.equal(statList.children.at(-1).children[1].children[1].textContent,'20%');
- closeDetail.click();assert(!detail.open&&!classes.hidden&&boonScreen.hidden);
+ closeDetail.click();assert(!detail.open&&!classes.hidden);
  portrait.click();confirmClass.click();
- assert(classes.hidden&&!boonScreen.hidden);
- assert.equal(boonOptions.children.length,3);
- assert(!confirm.disabled);
- boonBack.click();assert(!classes.hidden&&boonScreen.hidden);
- assert(!detail.open);
- portrait.click();confirmClass.click();boonOptions.children[2].click();confirm.click();confirm.click();
- assert(classes.hidden&&boonScreen.hidden);
+ assert(classes.hidden);
+ assert.deepEqual(offering.options,rollRunBoons(offering.seed));
+ offering.back();assert(!classes.hidden);
+ portrait.click();confirmClass.click();
+ const before=starts.length;
+ offering.choose(offering.options[2]);
+ assert.equal(starts.length,before+1);
+ assert(classes.hidden);
  const [actualSeed,setup]=starts.at(-1);
  assert.match(actualSeed,/^\d{9}$/);
  if(mapSeed)assert.equal(actualSeed,mapSeed);
- assert.deepEqual(setup,{ultimate:'fistwind',boon:rollRunBoons(actualSeed)[2].id});
+ assert.deepEqual(setup,{ultimate:'fistwind',boon:rollRunBoons(actualSeed)[2].id,assemblyAttribute:'health'});
 }
-ui.open(seed);roster.children[3].children[1].click();confirmClass.click();confirm.click();
-assert.deepEqual(starts.at(-1),[seed,{ultimate:'rage',boon:null}]);
+ui.open(seed);roster.children[3].children[1].click();confirmClass.click();
+offering.choose(offering.options[0]);
+assert.equal(starts.at(-1)[0],seed);
+assert.equal(starts.at(-1)[1].ultimate,'rage');
+assert.equal(starts.at(-1)[1].boon,rollRunBoons(seed)[0].id);
 ui.open(seed);classBack.click();assert(classes.hidden);assert.equal(exits,1);assert.equal(starts.length,3);
 
 function roomElement(tag){
  const node=element(),classes=new Set();
- Object.assign(node,{tag,style:{},hidden:false,
-  classList:{add:name=>classes.add(name),toggle:(name,on)=>on?classes.add(name):classes.delete(name)},
+ Object.assign(node,{tag,style:{setProperty(){},removeProperty(){}},hidden:false,dataset:{},getContext:()=>({clearRect(){}}),
+  classList:{remove:name=>classes.delete(name),add:name=>classes.add(name),toggle:(name,on)=>on?classes.add(name):classes.delete(name)},
   append(...children){for(const child of children){child.detach();child.parentElement=this;this.children.push(child);}},
   prepend(child){child.detach();child.parentElement=this;this.children.unshift(child);},
   before(child){child.detach();const parent=this.parentElement;child.parentElement=parent;parent.children.splice(parent.children.indexOf(this),0,child);},
@@ -499,7 +505,7 @@ function roomElement(tag){
  return node;
 }
 const body=roomElement('body'),roomNodes=new Map();
-const roomDoc={body,createElement:roomElement,getElementById(id){
+const roomDoc={body,querySelector:()=>null,createElement:roomElement,getElementById(id){
  if(!roomNodes.has(id)){
   const node=roomElement(id);
   roomNodes.set(id,node);body.append(node);
@@ -508,11 +514,12 @@ const roomDoc={body,createElement:roomElement,getElementById(id){
 }};
 const room=id=>roomDoc.getElementById(id);
 let launch,awarded,potionPurchases=0;
-const runUI=createRunUI(roomDoc,{prepare(node,start){launch=start;},
+const runUI=createRunUI(roomDoc,{stage:options=>{stage=options;},prepare(node,start){launch=start;},
  enterRest(){room('rest-screen').hidden=false;},
  award(item){awarded=item.id;},onPotionPurchased(){potionPurchases++;},
  eventState:()=>({health:100,maxHealth:100,potions:4,capacity:4})});
 runUI.jump({type:'shop'});
+assert.equal(stage.type,'shop');stage.interact();
 const shopNode=runUI.run.selected;
 const skillOffer=runUI.run.shopStock.find(({id})=>EQUIPMENT.find(item=>item.id===id).slot==='skill');
 function findRoomElement(node,predicate){
@@ -527,17 +534,22 @@ assert(findRoomElement(body,node=>node.className==='shop-potion-action').disable
 const skillPreview=findRoomElement(body,node=>node.className==='shop-skill-effects');
 assert(skillPreview?.open,'Shop skill effects should be visible before purchase');
 const effectLines=skillPreview.children[1].children.map(line=>line.children.map(part=>part.textContent).join(''));
-assert.equal(effectLines.join('，'),resolveEquipment(skillOffer.id,skillOffer.roll).description);
+assert.equal(effectLines.join('，'),resolveEquipment(skillOffer.id,skillOffer.roll).description.replaceAll('\n','，'));
 const nextNode=runUI.run.available()[0];nextNode.type='monster';
 room('run-view-map').click();
 const preview=body.children.find(node=>node.className==='run-map-preview');
 assert(preview.open);
 const shopNext=room('run-map-canvas').children[runUI.run.map.nodes.indexOf(nextNode)];
-assert(!shopNext.disabled);shopNext.click();
+assert(shopNext.disabled);
+assert.equal(runUI.run.selected,shopNode);
+room('run-view-map').click();
+findRoomElement(body,node=>node.textContent==='离开商店').click();
+assert.equal(stage.type,'exit');assert(stage.nodes.includes(nextNode));
+stage.go(nextNode);
 assert(!preview.open);
 assert.equal(runUI.run.selected,nextNode);
 assert.equal(runUI.run.path.at(-1),shopNode.id);
-assert.equal(room('run-map-canvas').children[runUI.run.map.nodes.indexOf(nextNode)].attributes['aria-current'],'location');
+assert.equal(runUI.run.selected.id,nextNode.id);
 assert(launch);
 
 function verifyMapRoundTrips(returnLabel){
@@ -568,12 +580,19 @@ for(let i=0;i<4;i++){
 }
 
 runUI.start(boonSeeds.get('funds'),{ultimate:'rage',boon:'funds'});
-room('run-map-canvas').children[0].click();
+stage.go(stage.nodes[0]);
 launch();
 runUI.tick({player:{health:100},allDefeated:true,enemies:[{}]});
+assert(runUI.openAftermath());
+const originalNow=performance.now;
+try{
+ performance.now=()=>originalNow.call(performance)+1200;
+ runUI.tick({});
+}finally{performance.now=originalNow;}
 verifyMapRoundTrips('返回战利品');
 room('loot-choices').children[0].click();room('loot-confirm').click();
-assert.match(room('run-result-title').textContent,/\+1\d 金币|\+20 金币/);
+assert.equal(runUI.run.aftermath.stage,'claimed');
+assert.match(room('loot-title').textContent,/\+1\d 金币|\+20 金币/);
 assert.equal(runUI.run.gold,130+runUI.run.lastGoldReward);
 
 runUI.start(boonSeeds.get('spoils'),{ultimate:'rage',boon:'spoils'});
@@ -583,7 +602,7 @@ const startingId=runUI.run.lootChoices[0];
 room('loot-choices').children[0].click();room('loot-confirm').click();
 assert.equal(awarded,startingId);
 assert.equal(runUI.run.status,'map');
-assert(!room('run-screen').hidden);
+assert(room('run-screen').hidden&&stage.type==='exit');
 runUI.start(boonSeeds.get('technique'),{ultimate:'rage',boon:'technique'});
 const [skillCard]=room('loot-choices').children;
 const [skillId]=runUI.run.lootChoices;
@@ -598,7 +617,7 @@ assert(runUI.run.inventory.includes(skillId));
 assert.equal(runUI.run.status,'map');
 const activeRun=runUI.run;
 const originalRoom=activeRun.available()[0];
-room('run-map-canvas').children[activeRun.map.nodes.indexOf(originalRoom)].click();
+stage.go(originalRoom);
 activeRun.gold=211;
 const inventoryBefore=[...activeRun.inventory], exitsBefore=[...originalRoom.next];
 assert(runUI.jump({type:'elite',encounter:'stonekeeper'}));
@@ -618,7 +637,7 @@ assert.deepEqual(activeRun.path,[]);
 assert.equal(activeRun.gold,211);
 let arenaSelection;
 const arena=createArenaMenu(roomDoc,{select:id=>{arenaSelection=id;}});
-assert.deepEqual(new Set(arena.entries.map(entry=>entry.id)),new Set(ENCOUNTERS.keys()));
+assert.deepEqual(new Set(arena.entries.map(entry=>entry.id)),new Set(SELECTABLE_ENCOUNTERS.map(entry=>entry.id)));
 arena.setReady();
 arena.entries.find(entry=>entry.id==='double-spitter').button.click();
 assert.equal(arenaSelection,'double-spitter');

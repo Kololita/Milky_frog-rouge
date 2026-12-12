@@ -1,3 +1,4 @@
+import {baseEquipmentId} from './equipment-catalog.js';
 import {AUTHORED_SHAPE_POOLS,LEGACY_SHAPE_POOLS,SHAPE_CATALOG} from './equipment-shape-data.js';
 /** Unit-square shapes shared by equipment type and rarity. Rotation never changes power. */
 export function shapeCells(shape,rotation=0){
@@ -52,7 +53,7 @@ for(const [rarity,shapes] of Object.entries(SHAPE_CATALOG)){
   SHAPES[id]={id,rarity,shape,metrics:analyzeShape(shape)};
  }
 }
-const fixedIds={longarm:'skill-fixed-longarm',drain:'skill-fixed-drain',shield:'skill-fixed-shield',focus:'skill-fixed-focus','charm-empty-forge':'white-single'};
+const fixedIds={'relic-lantern':'skill-fixed-lantern',longarm:'skill-fixed-longarm',drain:'skill-fixed-drain',shield:'skill-fixed-shield',focus:'skill-fixed-focus','charm-empty-forge':'white-single'};
 export const FIXED_SKILL_SHAPES=Object.fromEntries(Object.entries(fixedIds).filter(([id])=>id!=='charm-empty-forge').map(([id,shapeId])=>[id,SHAPES[shapeId].shape]));
 const fixedShapes=Object.fromEntries(Object.entries(fixedIds).map(([id,shapeId])=>[id,{...SHAPES[shapeId],multiplier:1}]));
 const weightedPools={};
@@ -66,7 +67,7 @@ for(const [type,grades] of Object.entries(AUTHORED_SHAPE_POOLS)){
 const legacyPools=Object.fromEntries(Object.entries(LEGACY_SHAPE_POOLS).map(([type,list])=>
  [type,list.map(({id,rarity,shape,weight})=>({id,rarity,shape,metrics:analyzeShape(shape),multiplier:weight}))]));
 export function shapePoolFor(item){
- const fixed=fixedShapes[item.id];
+ const fixed=fixedShapes[baseEquipmentId(item.id)];
  if(fixed)return [fixed];
  const type=equipmentShapeType(item),rarity=item.rarity;
  return weightedPools[type]?.[rarity]??(SHAPE_POOLS[type]?.[rarity]??[]).map(id=>fallbackShapes[id]);
@@ -76,8 +77,10 @@ export function shapeForRoll(item,id){
  if(!item||!id)return undefined;
  const active=shapePoolFor(item).find(shape=>shape.id===id);
  if(active)return active;
- if(item.id==='charm-empty-forge'&&id==='charm-empty-forge-fixed')return {...fixedShapes[item.id],id};
- if(fixedShapes[item.id])return undefined;
+ if(baseEquipmentId(item.id)==='charm-empty-forge'&&id==='charm-empty-forge-fixed')return {...fixedShapes[baseEquipmentId(item.id)],id};
+ // Older lantern loot used the generic blue skill pool. Migrate only recognized footprints.
+ if(baseEquipmentId(item.id)==='relic-lantern'&&(weightedPools.skill?.blue?.some(shape=>shape.id===id)||SHAPE_POOLS.skill.blue.includes(id)||legacyPools.skill?.some(shape=>shape.id===id&&shape.rarity==='blue')))return fixedShapes['relic-lantern'];
+ if(fixedShapes[baseEquipmentId(item.id)])return undefined;
  const legacy=legacyPools[equipmentShapeType(item)]??[];
  const sameRarity=legacy.find(shape=>shape.id===id&&shape.rarity===item.rarity);
  if(sameRarity||!item.previousRarity)return sameRarity;

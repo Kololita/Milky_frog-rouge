@@ -1,4 +1,4 @@
-import {ASSEMBLY_BOARDS} from './assembly-board.js';
+import {ASSEMBLY_BOARDS,ASSEMBLY_ATTRIBUTES} from './assembly-board.js';
 import {EQUIPMENT} from './equipment-catalog.js';
 import {equipmentIconUrl} from './equipment.js';
 import {DAMAGE_ELEMENTS,RESISTANCE_LABELS} from './combat-damage.js';
@@ -49,13 +49,13 @@ const classSummaries={
 export const runClasses=()=>EQUIPMENT.filter(item=>item.slot==='ultimate'&&ASSEMBLY_BOARDS.has(item.id)&&professionFor(item.id))
  .sort((a,b)=>(classRank.get(a.id)??classRank.size)-(classRank.get(b.id)??classRank.size));
 
-export function createRunStartUI(doc,{start,back}){
+export function createRunStartUI(doc,{start,back,offer}){
  const get=id=>doc.getElementById(id);
- const classScreen=get('run-class-screen'),boonScreen=get('run-boon-screen');
- if(!classScreen||!boonScreen)return null;
+ const classScreen=get('run-class-screen');
+ if(!classScreen)return null;
  const roster=get('run-class-roster'),scroll=get('run-class-scroll'),detail=get('run-class-detail');
- const boonList=get('run-boon-options'),confirm=get('run-boon-confirm');
- let seed,ultimate,boon,pendingClass;
+
+ let seed,ultimate,pendingClass;
 
  function updateScroll(){
   const max=Math.max(0,roster.scrollWidth-roster.clientWidth);
@@ -68,32 +68,15 @@ export function createRunStartUI(doc,{start,back}){
  const Resize=doc.defaultView?.ResizeObserver;
  if(Resize)new Resize(updateScroll).observe(roster);
 
- function renderChoices(container,options,makeCard,onSelect){
-  container.replaceChildren();
-  const buttons=[];
-  for(const option of options){
-   const button=doc.createElement('button');
-   button.type='button';
-   button.setAttribute('aria-pressed','false');
-   button.addEventListener('click',()=>{
-    if(container===boonList){
-     const selected=boon!==option.id;
-     for(const choice of buttons)choice.setAttribute('aria-pressed',String(selected&&choice===button));
-     onSelect(selected?option:null);
-    }else onSelect(option);
-   });
-   buttons.push(button);
-   container.append(makeCard(option,button));
-  }
- }
- function classCard(option,button){
+ function classCard(option){
   const card=doc.createElement('article'),name=doc.createElement('h3');
-  const image=doc.createElement('img'),description=doc.createElement('p');
+  const image=doc.createElement('img'),description=doc.createElement('p'),button=doc.createElement('button');
   card.className='run-class-card';
   card.setAttribute('data-class',option.id);
   if(option.accent)card.style?.setProperty?.('--class-accent',option.accent);
   name.textContent=option.profession??option.name;
-  button.removeAttribute('aria-pressed');
+  button.type='button';
+  button.addEventListener('click',()=>showDetail(option));
   button.setAttribute('aria-haspopup','dialog');
   button.setAttribute('aria-label',`查看${name.textContent}`);
   image.src=`/images/run-start/${option.id}.png`;
@@ -106,7 +89,14 @@ export function createRunStartUI(doc,{start,back}){
   card.append(name,button,description);
   return card;
  }
+ const attributeSelect=get('run-class-assembly-attribute');
+ let assemblyAttribute='health';
+ if(attributeSelect)for(const [value,label] of Object.entries(ASSEMBLY_ATTRIBUTES)){
+  const option=doc.createElement('option');
+  option.value=value;option.textContent=label;attributeSelect.append(option);
+ }
  function showDetail(option){
+  if(attributeSelect)attributeSelect.value=assemblyAttribute;
   const profile=professionFor(option.id);
   pendingClass=option.id;
   detail.style?.setProperty('--class-accent',option.accent??(option.id==='fistwind'?'#bcece2':'#f5ca78'));
@@ -135,15 +125,7 @@ export function createRunStartUI(doc,{start,back}){
   if(!detail.open)detail.showModal();
  }
 
- function boonCard(option,button){
-  const name=doc.createElement('strong'),description=doc.createElement('span');
-  name.textContent=option.name;
-  description.textContent=option.description;
-  button.append(name,description);
-  return button;
- }
  function showClasses(){
-  boonScreen.hidden=true;
   classScreen.hidden=false;
   updateScroll();
   get('run-class-back').focus();
@@ -153,34 +135,25 @@ export function createRunStartUI(doc,{start,back}){
   back();
  }
  get('run-class-back').addEventListener('click',leave);
- get('run-boon-back').addEventListener('click',showClasses);
- for(const [screen,goBack] of [[classScreen,leave],[boonScreen,showClasses]]){
-  screen.addEventListener('keydown',event=>{
-   if(event.key!=='Escape'||detail.open)return;
-   event.preventDefault();
-   goBack();
-  });
- }
+ classScreen.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!detail.open){event.preventDefault();leave();}
+ });
  get('run-class-detail-close').addEventListener('click',()=>detail.close());
  get('run-class-detail-confirm').addEventListener('click',()=>{
   if(classScreen.hidden||!detail.open||!pendingClass)return;
   ultimate=pendingClass;
+  assemblyAttribute=attributeSelect?.value||'health';
   detail.close();
   classScreen.hidden=true;
-  boonScreen.hidden=false;
-  get('run-boon-back').focus();
- });
- confirm.addEventListener('click',()=>{
-  if(boonScreen.hidden||!ultimate)return;
-  boonScreen.hidden=true;
-  start(seed,{ultimate,boon});
+  offer({ultimate,seed,options:rollRunBoons(seed),back:showClasses,
+   choose:option=>start(seed,{ultimate,boon:option.id,assemblyAttribute})});
  });
  return {open(mapSeed){
   seed=mapSeed??newMapSeed();
   if(detail.open)detail.close();
-  ultimate=boon=pendingClass=null;
-  renderChoices(roster,runClasses(),classCard,showDetail);
-  renderChoices(boonList,rollRunBoons(seed),boonCard,option=>{boon=option?.id??null;});
+  ultimate=pendingClass=null;assemblyAttribute='health';
+  roster.replaceChildren(...runClasses().map(classCard));
+
   roster.scrollLeft=0;
   showClasses();
  }};

@@ -26,10 +26,11 @@ export function loadEnemyModels(){
  })).catch(error=>{loading=null;throw error;});
 }
 const clamp=x=>Math.max(0,Math.min(1,x));
+const backThrowPoses=new Set(['thrown','down','rising']);
 export function enemyAnimationSample(id,e,time,hop=retreatHopPose(e)){
+ if(backThrowPoses.has(e.state))return {name:'Idle',phase:0};
  if(id==='samurai'&&SAMURAI_IDLE_PREVIEW)return {name:'Idle',phase:(time*.5)%1};
- if(id==='samurai'&&['thrown','down','rising'].includes(e.state))return {name:'Idle',phase:0};
- if(id==='mirrorGuard'&&['thrown','down','rising','dazed'].includes(e.state))return {name:'Idle',phase:0};
+ if(id==='mirrorGuard'&&e.state==='dazed')return {name:'Idle',phase:0};
  if(e.state==='dead')return {name:'Death',phase:clamp(e.elapsed/.65)};
  if(id==='samurai'&&e.state==='transition')return {name:'PhaseShift',phase:clamp(e.elapsed/Math.max(.01,e.transitionDuration))};
  if(id==='samurai'&&e.move?.groundTarget&&['windup','recover'].includes(e.state)){
@@ -50,6 +51,7 @@ export function enemyAnimationSample(id,e,time,hop=retreatHopPose(e)){
   return {name:'Smash',phase};
  }
  if(e.move?.kind==='parry'&&e.state==='windup')return {name:ENEMY_MODEL_PROFILES[id].motions[e.move.motion],phase:.55};
+ if(e.state==='recover'&&e.moving&&e.move?.recoveryMovement?.walk)return {name:'Walk',phase:(time*ENEMY_MODEL_PROFILES[id].walkRate)%1};
  if(e.move&&['windup','recover'].includes(e.state)){
   if(e.state==='recover'&&e.move.recoveryAnimation){
    const {hold,duration}=e.move.recoveryAnimation;
@@ -60,13 +62,14 @@ export function enemyAnimationSample(id,e,time,hop=retreatHopPose(e)){
   const phase=e.state==='recover'&&e.linkRecovery&&e.move.linkWait===0?.7:e.state==='recover'?.7+.3*clamp(e.elapsed/Math.max(.01,Math.min(.5,e.recovery))):e.elapsed<=e.telegraph?(e.move.chainHold?.45:.45*clamp(e.elapsed/Math.max(.01,e.telegraph))):.45+.25*clamp((e.elapsed-e.telegraph)/Math.max(.01,e.swingDuration));
   return {name,phase};
  }
- if(e.moving||['chase','circle'].includes(e.state))return {name:'Walk',phase:(time*ENEMY_MODEL_PROFILES[id].walkRate)%1};
+ if(e.moving||e.moving==null&&['chase','circle'].includes(e.state))return {name:'Walk',phase:(time*ENEMY_MODEL_PROFILES[id].walkRate)%1};
  return {name:'Idle',phase:(time*.5)%1};
 }
 
 /** Cloned skeletons and materials keep simultaneous enemies independent. */
 export function createRiggedEnemy(id){
  const root=new THREE.Group();root.name=`${id}_low`;let model=null,mixer=null,actions=null,previous=null,lastTime=null;
+ let wasThrown=false;
  let walkX,walkZ,walkActor,walkPhase=0,walkClip='Walk';
  const mats=[];
  function attach(){
@@ -88,6 +91,9 @@ export function createRiggedEnemy(id){
  return {root,mats,rigged:true,get ready(){attach();return Boolean(model);},get model(){return model;},get mixer(){return mixer;},
   animate(e,time,_prep,_strike,_recover,hop){
    attach();if(!model)return;
+   const thrown=backThrowPoses.has(e.state);
+   if(thrown&&!wasThrown){mixer.stopAllAction();previous=null;}
+   wasThrown=thrown;
    const sample=enemyAnimationSample(id,e,time,hop),delta=lastTime===null?0:Math.max(0,Math.min(.1,time-lastTime));lastTime=time;
    if(id==='samurai'){
     if(sample.name==='Walk'){
@@ -111,7 +117,7 @@ export function createRiggedEnemy(id){
     previous=action;
    }
    action.time=sample.phase*Math.max(0,action.getClip().duration-1e-6);
-   mixer.update(delta);model.updateMatrixWorld(true);if(id==='samurai'&&['thrown','down','rising'].includes(e.state))groundedWeaponPose(model);
+   mixer.update(delta);model.updateMatrixWorld(true);if(id==='samurai'&&thrown)groundedWeaponPose(model);
   },
  };
 }

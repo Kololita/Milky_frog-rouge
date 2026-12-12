@@ -12,7 +12,7 @@ export function createFrogGarments(model, frame, bones) {
   const origin = frame.getCenter(new Vector3());
   origin.y = frame.min.y;
   const fitBones = [...bones];
-  for (const name of ['pelvisL','pelvisR','breastL','breastR','shoulderL','shoulderR','upper_armL','upper_armR']) {
+  for (const name of ['spine005','spine006','pelvisL','pelvisR','breastL','breastR','shoulderL','shoulderR','upper_armL','upper_armR']) {
     fitBones.push(model.getObjectByName(name));
   }
   const jointByName = new Map(fitBones.map((bone,index)=>[bone.name,index]));
@@ -54,20 +54,27 @@ export function createFrogGarments(model, frame, bones) {
   const candidates=[];
   const side=new Vector3();
 
-  function surface(angle,height,clearance){
+  const hits=new Map();
+  function surface(angle,height,clearance,offsetZ=0){
     side.set(Math.sin(angle),0,Math.cos(angle));
     ray.ray.origin.copy(origin).addScaledVector(side,size*.6);
     ray.ray.origin.y+=height*size;
-    ray.ray.direction.copy(side).negate();
-    ray.far=size*.6;
-    candidates.length=0;
-    ray.intersectObjects(shell,false,candidates);
-    // Favor the torso over nearby arms and avoid fitting a hem to the inner
-    // wall of an overlapping skin patch.
-    const hit=candidates.find(({face:{a,b,c},object})=>{
-      const weights=object.userData.torsoInfluence;
-      return weights[a]+weights[b]+weights[c]>=1.5;
-    })??candidates.at(-1);
+    ray.ray.origin.z+=offsetZ*size;
+    const key=angle+':'+height+':'+offsetZ;
+    let hit=hits.get(key);
+    if(!hits.has(key)){
+      ray.ray.direction.copy(side).negate();
+      ray.far=size*.6;
+      candidates.length=0;
+      ray.intersectObjects(shell,false,candidates);
+      // Favor the torso over nearby arms and avoid fitting a hem to the inner
+      // wall of an overlapping skin patch.
+      hit=candidates.find(({face:{a,b,c},object})=>{
+        const weights=object.userData.torsoInfluence;
+        return weights[a]+weights[b]+weights[c]>=1.5;
+      })??candidates.at(-1);
+      hits.set(key,hit);
+    }
     const point=(hit?.point.clone() ?? ray.ray.origin.clone().addScaledVector(side,-size*.43))
       .addScaledVector(side,clearance*size);
     return {point,hit};
@@ -118,9 +125,10 @@ export function createFrogGarments(model, frame, bones) {
   }
 
   function patch(material,{columns=24,rows=7,curve,follow=true}){
-    const positions=[],indices=[],weights=[],joints=[],samples=[];
+    const positions=[],indices=[],weights=[],joints=[],samples=[],uv=[];
     const stride=columns+1;
     for(let row=0;row<=rows;row++)for(let col=0;col<=columns;col++){
+      uv.push(col/columns,1-row/rows);
       const [angle,height,clearance]=curve(col/columns,row/rows);
       const {point,hit}=surface(angle,height,clearance);
       const radius=Math.hypot(point.x-origin.x,point.z-origin.z);
@@ -159,6 +167,7 @@ export function createFrogGarments(model, frame, bones) {
     const geometry=new BufferGeometry();
     geometry.setIndex(indices);
     geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+    geometry.setAttribute('uv',new Float32BufferAttribute(uv,2));
     geometry.setAttribute('skinIndex',new Uint16BufferAttribute(joints,4));
     geometry.setAttribute('skinWeight',new Float32BufferAttribute(weights,4));
     geometry.computeVertexNormals();
@@ -170,5 +179,5 @@ export function createFrogGarments(model, frame, bones) {
     return garment;
   }
 
-  return {patch, dispose(){for(const mesh of shell)mesh.geometry.dispose();}};
+  return {patch, surface, dispose(){hits.clear();for(const mesh of shell)mesh.geometry.dispose();}};
 }

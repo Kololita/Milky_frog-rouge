@@ -1,5 +1,5 @@
+import {skyStrike} from './arc-effects.js';
 import * as THREE from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {SAMURAI_TRANSITION,samuraiStrikeActive} from './samurai.js';
 import {ATTACK_PREVIEW_LEAD,attackWarningActive,attackWarningColor,attackWarningStart,warningPulseGLSL} from './attack-warning.js';
 
@@ -147,29 +147,7 @@ export function createSamuraiPhaseEffects(root){
  const phase3=windingGlow(.20,1.64,{strands:4,coreRadius:.011,haloRadius:.034,speed:4.8,coreColor:'#ffeab3',haloColor:'#e8b957'});
  phase2.name='phase2_full_orbits';phase3.name='phase3_full_orbits';aura.add(phase2,phase3);
  const slashLightning=swingLightning();aura.add(slashLightning);
- const bolt=new THREE.Group();bolt.name='samurai_sky_lightning';root.add(bolt);
- const boltAge={value:0},boltPaths=[];
- for(let branch=0;branch<3;branch++){
-  const points=[];
-  for(let i=0;i<=16;i++){
-   const u=i/16,spread=(1-u)*(.18+branch*.09);
-   points.push(new THREE.Vector3(Math.sin(i*2.7+branch*3)*spread,6.5*(1-u),Math.cos(i*3.3+branch)*spread));
-  }
-  boltPaths.push(new THREE.CatmullRomCurve3(points,false,'centripetal'));
- }
- for(const [width,opacity,color] of [[.018,1,'#e5ffe7'],[.060,.20,'#8fe7a1']]){
-  const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,blending:THREE.AdditiveBlending});
-  mat.onBeforeCompile=shader=>{
-   shader.uniforms.boltAge=boltAge;
-   shader.fragmentShader='uniform float boltAge;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-    #include <color_fragment>
-    diffuseColor.a=min(1.,diffuseColor.a*exp(-boltAge*11.)*(1.+.2*sin(boltAge*80.)));
-   `);
-  };
-  const parts=boltPaths.map(path=>new THREE.TubeGeometry(path,48,width,5,false));
-  bolt.add(new THREE.Mesh(mergeGeometries(parts),mat));
-  for(const part of parts)part.dispose();
- }
+ const bolt=skyStrike(root,'#ffd558');bolt.name='samurai_sky_lightning';
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
   uniforms:{groundPhase:{value:new THREE.Vector3()},groundRadius:{value:1},clock:{value:0},warningTint:{value:new THREE.Color()}},
@@ -204,7 +182,7 @@ export function createSamuraiPhaseEffects(root){
   const age=remoteStrike?remoteAge:time-(e.lightningAt??-Infinity);
   bolt.visible=Boolean(alive&&(remoteStrike||blade)&&age>=0&&age<.32);
   if(bolt.visible&&remoteStrike)root.worldToLocal(bolt.position.set(remote.x,.025,remote.z));
-  if(bolt.visible)boltAge.value=age;
+  if(bolt.visible)bolt.userData.pulse(age,time);
   const remoteAim=e.state==='windup'&&!e.hitResolved?e.move?.groundTarget:null;
   const contact=remoteAim?e.hitAt:e.transitionStrikeAt;
   const preparing=Boolean(remoteAim||e.state==='transition'&&!e.transitionHit)&&attackWarningActive(e.elapsed,contact);

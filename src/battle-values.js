@@ -8,7 +8,7 @@ export const POSE_STATS=tunable('POSE_STATS',{unblockedMultiplier:1,regenFractio
 // Reference rate for combat windows; render FPS never changes their real duration.
 export const COMBAT_FPS=60;
 export const ENERGY_STATS=tunable('ENERGY_STATS',{max:100,gain:25,healRatio:.10,fullHealRatio:.15,duration:1.25,raiseEnd:.38,rainEnd:.88,glowEnd:1.08});
-export const ENERGY_BONUS=tunable('ENERGY_BONUS',{linearBonus:.15,fullBonus:.05});
+export const ENERGY_BONUS=tunable('ENERGY_BONUS',{linearBonus:.10,fullBonus:.05});
 export const energyDamageMultiplier=energy=>{const value=Math.max(0,Math.min(ENERGY_STATS.max,Number(energy)||0));return 1+ENERGY_BONUS.linearBonus*value/ENERGY_STATS.max+(value>=ENERGY_STATS.max?ENERGY_BONUS.fullBonus:0);};
 export const RAGE_STATS=tunable('RAGE_STATS',{energyCost:100,duration:9,attackSpeed:1.2,attackInterval:.8,onHitHealRatio:.03});
 export const FISTWIND_ENERGY_COST=100;

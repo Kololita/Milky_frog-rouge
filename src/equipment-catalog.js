@@ -1,4 +1,5 @@
 import {EQUIPMENT_DATA} from './equipment-data.js';
+import {MONSTER_EQUIPMENT} from './monster-equipment.js';
 import {defaultShapeFor} from './equipment-shapes.js';
 import {ELEMENTAL_ULTIMATES,elementalUltimateDescription} from './elemental-ultimates.js';
 import {FISTWIND_STATS,RAGE_STATS,FISTWIND_ENERGY_COST} from './battle-values.js';
@@ -21,6 +22,15 @@ export const EQUIPMENT=[
   get description(){const cost=ELEMENTAL_ULTIMATES[id].energyCost;return (cost?`消耗${cost}能量，`:'')+elementalUltimateDescription(id);},
  })),
  ...EQUIPMENT_DATA,
+ ...MONSTER_EQUIPMENT,
 ];
 
-for(const item of EQUIPMENT){if(item.slot!=='ultimate'){item.shape=defaultShapeFor(item);if(!item.shape)throw new Error(`缺少装备占地形状：${item.id}`);if(!['skill'].includes(item.slot))item.icon=item.id;}}
+for(const item of EQUIPMENT){if(item.slot!=='ultimate'){item.shape=defaultShapeFor(item);if(!item.shape)throw new Error(`缺少装备占地形状：${item.id}`);if(item.slot!=='skill'&&!item.monster)item.icon=item.id;}}
+
+export function baseEquipmentId(id){return id.replace(/~[1-9]\d*$/,'');}
+export function equipmentDefinition(id){
+ if(typeof id!=='string')return undefined;
+ const base=baseEquipmentId(id);
+ const item=EQUIPMENT.find(entry=>entry.id===base);
+ return base===id?item:item&&item.slot!=='skill'&&item.slot!=='ultimate'?{...item,id}:undefined;
+}

@@ -450,7 +450,7 @@ try {
     const response=await send('Runtime.evaluate',{expression:`(async()=>{
       const p=window.naiwaProfile,reports={};
       const frames=async count=>{for(let i=0;i<count;i++)await new Promise(requestAnimationFrame);};
-      for(const mode of ['practice','mirrorGuard','samurai','cinderWarden']){
+      for(const mode of ['practice','mirrorGuard','samurai','cinderWarden','stonekeeper']){
         p.start(mode);p.reset();await frames(90);
         reports[mode]=p.snapshot(true);
       }

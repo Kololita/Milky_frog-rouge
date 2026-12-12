@@ -1,3 +1,5 @@
+import {resonance} from './resonance-fx.js';
+import {arcRibbon} from './arc-effects.js';
 import {createFlames,updateWaterClip,waterClipGLSL,waterClipUniforms} from './flame-view.js';
 import {ATTACK_PREVIEW_LEAD,attackWarningActive,attackWarningColor,attackWarningPulse,attackWarningStart,recoveryStrikeTime} from './attack-warning.js';
 import {samuraiStrikeActive} from './samurai.js';
@@ -23,7 +25,9 @@ function ring(root,name,color){
    }`,
   fragmentShader:`varying vec2 p;uniform vec3 tint,fade;uniform float opacity,clock;
    void main(){float a=atan(p.y,p.x),r=length(p);float edge=.78+.018*sin(a*9.+clock*2.)+.012*sin(a*17.-clock);
-   float rim=exp(-pow((r-edge)/.036,2.));float mist=exp(-pow((r-edge+.07)/.10,2.))*.28;
+   float d=(r-edge)/.036,m=(r-edge+.07)/.10;
+   float rim=exp(-d*d);float mist=exp(-m*m)*.28;
+   rim+=.55*exp(-abs(r-edge+.094)*57.)*smoothstep(-.3,.4,sin(a*6.+clock*3.));
    float grain=.68+.18*sin(a*23.+r*31.-clock*3.)+.10*sin(a*41.-clock);
    float strength=(opacity+fade.x*clamp(fade.y,0.,1.))*clamp(fade.z,0.,1.);
    float alpha=(rim+mist)*grain*strength*(1.-smoothstep(.92,1.,r));
@@ -78,18 +82,22 @@ function motes(root,name,color,count=28){
 function curvedSpine(){
  const positions=[],indices=[],uv=[];const rows=8,sides=8;
  for(let j=0;j<=rows;j++)for(let i=0;i<=sides;i++){
-  const t=j/rows,a=i/sides*Math.PI*2,r=.065*Math.pow(1-t,1.15);
+  const t=j/rows,a=i/sides*Math.PI*2,r=.079*(1-t)*(j===2?1.32:j===3?.77:1)*(i%2?.78:1);
   positions.push(Math.cos(a)*r+.055*t*t,t-.5,Math.sin(a)*r);uv.push(i/sides,t);
  }
  for(let j=0;j<rows;j++)for(let i=0;i<sides;i++){const a=j*(sides+1)+i,b=a+sides+1;indices.push(a,b,a+1,a+1,b,b+1);}
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.addGroup(0,6*sides*3,0);geo.addGroup(6*sides*3,indices.length-6*sides*3,1);geo.computeVertexNormals();return geo;
 }
 function shellbug(root){
- const mat=[new THREE.MeshStandardMaterial({color:'#48534d',metalness:.45,roughness:.43}),new THREE.MeshStandardMaterial({color:'#9b8665',metalness:.35,roughness:.5})];
+ const mat=[new THREE.MeshStandardMaterial({color:'#48534d',metalness:.45,roughness:.43}),new THREE.MeshStandardMaterial({color:'#dfbe82',metalness:.35,roughness:.5})];
  const motion={value:new THREE.Vector4()};
  for(const material of mat){
   material.onBeforeCompile=shader=>{
    shader.uniforms.spikeMotion=motion;
+   shader.fragmentShader='uniform vec4 spikeMotion;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+    #include <emissivemap_fragment>
+    totalEmissiveRadiance+=vec3(.52,.26,.05)*clamp(spikeMotion.z,0.,1.)*(1.-spikeMotion.w);
+   `);
    shader.vertexShader=`
     uniform vec4 spikeMotion;
     vec3 spinSpike(vec3 p,vec3 axis){
@@ -115,12 +123,15 @@ function shellbug(root){
  return (e,time,prep,strike,recover)=>{
   spikes.visible=active(e)&&e.move?.motion==='spikes';
   if(!spikes.visible)return;
-  const hitAt=(e.telegraph??0)+(e.swingDuration??.3)*MOB_RULES.hitProgress;
+  const hitAt=e.hitAt??(e.telegraph??0)+(e.swingDuration??.3)*MOB_RULES.hitProgress;
   const burst=e.state==='recover'?1:(e.elapsed-hitAt+.035)/.035;
   motion.value.set(e.move?.reach??1,prep,burst,recover);
  };
 }
 function lantern(root){
+ const blessing=resonance(root,'lantern');
+ blessing.root.rotation.x=Math.PI/2;
+ blessing.root.position.set(0,.59,-.16);
  const pulse=ring(root,'lantern_attack_pulse','#d4c49a');
  const pulseUniforms=pulse.material.uniforms;
  const glowMotion={value:new THREE.Vector3()};
@@ -140,9 +151,11 @@ function lantern(root){
    varying vec3 n,v;
    uniform vec3 glowMotion;
    void main(){
-    float strength=(.12+.28*glowMotion.x)*(1.-glowMotion.y);
+    float strength=(.14+.46*glowMotion.x)*(1.-glowMotion.y);
     float rim=pow(1.-abs(dot(normalize(n),normalize(v))),2.);
-    gl_FragColor=vec4(.85,.65,.32,rim*strength);
+    float slats=pow(abs(sin(atan(n.x,n.z+.00001)*6.)),18.);
+    float ribs=slats*(1.-abs(n.y))+.5*exp(-abs(abs(n.y)-.64)*42.);
+    gl_FragColor=vec4(1.,.43+.42*rim,.072+.19*rim,(rim+.51*ribs+.11)*strength);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`
@@ -152,8 +165,10 @@ function lantern(root){
  const sparks=motes(root,'lantern_embers','#c7a369');
  return (e,time,prep,strike,recover)=>{
   const casting=active(e),buff=e.move?.kind==='buff',ranged=e.move?.kind==='projectile';
+  const release=e.state==='recover'?clamp(e.elapsed/.42):0;
+  blessing.update(casting&&buff&&release<1,time,.62+.38*prep+release*.68,.68,.97*(1-release));
   pulse.visible=casting&&(e.state!=='recover'||e.elapsed<.35);
-  pulse.material.color.set(buff?'#c9aa68':'#d4c49a');pulse.material.uniforms.clock.value=time;
+  pulse.material.color.set(buff?'#ffbb42':'#d4c49a');pulse.material.uniforms.clock.value=time;
   const recovering=e.state==='recover';
   pulse.material.opacity=recovering?.45:.12;
   pulseUniforms.fade.value.set(recovering?0:.23,prep,recovering?1-e.elapsed/.35:1);
@@ -173,21 +188,6 @@ function lantern(root){
 function stonekeeper(root){
  const quake=ring(root,'stonekeeper_quake_effect','#9e927e');quake.rotation.x=Math.PI/2;quake.position.y=.035;
  const debris=motes(root,'stonekeeper_ground_debris','#77756e',24);
- // One ground decal for all fissures. Branches open from the embedded head outwards.
- const fractureMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{growth:{value:0}},vertexShader:`varying vec2 ground;void main(){ground=(uv-.5)*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
- varying vec2 ground;uniform float growth;
- void main(){
-  float r=length(ground),a=atan(ground.y,ground.x),sector=floor(a*1.4324+.5);
-  float bend=.28*sin(r*17.+sector*8.)+.13*sin(r*39.+sector);
-  float lane=abs(fract(a*1.4324+.5+bend*.36)-.5)*r;
-  float branch=abs(fract(a*1.4324+.5+bend*.36+.5*max(r-.32,0.)*sin(sector+1.))-.5)*r;
-  float d=min(lane,branch+.004);
-  float width=mix(.026,.002,r),edge=max(fwidth(d),.001);
-  float alpha=(1.-smoothstep(width,width+edge,d))*(1.-smoothstep(growth-.09,growth,r));
-  gl_FragColor=vec4(mix(vec3(.028,.018,.012),vec3(.60,.42,.26),smoothstep(width*.45,width,d)),alpha);
- }`});
- const fissures=new THREE.Mesh(new THREE.PlaneGeometry(1,1),fractureMaterial);
- fissures.rotation.x=-Math.PI/2;fissures.visible=false;root.add(fissures);
  return (e,time)=>{
   const swinging=e.swingDuration??0;
   const release=e.move?.recoveryStrike;
@@ -204,12 +204,6 @@ function stonekeeper(root){
   const side=offset?.side??(earthsplit?-.19:0);
   quake.position.set(side,.035,forward);
   debris.mesh.position.set(side,0,forward);
-  fissures.visible=Boolean(extracting&&age<.60);
-  if(fissures.visible){
-   fissures.position.set(offset.side,.025,offset.forward);
-   fissures.scale.setScalar(radius*2);
-   fractureMaterial.uniforms.growth.value=Math.min(1,age/.18);
-  }
   const water=e.move?.element==='water';
   quake.material.color.set(water?'#64d6f5':'#9e927e');
   debris.mesh.material.color.set(water?'#a3e9ff':'#77756e');
@@ -243,12 +237,21 @@ function weaponTrail(root,name,color){
    uniform vec2 historyWindow;
    void main(){
     t=uv;
-    int sampleIndex=min(gl_VertexID/2,int(historyWindow.y)-1);
+    float progress=uv.x;
+    int sampleIndex=int(progress*(historyWindow.y-1.)+.5);
     int slot=(int(historyWindow.x)+sampleIndex)%${count};
     vec3 endpoint=history[slot*2+gl_VertexID%2];
     gl_Position=projectionMatrix*modelViewMatrix*vec4(endpoint,1.);
    }`,
-  fragmentShader:'varying vec2 t;uniform vec3 tint;void main(){gl_FragColor=vec4(tint,.30*t.x*t.x*sin(t.y*3.14159));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+  fragmentShader:`varying vec2 t;uniform vec3 tint;
+   void main(){
+    float edge=exp(-abs(t.y-.91)*34.);
+    float streak=exp(-abs(t.y-.68)*51.)*.44+exp(-abs(t.y-.37)*64.)*.27;
+    float alpha=smoothstep(.0,.96,t.x)*(.32*sin(t.y*3.14159)+edge+streak);
+    gl_FragColor=vec4(mix(tint,vec3(1.),edge*.85),alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`,
  });
  const trail=new THREE.Mesh(geometry,material);trail.name=name;trail.frustumCulled=false;root.add(trail);
  const a=new THREE.Vector3(),b=new THREE.Vector3();let written=0,cursor=0,cachedModel,cachedName,cachedBone;
@@ -259,6 +262,15 @@ function weaponTrail(root,name,color){
   cursor=(cursor+1)%count;written=Math.min(count,written+1);
   historyWindow.set((cursor-written+count)%count,written);
  }};
+}
+function raider(root){
+ const fists=['hand_L','hand_R'].map(name=>({
+  name,trail:weaponTrail(root,'raider_'+name+'_trace','#f8c784')
+ }));
+ return (e,time,prep,strike,recover,model)=>{
+  const swing=e.state==='windup'&&e.elapsed>=e.telegraph;
+  for(const fist of fists)fist.trail.update(model,fist.name,.32,swing);
+ };
 }
 function mirrorGuard(root){
  const halo=ring(root,'mirror_parry_halo','#a7bbc2');halo.scale.set(.28,.38,1);
@@ -282,6 +294,8 @@ function samurai(root){
 }
 function scythemoth(root){
  const left=weaponTrail(root,'mantis_left_trail','#b4b898'),right=weaponTrail(root,'mantis_right_trail','#b4b898');
+ const discharge=arcRibbon(root,32),segments=new Float32Array(32*6);
+ const tip=new THREE.Vector3(),pt=new THREE.Vector3(),last=new THREE.Vector3();
  const charge=ring(root,'mantis_electric_charge','#a99cff');
  charge.position.set(0,1.1,.62);
  charge.material.uniforms.shape.value.set(.12,.25,0,6);
@@ -289,7 +303,24 @@ function scythemoth(root){
   const winding=e.state==='windup',strikeNow=winding&&e.elapsed>=e.telegraph;
   const electric=e.move?.element==='electric';
   charge.visible=winding&&electric;
+  discharge.visible=false;
   if(charge.visible){
+   root.updateWorldMatrix(true,false);
+   let n=0;
+   for(const name of ['scythe_L_2','scythe_R_2']){
+    const bone=model?.getObjectByName(name);
+    if(!bone)continue;
+    bone.getWorldPosition(tip);root.worldToLocal(tip);
+    last.copy(tip);
+    for(let i=1;i<=16;i++){
+     const f=i/16,phase=Math.floor(time*21)*3.2+i*15.3+n*.2;
+     const width=Math.sin(Math.PI*f)*.085;
+     pt.lerpVectors(tip,charge.position,f);
+     pt.x+=Math.cos(phase)*width;pt.y+=Math.sin(phase*1.2)*width;pt.z+=Math.sin(phase)*width;
+     last.toArray(segments,n);pt.toArray(segments,n+3);n+=6;last.copy(pt);
+    }
+   }
+   discharge.userData.draw(segments,n/6,0x9670ff,.045+.03*prep,.38+.48*prep);
    charge.material.uniforms.motion.value.x=prep;
    charge.material.uniforms.clock.value=time;
    charge.material.opacity=.16+prep*(.52+.22*Math.sin(time*54));
@@ -304,11 +335,15 @@ function scythemoth(root){
 function spitter(root){
  const charge=ring(root,'spitter_muzzle_charge','#91a6ac');
  const uniforms=charge.material.uniforms;
- uniforms.shape.value.x=.10;
+ uniforms.shape.value.set(.08,.14,0,0);
+ const flare=motes(root,'spitter_flash','#ffba61',16);
  charge.material.opacity=.12;
  return (e,time,prep,strike,recover,model)=>{
   charge.visible=active(e)&&e.move?.motion==='shoot'&&(e.state!=='recover'||e.elapsed<.15);
+  flare.mesh.visible=charge.visible&&(strike>.1||e.state==='recover');
   if(!charge.visible)return;
+  uniforms.motion.value.x=prep;
+  charge.material.color.set('#ffd193');
   uniforms.clock.value=time;
   uniforms.fade.value.set(.30,prep,1-recover);
   const head=model?.getObjectByName('head');
@@ -317,6 +352,12 @@ function spitter(root){
    head.localToWorld(charge.position);
    root.worldToLocal(charge.position);
   }else charge.position.set(0,.9,.65);
+  if(flare.mesh.visible){
+   flare.mesh.position.copy(charge.position);
+   const f=e.state==='recover'?.55+.45*clamp(e.elapsed/.15):strike*.55;
+   flare.envelope.set(.23,0,f,1-f);
+   flare.update(.055,-.06,f,true);
+  }
  };
 }
 function cinderWarden(root){
@@ -334,8 +375,17 @@ function cinderWarden(root){
  const ringMaterial=new THREE.MeshBasicMaterial({color:'#db873d',transparent:true,opacity:.18,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false});
  ringMaterial.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,ringUniforms);
-  shader.vertexShader=waterClipGLSL+'uniform vec2 center;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+  shader.fragmentShader='uniform float clock; varying vec2 fireUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float a=atan(fireUV.y,fireUV.x),r=length(fireUV);
+    float heat=.5+.5*sin(17.*a-clock*6.+2.*sin(29.*a+clock*4.)+r*17.);
+    float rim=exp(-abs(r-1.72-.06*heat)*21.);
+    diffuseColor.rgb=mix(vec3(.93,.13,.012),vec3(1.,.72,.11),rim);
+    diffuseColor.a=(.19+.21*heat+.43*rim)*smoothstep(1.45,1.58,r)*(1.-smoothstep(1.81,1.95,r));
+  `);
+  shader.vertexShader=waterClipGLSL+'varying vec2 fireUV; uniform vec2 center;\n'+shader.vertexShader.replace('#include <project_vertex>',`
    #include <project_vertex>
+   fireUV=position.xy;
    if(waterClips(center,5.95*5.95))
     gl_Position=vec4(2.,2.,2.,1.);
   `);
@@ -368,7 +418,7 @@ function cinderWarden(root){
   }
  };
 }
-const factories={cinderWarden,shellbug,lantern,stonekeeper,mirrorGuard,samurai,scythemoth,spitter};
+const factories={raider,cinderWarden,shellbug,lantern,stonekeeper,mirrorGuard,samurai,scythemoth,spitter};
 /** Gameplay feedback is independent of whether the body is procedural or imported. */
 export function createMonsterEffects(id){
  const root=new THREE.Group();root.name=`${id}_effects`;const animate=factories[id]?.(root)??(()=>{});

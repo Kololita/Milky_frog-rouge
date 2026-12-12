@@ -2,6 +2,7 @@ import {useGpuBillboard} from './gpu-billboard.js';
 import * as THREE from 'three';
 import {ATTACK_STATS} from './battle-values.js';
 import {equipmentIconUrl} from './equipment.js';
+import {equipmentDefinition} from './equipment-catalog.js';
 import {SKILL_STATS} from './skills.js';
 
 const outlines={
@@ -17,15 +18,53 @@ export function createSkillEffects(scene,model,player,doc,actions){
  const geometry=Object.fromEntries(Object.entries(outlines).map(([name,points])=>{
   const path=new THREE.CurvePath();
   for(let i=1;i<points.length;i++)path.add(new THREE.LineCurve3(new THREE.Vector3(...points[i-1],0),new THREE.Vector3(...points[i],0)));
-  return [name,new THREE.TubeGeometry(path,96,.018,6,false)];
+  const tube=new THREE.TubeGeometry(path,96,.019,8,false);
+  const tint=[],color=new THREE.Color(),ivory=new THREE.Color(0xfffadc);
+  for(let i=0;i<tube.attributes.position.count;i++){
+   const v=tube.attributes.uv.getY(i);
+   color.set(0xffad19).lerp(ivory,Math.max(0,Math.sin(v*6.283)));
+   tint.push(color.r,color.g,color.b);
+  }
+  tube.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+  return [name,tube];
  }));
+ const castUniforms={age:{value:0},tint:{value:new THREE.Color()},shape:{value:0}};
+ const cast=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({
+  uniforms:castUniforms,transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
+  vertexShader:`
+   uniform float age,shape;
+   varying vec2 p;varying float fade;
+   void main(){
+    float i=float(gl_InstanceID),seed=fract(i*.618);
+    float f=clamp(age*1.27-seed*.24,0.,1.);
+    float a=i*2.39996+f*1.9;
+    float r=shape==1.?.68:(shape==2.?1.13-f*.92:.32+.65*f);
+    vec3 center=vec3(cos(a)*r,.08+f*(1.+.68*seed),sin(a)*r);
+    vec4 eye=modelViewMatrix*vec4(center,1.);
+    p=uv*2.-1.;
+    fade=sin(f*3.141593);
+    eye.xy+=position.xy*fade*(shape==1.?vec2(.32,.36):vec2(.14,.32));
+    gl_Position=projectionMatrix*eye;
+   }`,
+  fragmentShader:`
+   varying vec2 p;varying float fade;uniform vec3 tint;uniform float shape;
+   void main(){
+    vec2 q=abs(p);
+    float d=shape==1.?abs(max(q.x,dot(q,vec2(.5,.866)))-.7):q.x+.52*q.y;
+    float flash=exp(-d*12.);
+    gl_FragColor=vec4(tint+vec3(.48*flash),fade*(flash+.43*exp(-d*4.))*(1.-smoothstep(.85,1.,max(q.x,q.y))));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`
+ }),26);
+ cast.frustumCulled=false;cast.visible=false;cast.name='skill-activation';player.add(cast);
  const hands=['handL','handR'].map(name=>model.getObjectByName(name));
  const reach={
   reachOrigin:{value:new THREE.Vector3()},
   reachDirection:{value:new THREE.Vector3()},
   reachDistance:{value:0},
  };
- const lines=hands.map(()=>{const line=new THREE.Mesh(geometry.fist,new THREE.MeshBasicMaterial({color:'#ffe354',transparent:true,opacity:.95,depthTest:false,depthWrite:false,toneMapped:false}));useGpuBillboard(line,reach);line.renderOrder=40;line.scale.setScalar(1.3);line.visible=false;effects.add(line);return line;});
+ const lines=hands.map(()=>{const line=new THREE.Mesh(geometry.fist,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.95,depthTest:false,depthWrite:false,toneMapped:false}));useGpuBillboard(line,reach);line.renderOrder=40;line.scale.setScalar(1.3);line.visible=false;effects.add(line);return line;});
  const energy=doc.getElementById?.('player-energy'),icons=new Map(),loader=new THREE.TextureLoader();
  const iconUniforms={iconMap:{value:null},iconAge:{value:0},screenSize:{value:new THREE.Vector2(1,1)}};
  const icon=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({
@@ -75,11 +114,11 @@ export function createSkillEffects(scene,model,player,doc,actions){
   if(bone&&track)targets.push([bone,new THREE.Quaternion().fromArray(track.createInterpolant().evaluate(clip.duration*.48))]);
  }
  function prepare(){for(const [bone,q] of saved)bone.quaternion.copy(q);saved.clear();}
- function clear(){prepare();iconUntil=liftUntil=0;for(const line of lines)line.visible=false;icon.visible=false;energy?.classList.remove('draining-skill');}
+ function clear(){prepare();iconUntil=liftUntil=0;cast.visible=false;for(const line of lines)line.visible=false;icon.visible=false;energy?.classList.remove('draining-skill');}
  return {lines,prepare,clear,cancelPose(){prepare();liftUntil=0;},
   async preload(renderer,budget){
    for(const id of Object.keys(SKILL_STATS)){
-    const texture=await loader.loadAsync(equipmentIconUrl(id));
+    const texture=await loader.loadAsync(equipmentIconUrl(equipmentDefinition(id).icon));
     texture.colorSpace=THREE.SRGBColorSpace;
     icons.set(id,texture);
     renderer.initTexture(texture);
@@ -88,9 +127,11 @@ export function createSkillEffects(scene,model,player,doc,actions){
   },
   update(battle,camera,events,gesture,currentAction,allowLift=true){
    for(const event of events)if(event.type==='skillStarted'){
+    castUniforms.tint.value.set(event.id==='shield'?0xbfeaff:event.id==='drain'?0x35baff:0xffb533);
+    castUniforms.shape.value=event.id==='shield'?1:event.id==='drain'||event.id==='focus'?2:0;
     iconUntil=battle.time+1;liftUntil=allowLift?battle.time+.22:0;owner=currentAction;
     if(!icons.has(event.id)){
-     const texture=loader.load(equipmentIconUrl(event.id));
+     const texture=loader.load(equipmentIconUrl(equipmentDefinition(event.id).icon));
      texture.colorSpace=THREE.SRGBColorSpace;
      icons.set(event.id,texture);
     }
@@ -102,7 +143,9 @@ export function createSkillEffects(scene,model,player,doc,actions){
     for(const [bone,target] of targets){let q=restored.get(bone);if(!q){q=new THREE.Quaternion();restored.set(bone,q);}q.copy(bone.quaternion);saved.set(bone,q);bone.quaternion.slerp(target,weight);}
    }else liftUntil=0;
    icon.visible=alive&&battle.time<iconUntil;
+   cast.visible=icon.visible;
    if(icon.visible){
+    castUniforms.age.value=battle.time-(iconUntil-1);
     icon.position.copy(player.position);icon.position.y+=2;
     iconUniforms.iconAge.value=battle.time-(iconUntil-1);
    }

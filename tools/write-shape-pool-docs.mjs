@@ -9,7 +9,7 @@ const poolNames={armor:'护甲',weapon:'武器',accessory:'护符'};
 const rarities=['white','green','blue','purple','gold'];
 const fixed={
  长臂:'skill-fixed-longarm',汲能:'skill-fixed-drain',
- 护盾:'skill-fixed-shield',聚能:'skill-fixed-focus',无相玉:'white-single',
+ 护盾:'skill-fixed-shield',聚能:'skill-fixed-focus',灯灵战焰:'skill-fixed-lantern',无相玉:'white-single',
 };
 
 let document=intro+'\n\n## 形状目录\n\n';

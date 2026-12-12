@@ -83,18 +83,18 @@
               <dl id="run-class-stat-list"></dl>
             </section>
           </div>
-          <footer><button id="run-class-detail-confirm" class="run-start-primary" type="button">确认职业</button></footer>
+          <footer>
+            <div class="class-assembly-choice">
+              <div class="class-assembly-label">
+                <button class="class-assembly-help" type="button" aria-label="装配属性说明" aria-describedby="class-assembly-tip">?</button>
+                <span id="class-assembly-tip" role="tooltip">装配台上每有一个格子被装备占用，就获得一份所选属性的加成。开局选定后，本局固定。</span>
+                <label for="run-class-assembly-attribute">装配属性</label>
+              </div>
+              <div class="class-assembly-select"><select id="run-class-assembly-attribute"></select></div>
+            </div>
+            <button id="run-class-detail-confirm" class="run-start-primary" type="button">确认职业</button>
+          </footer>
         </dialog>
-      </section>
-      <section id="run-boon-screen" class="run-start-screen" aria-labelledby="run-boon-title" hidden>
-        <header class="run-start-heading">
-          <button id="run-boon-back" type="button">返回职业</button>
-          <h2 id="run-boon-title">选择开局增益</h2>
-        </header>
-        <div id="run-boon-options" class="run-boon-options" aria-label="可选增益"></div>
-        <footer class="run-boon-footer">
-          <button id="run-boon-confirm" class="run-start-primary" type="button">开始远征</button>
-        </footer>
       </section>
       <dialog id="tutorial-directory" aria-labelledby="tutorial-directory-title"><div class="settings-heading"><h2 id="tutorial-directory-title">新手教程</h2><button id="tutorial-directory-close" type="button">返回</button></div><nav aria-label="教程分类"><button id="tutorial-basics" type="button">基础操作与机制</button><button id="tutorial-equipment" type="button">装备与装配</button><button id="tutorial-moves" type="button">招式大全</button></nav></dialog>
       <aside id="tutorial-panel" hidden aria-live="polite"><h2></h2><p></p><progress max="11" value="0"></progress><small>N 跳过此步 · Esc 返回主菜单</small></aside>
@@ -118,6 +118,16 @@
         <div id="run-map-scroll"><div id="run-map-canvas"></div></div>
       </section>
       <dialog id="run-result"><h2 id="run-result-title"></h2><button id="run-result-next" type="button">下一层</button></dialog>
+      <dialog id="reward-leave-dialog" aria-labelledby="reward-leave-title">
+        <h2 id="reward-leave-title">奖励尚未领取</h2>
+        <p>离开后将无法领取本房间剩余的奖励。</p>
+        <div><button id="reward-leave-cancel" type="button" autofocus>留下</button><button id="reward-leave-confirm" type="button">确认离开</button></div>
+      </dialog>
+      <section id="victory-hud" hidden aria-label="战斗胜利">
+        <strong>战斗胜利</strong>
+        <span class="victory-map-hint"><kbd>M</kbd> 查看地图</span>
+        <div id="victory-interaction" hidden><kbd>E</kbd><span></span></div>
+      </section>
       <dialog id="loot-dialog" class="run-room-dialog" aria-labelledby="loot-title">
         <div class="run-room-scroll">
           <div class="loot-panel"><h2 id="loot-title">选择战利品</h2><div id="loot-choices"></div><button id="loot-confirm" type="button" disabled>确认</button></div>
@@ -135,7 +145,12 @@
         <div id="player-guard" class="battle-meter guard" role="progressbar" aria-label="绷住" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div>
         <div id="energy-value" class="energy-value">能量 0 / 100 · 伤害 +0%</div>
         <div id="player-energy" class="battle-meter energy" role="progressbar" aria-label="能量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-        <button id="potion-use" type="button" class="potion-use" aria-label="使用血瓶" title="血瓶"><svg viewBox="0 0 32 36" aria-hidden="true"><path d="M11 2H21V10L26 17V30Q26 34 22 34H10Q6 34 6 30V17L11 10Z"/><path class="potion-liquid" d="M8 22H24V30Q24 32 21 32H11Q8 32 8 30Z"/><path d="M10 3H22M11 9H21"/></svg><span id="potion-count">6 / 6</span></button>
+        <div class="battle-shortcuts">
+        <button id="potion-use" type="button" class="potion-use" aria-label="使用血瓶" title="血瓶"><svg viewBox="0 0 32 36" aria-hidden="true"><path d="M11 2H21V10L26 17V30Q26 34 22 34H10Q6 34 6 30V17L11 10Z"/><path class="potion-liquid" d="M8 22H24V30Q24 32 21 32H11Q8 32 8 30Z"/><path d="M10 3H22M11 9H21"/></svg><span id="potion-count"></span><kbd id="potion-key"></kbd></button>
+        <div class="battle-shortcut" id="gold-shortcut" role="img"><span aria-hidden="true"></span><kbd></kbd></div>
+        <div class="battle-shortcut" id="skill-shortcut" role="img"><img alt="" hidden><kbd></kbd></div>
+        <div class="battle-shortcut" id="ultimate-shortcut" role="img"><img alt="" hidden><kbd></kbd></div>
+        </div>
         <div id="enemy-value" class="enemy-value detail-only"></div>
       </section>
       <div id="combo-damage" class="combo-damage" aria-label="本次连击累计伤害" hidden></div>
@@ -191,6 +206,7 @@
           <aside class="assembly-sidebar"><section class="assembly-effects" aria-labelledby="equipment-effects-title"><h3 id="equipment-effects-title">角色面板</h3><dl id="equipment-effects" aria-live="polite"></dl></section><div class="assembly-actions"><button id="equipment-add" type="button">添加装备</button><button id="equipment-clear" type="button">清空装配台</button><button id="equipment-recycle" type="button" aria-label="回收站：卸下装备" title="回收站"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 13h26M18 13V7h10v6M14 13l2 26h14l2-26M20 19v14M26 19v14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></aside>
         </div>
         <section id="equipment-picker" hidden><div class="settings-heading"><h3 id="equipment-picker-title">选择装备</h3><button id="equipment-picker-close" type="button">×</button></div><div id="equipment-list" tabindex="0"></div></section>
+        <p id="assembly-attribute-row"></p>
         <button id="equipment-start" type="button" hidden>开始战斗</button>
       </dialog>
       <dialog id="assembly-upgrade-dialog" aria-labelledby="assembly-upgrade-title"><div class="settings-heading"><h2 id="assembly-upgrade-title">升级装配台</h2><button id="assembly-upgrade-close" type="button">返回</button></div><div id="assembly-upgrade-list"></div></dialog>

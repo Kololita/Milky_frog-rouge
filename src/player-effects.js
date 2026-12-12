@@ -1,3 +1,4 @@
+import {resonance} from './resonance-fx.js';
 import {createEnergyAbsorption} from './energy-absorption.js';
 import {createFistWindEffects} from './fist-wind-effects.js';
 import {createFlames} from './flame-view.js';
@@ -15,6 +16,8 @@ export function createPlayerEffects(scene, player, document) {
   const guard = createGuardEffect(scene);
   const absorption = createEnergyAbsorption(scene);
   const burn = createFlames(player, {count:14, radius:.32, height:.9});
+  const chant=resonance(player,'lantern');
+  const fury=resonance(player,'rage');
   const elemental = createElementalAura(scene,player);
   const weather = createWeatherEffects(scene);
   let hand, modelPivot, parry, potion, skills, wind, rage;
@@ -29,6 +32,7 @@ export function createPlayerEffects(scene, player, document) {
     wind?.clear();
     burn.update(false, 0);
     rage?.update(false);
+    chant.root.visible=fury.root.visible=false;
     elemental.update(null,0);
     weather.clear();
     if(modelPivot)modelPivot.rotation.x=0;
@@ -70,7 +74,11 @@ export function createPlayerEffects(scene, player, document) {
       parry?.update(dt, events, blocking && !battle.backThrow);
       potion?.update(battle);
       burn.update(battle.player.health > 0 && battle.player.effects.has('burn'), battle.time);
-      rage?.update(battle.isRaging());
+      const alive=battle.player.health>0;
+      const raging=battle.isRaging();
+      rage?.update(raging);
+      fury.update(alive&&raging,battle.time*1.6,.93,1.6,.84);
+      chant.update(alive&&battle.player.effects.has('lanternChant'),battle.time,.82,1.48,.81);
       const effect=battle.activeElementalUltimate();
       if(effect?.id==='metal'){
         const phase=Math.min(1,(battle.time-effect.start)/effect.stats.recoilTime);

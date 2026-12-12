@@ -1,4 +1,4 @@
-import {ENCOUNTERS} from './encounters.js';
+import {SELECTABLE_ENCOUNTERS} from './encounters.js';
 
 export function createArenaMenu(doc,{select=()=>{}}={}){
  const dialog=doc.getElementById?.('boss-arena-dialog'),root=doc.getElementById?.('arena-encounters'),entries=[];let ready=false;
@@ -9,7 +9,7 @@ export function createArenaMenu(doc,{select=()=>{}}={}){
  if(root)for(const [kind,label] of [['boss','首领'],['elite','精英'],['monster','小怪'],['training','训练']]){
   const section=doc.createElement('section'),heading=doc.createElement('h3'),grid=doc.createElement('div');
   heading.textContent=label;grid.className='arena-encounter-grid';
-  for(const encounter of ENCOUNTERS.values()){
+  for(const encounter of SELECTABLE_ENCOUNTERS){
    if(encounter.kind!==kind||entries.some(entry=>entry.id===encounter.id))continue;
    const button=doc.createElement('button');
    button.type='button';button.disabled=true;button.textContent=encounter.name??encounter.stats.name;

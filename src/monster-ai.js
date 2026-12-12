@@ -5,23 +5,26 @@ import {retreatFlightProgress} from './enemy-move.js';
 import {launchEnemyProjectiles} from './enemy-projectiles.js';
 import {moveActorMotion} from './actor-collision.js';
 import {ATTACK_PREVIEW_LEAD,recoveryStrikeTime} from './attack-warning.js';
+import {stoneFissureSpan} from './stone-terrace.js';
 const smooth=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
 function decisionRoll(enemy){
  enemy.decisionSeed=(Math.imul(enemy.decisionSeed??(enemy.seed^Math.imul((enemy.id??0)+1,0x9e3779b9)),1664525)+1013904223)>>>0;
  return enemy.decisionSeed/4294967296;
 }
-function moveAvailable(battle,index,distance){
- const enemy=battle.enemy,move=battle.enemyStats.moves[index];
+function moveAvailable(battle,index,distance,thresholdTriggered=false){
+ const enemy=battle.enemy,stats=battle.enemyStats,move=stats.moves[index];
+ if(index===stats.ai?.healthThresholdMove?.index&&!thresholdTriggered)return false;
  return Boolean(move&&(!move.requiresMeleeBeat||enemy.hasMeleeBeat)
   &&(!battle.canEnemyAttack||battle.canEnemyAttack(enemy,move,distance)));
 }
-function beginMove(battle,index,repeated=false){
+function beginMove(battle,index,repeated=false,thresholdTriggered=false){
  const e=battle.enemy,move=battle.enemyStats.moves[index];
- if(!moveAvailable(battle,index)){e.state='idle';e.elapsed=0;e.move=null;e.linkRecovery=false;e.repeatQueued=null;e.counterPending=null;e.plannedMove=null;return;}
+ if(!moveAvailable(battle,index,undefined,thresholdTriggered)){e.state='idle';e.elapsed=0;e.move=null;e.linkRecovery=false;e.repeatQueued=null;e.counterPending=null;e.plannedMove=null;return;}
  if(move.requiresMeleeBeat)e.hasMeleeBeat=false;
  if(move.kind==='aura')e.auraCasting=move;
+ if(move.kind==='parry')e.activeParryStance=move;
  e.moveIndex=index;e.move=move;
- e.recoveryStrikeResolved=false;e.repeatQueued=null;e.repeatRemaining=!repeated&&e.move.repeatBelowRatio&&e.health<=e.maxHealth*e.move.repeatBelowRatio?1:0;
+ e.recoveryStrikeResolved=false;e.recoveryTarget=null;e.repeatQueued=null;e.repeatRemaining=!repeated&&e.move.repeatBelowRatio&&e.health<=e.maxHealth*e.move.repeatBelowRatio?1:0;
  e.swingDuration=move.swing;
  const contactOffset=move.kind==='channel'?0:e.swingDuration*(move.leap?.contact??MOB_RULES.hitProgress);
  const needsWarning=!move.skipWarning&&(move.dealsDamage||move.kind==='aura');
@@ -73,6 +76,11 @@ function adjustSpacing(battle,pose,dt,target=battle.enemy.stats.ai?.preferredDis
 export function updateMonster(battle,dt,pose){
  const e=battle.enemy,stats=battle.enemyStats;e.moving=false;
  e.playerSample=pose;
+ const threshold=stats.ai?.healthThresholdMove;
+ if(threshold&&e.health>0){
+  const crossed=threshold.ratios.filter(ratio=>e.health<e.maxHealth*ratio).length;
+  e.healthThresholdsCrossed=Math.max(e.healthThresholdsCrossed??0,crossed);
+ }
  if(e.auraCasting&&(e.state!=='windup'||e.move!==e.auraCasting)){e.nextAuraAt=battle.enemyTime+e.auraCasting.aura.cooldown;e.auraCasting=null;}
  const auraIndex=stats.ai?.auraMove;
  if(auraIndex!=null&&!e.activeAura&&!e.auraCasting&&battle.enemyTime>=(e.nextAuraAt??0)&&['idle','chase','circle'].includes(e.state)&&!e.plannedMove?.combo&&!e.comboQueue?.length){beginMove(battle,auraIndex);return;}
@@ -86,7 +94,8 @@ export function updateMonster(battle,dt,pose){
   const trackingEnd=Math.max(0,e.telegraph-e.move.lockLead),trackDt=Math.max(0,Math.min(dt,trackingEnd-(e.elapsed-dt)));
   const startsLunge=e.move.lunge>0&&e.elapsed>=e.telegraph&&e.elapsed-dt<e.telegraph;
   if(startsLunge){
-   faceEnemy(e,pose);
+   if(stats.snapLungeHeading!==false)faceEnemy(e,pose);
+   else {steerEnemy(e,pose,trackDt,e.windupTurnRate);e.turnVelocity=0;}
    if(e.move.leap)e.leapDistance=Math.min(e.move.lunge,Math.max(0,Math.hypot(pose.x-e.x,pose.z-e.z)-e.move.leap.landingGap));
   }
   else if(e.move.kind==='parry'||e.move.aimThroughout&&!e.hitResolved)steerEnemy(e,pose,dt,e.move.trackingTurnRate??e.windupTurnRate);
@@ -129,16 +138,22 @@ export function updateMonster(battle,dt,pose){
   }
   if(e.elapsed>=e.windup-1e-9){
    e.state='recover';e.elapsed=0;e.superArmor=false;
-   e.recoveryTarget=e.move.recoveryStrike?.lockTarget?{
-    x:pose.x,z:pose.z,height:0,
-    heading:Math.hypot(pose.x-e.x,pose.z-e.z)>1e-5?Math.atan2(pose.x-e.x,pose.z-e.z):e.heading,
+   const release=e.move.recoveryStrike;
+   e.recoveryTarget=release?.lockTarget?{
+    x:e.x,z:e.z,height:0,
+    heading:e.heading,
+    width:release.attack.rectangleWidth,
+    length:release.attack.reach,
+    ...(release.terrainFissure?stoneFissureSpan(e.x,e.z,e.heading):null),
    }:null;
    e.recoveryWaterResolved=false;
    e.linkRecovery=Number.isFinite(e.move.link)&&e.moveIndex+1<stats.moves.length;
    e.recovery=e.linkRecovery?e.move.link*(e.health<=e.maxHealth*(stats.lowHealthThreshold??0)?stats.lowHealthLinkScale??1:1):e.move.recovery;
    if(e.comboQueue?.length)e.recovery=e.move.comboRecovery??Math.min(.25,e.move.recovery);
    if(e.repeatRemaining){e.repeatRemaining=0;e.repeatQueued=e.moveIndex;e.recovery=e.move.repeatGap;}
-   if(e.move.recoveryStrike)e.recovery=Math.max(e.recovery,recoveryStrikeTime(e.move.recoveryStrike));
+   if(release){
+    e.recovery=Math.max(e.recovery,recoveryStrikeTime(release)+(release.water?release.waterDelay:0));
+   }
    if(e.move.lockRecovery??stats.ai?.lockRecovery)e.actionReadyAt=Math.max(e.actionReadyAt??0,battle.enemyTime+e.recovery);
   }
   return;
@@ -146,17 +161,22 @@ export function updateMonster(battle,dt,pose){
  if(e.state==='recover'){
   e.turnVelocity=0;e.superArmor=false;
   const release=e.move?.recoveryStrike;
-  if(release&&!e.recoveryStrikeResolved&&e.elapsed>=recoveryStrikeTime(release)-1e-9){
+  const releaseAt=release?recoveryStrikeTime(release):Infinity;
+  const waterAt=release?.water?releaseAt+release.waterDelay:Infinity;
+  const impactLag=at=>Math.max(0,(e.elapsed-at)/(battle.worldTimeScale||1));
+  if(release&&!e.recoveryStrikeResolved&&e.elapsed>=releaseAt-1e-9){
    e.recoveryStrikeResolved=true;
    const forward=release.forward??0,side=release.side??0;
    const origin=e.recoveryTarget??{...e,x:e.x+Math.sin(e.heading)*forward+Math.cos(e.heading)*side,z:e.z+Math.cos(e.heading)*forward-Math.sin(e.heading)*side};
+   if(release.terrainFissure&&e.recoveryTarget)
+    battle.emit('terrainFissure',{...e.recoveryTarget,at:battle.enemyTime-Math.max(0,e.elapsed-releaseAt)});
    battle.emit('monsterSwing',{label:release.attack.label,x:origin.x,z:origin.z});
-   battle.strikePlayer(pose,release.attack,0,origin);
+   battle.strikePlayer(pose,release.attack,impactLag(releaseAt),origin);
    if(e.state!=='recover')return;
   }
-  if(release?.water&&!e.recoveryWaterResolved&&e.elapsed>=recoveryStrikeTime(release)+release.waterDelay){
+  if(release?.water&&!e.recoveryWaterResolved&&e.elapsed>=waterAt-1e-9){
    e.recoveryWaterResolved=true;
-   battle.strikePlayer(pose,release.water,0,e.recoveryTarget);
+   battle.strikePlayer(pose,release.water,impactLag(waterAt),e.recoveryTarget);
    if(e.state!=='recover')return;
   }
   if(e.move?.recoveryMovement&&e.elapsed>e.recovery*e.move.recoveryMovement.start&&e.elapsed<e.recovery){
@@ -164,7 +184,7 @@ export function updateMonster(battle,dt,pose){
    if(d>1e-5){
     steerEnemy(e,pose,dt);const radial=d>stats.stopDistance&&battle.canEnemyChase?.(e,d)!==false?e.move.recoveryMovement.forward:0,side=(e.id%2?1:-1)*e.move.recoveryMovement.side;
     const result=moveActorMotion(e,{x:e.x+(dx/d*radial-dz/d*side)*dt,z:e.z+(dz/d*radial+dx/d*side)*dt},[{...pose,radius:PLAYER_STATS.radius,health:1},...battle.enemies.filter(other=>other!==e)],e.radius);
-    e.x=result.x;e.z=result.z;e.moving=true;
+    e.moving=Math.hypot(result.x-e.x,result.z-e.z)>1e-6;e.x=result.x;e.z=result.z;
    }
   }
   if(e.elapsed<e.recovery)return;
@@ -175,8 +195,15 @@ export function updateMonster(battle,dt,pose){
   else if(e.move)e.freeMoveUntil=battle.enemyTime+MOB_RULES.freeMovementMin;
   e.state='idle';e.elapsed=0;e.move=null;
  }
+ if(threshold&&!e.plannedMove?.combo&&!e.comboQueue?.length&&
+    battle.enemyTime>=(e.freeMoveUntil??0)-1e-9&&
+    (e.healthThresholdMoveCount??0)<e.healthThresholdsCrossed&&moveAvailable(battle,threshold.index,undefined,true)){
+  e.healthThresholdMoveCount=(e.healthThresholdMoveCount??0)+1;
+  e.plannedMove=null;
+  beginMove(battle,threshold.index,false,true);return;
+ }
  const dx=pose.x-e.x,dz=pose.z-e.z,distance=Math.hypot(dx,dz);steerEnemy(e,pose,dt);
- if(distance>stats.noticeRange)return;
+ if(distance>stats.noticeRange){e.state='idle';return;}
  const canChase=battle.canEnemyChase?.(e,distance)!==false;
  if(e.plannedMove&&!moveAvailable(battle,e.plannedMove.index,distance))e.plannedMove=null;
  if(stats.ai?.preferredDistance!=null&&!e.plannedMove)e.plannedMove=selectMove(battle,distance);

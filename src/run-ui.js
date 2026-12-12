@@ -21,7 +21,8 @@ const SHOP_SERVICES=[
  },
 ];
 const MAP_PREVIEW_STATES=new Set(['event','rest','shop','reward','startingReward']);
-export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=>{},onMap=()=>{},prepare=()=>{},startBattle=()=>{},enterRest=()=>{},award=()=>{},awardTalent=()=>{},onPotionPurchased=()=>{},openInventory=()=>{},openSettings=()=>{},openArtisan=()=>false,shopWorkshop,onExit=()=>{},saveStore,getAssembly=()=>({}),onSaveError=()=>{}}={}){
+const CHEST_REVEAL_DELAY_MS=1000;
+export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=>{},stage, onMap=()=>{},prepare=()=>{},startBattle=()=>{},showAftermath=()=>{},animateReward=()=>{},enterRest=()=>{},award=()=>{},awardTalent=()=>{},onPotionPurchased=()=>{},openInventory=()=>{},openSettings=()=>{},openArtisan=()=>false,eventWorkshop,eventReforge,shopWorkshop,onExit=()=>{},saveStore,getAssembly=()=>({}),onSaveError=()=>{}}={}){
  const screen=doc.getElementById?.('run-screen');if(!screen)return null;
  const canvas=doc.getElementById('run-map-canvas'),scroll=doc.getElementById('run-map-scroll'),result=doc.getElementById('run-result');let run=null;
  const mapTools=createMapTools(doc,scroll,canvas,doc.getElementById('run-map-tools'));
@@ -63,6 +64,13 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  screen.after(mapPreview);
  const plansUI=doc.getElementById('run-plans');
  const loot=doc.getElementById('loot-dialog'),choices=doc.getElementById('loot-choices'),confirm=doc.getElementById('loot-confirm');let selectedReward=null;
+ const leaveDialog=doc.getElementById('reward-leave-dialog');
+ let leaveAction,rewardAt=Infinity,rewardSelection;
+ leaveDialog?.addEventListener('close',()=>{if(!leaveDialog.open)leaveAction=null;});
+ doc.getElementById('reward-leave-cancel')?.addEventListener('click',()=>leaveDialog.close());
+ doc.getElementById('reward-leave-confirm')?.addEventListener('click',()=>{
+  const leave=leaveAction;leaveAction=null;leaveDialog.close();leave?.();
+ });
  let practiceRun=false,battleEntryPlayer;
  function saveProgress(){
   if(!run||practiceRun||!saveStore)return true;
@@ -88,12 +96,21 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    award(item,roll,upgrade);
   }
   selectedReward=null;confirm.disabled=true;
-  if(run.status==='reward'){checkpoint();showLoot();return;}
+  if(run.status==='reward'||run.status==='startingReward'){checkpoint();showLoot();return;}
   loot.close();
   if(run.status==='map')map();
+  else if(run.aftermath)settleAftermath();
   else {checkpoint();showResult();}
  });
- const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,saveProgress:checkpoint});
+ const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,saveProgress:checkpoint,awardTalent,reforge:eventReforge,
+  startAmbush(node,progress){
+   const eventId=node.eventId;
+   progress.replaceRoom(node,{type:'monster'});
+   node.eventId=eventId;
+   enterNode(node);
+  },
+  openWorkshop:(action,done)=>eventWorkshop?.open({action,done}),
+ });
  const shop=doc.createElement('dialog');shop.className='run-room-dialog';doc.body.append(shop);
  const shopScroll=doc.createElement('div'),shopPanel=doc.createElement('div');
  shopScroll.className='run-room-scroll';shopPanel.className='run-shop';
@@ -185,11 +202,45 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   doc.getElementById('run-result-title').textContent=run.status==='won'?'远征完成':run.status==='lost'?'远征失败':`战斗胜利 · +${run.lastGoldReward} 金币`;
   doc.getElementById('run-result-next').textContent=run.status==='victory'?'下一层':'返回主菜单';result.showModal();
  }
+ function settleAftermath(){
+  const artisan=run.aftermath.artisan;
+  if(!run.finishAftermath())return;
+  if(run.status==='won'){onMap();checkpoint();showResult();return;}
+  run.aftermath.artisan=false;
+  animateReward('claimed');mountToolbar(toolbarHome);checkpoint();
+  if(artisan)openArtisan(checkpoint);
+ }
+ function revealRewards(){
+  if(!run?.aftermath||run.aftermath.stage!=='opened'||mapPreview.open||doc.querySelector('dialog[open]'))return;
+  rewardAt=Infinity;
+  if(run.status==='reward'){showLoot(rewardSelection);rewardSelection=null;}
+  else settleAftermath();
+ }
+ function openAftermath(){
+  if(!run?.openAftermath())return false;
+  animateReward('opened',run.lastGoldReward);
+  rewardAt=performance.now()+(run.aftermath.kind==='chest'?CHEST_REVEAL_DELAY_MS:0);
+  checkpoint();return true;
+ }
+ function leaveAftermath(node){
+  if(run?.aftermath?.kind!=='chest')return false;
+  const current=run;
+  const leave=()=>{
+   if(run!==current||!run.leaveAftermath())return;
+   rewardAt=Infinity;rewardSelection=null;selectedReward=null;
+   loot.close();
+   if(node&&!run.pendingTalentChoice)travel(node);
+   else map();
+  };
+  if(run.aftermath.stage==='claimed')leave();
+  else {leaveAction=leave;leaveDialog.showModal();}
+  return true;
+ }
  function showLoot(rewardId){
   selectedReward=null;if(confirm)confirm.disabled=true;choices.replaceChildren();
   const rewardStatus=run.status;
   const talent=!run.lootChoices.length&&run.talentChoices.length>0;
-  doc.getElementById('loot-title').textContent=talent?(rewardStatus==='startingReward'?'领取开局天赋':'选择天赋'):rewardStatus==='startingReward'
+  doc.getElementById('loot-title').textContent=talent?('选择天赋'):rewardStatus==='startingReward'
    ?run.startingBoon?.reward?.slot==='skill'?'选择开局技能':'选择开局装备'
    :`选择战利品 · +${run.lastGoldReward} 金币`;
   for(const id of talent?run.talentChoices:run.lootChoices){
@@ -205,7 +256,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    if(selected){selectedReward={id,item,roll,upgrade,talent};confirm.disabled=false;button.classList.add('selected');}
    button.setAttribute('aria-pressed',String(selected));button.addEventListener('click',()=>{if(run?.status!==rewardStatus)return;selectedReward={id,item,roll,upgrade,talent};for(const card of choices.children){card.classList.toggle('selected',card===button);card.setAttribute('aria-pressed',String(card===button));}if(confirm)confirm.disabled=false;});choices.append(button);
   }
-  mountToolbar(loot);if(!loot.open)loot.showModal();
+  if(!loot.open)loot.showModal();mountToolbar(loot);
  }
  function render(){
   const reachable=new Set(run.available().map(n=>n.id)),visited=new Set(run.path);
@@ -214,21 +265,51 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   const route=previewSurvey?[current.id,...run.surveyRoute(current)]:run.guidedRoute;
   const shownRoute=!run.selected||route.includes(run.selected.id)?route:[];
   const markedEdges=new Map(shownRoute.slice(0,-1).map((id,i)=>[id,shownRoute[i+1]]));
-  const {hunt,rest,voucher,bond,blessing,cargo}=run.plans;
-  const planText=[
-   markedEdges.size&&`${previewSurvey?'巡山路线预览':'巡山路线'} · ${markedEdges.size} 步 · ${EXPEDITION_RULES.guideGold} 金币`,
-   voucher&&`下家商店 · ${voucher.label}工票 × ${voucher.usesLeft??1}`,
-   bond&&`旅契 · 剩 ${bond.remaining} 步 · ${bond.qualified?'已达成':NODE_LABELS[bond.type]}`,
-   hunt&&(hunt.failed?'猎令 · 已失败':hunt.remaining===0?`猎令 · 首领最大生命 −${Math.round((1-(hunt.bossHealthFactor??EXPEDITION_RULES.huntBossHealthFactor))*100)}%`:`猎令 · 还需无伤完成 ${hunt.remaining} 场${NODE_LABELS[hunt.type]}`),
-   blessing&&`祝祷 · 下场${NODE_LABELS[blessing.type]}开场 +${blessing.energy} 能量`,
-   run.cachePending&&'荆棘锁 · 下一场普通战斗的敌人更强，至少一个紫色或金色战利品',
-   cargo&&'渡夫货物 · 下一场普通战斗只有一个战利品候选',
-   rest&&`下个休息处 · ${rest.action==='forge'?'锻台':'药箱'}`,
-   ...run.roomNotices,
-  ].filter(Boolean);
   if(plansUI){
-   plansUI.replaceChildren(...planText.map(label=>{const tag=doc.createElement('span');tag.textContent=label;return tag;}));
-   plansUI.hidden=planText.length===0;
+   const {guide,treasure,hunt,study,rest,voucher,bond,blessing,eliteBlessing,cache,cargo,springShield}=run.plans;
+   const tags=[];
+   function tag(label,detail){
+    const node=doc.createElement('span');node.textContent=label;
+    if(detail){node.title=detail;node.setAttribute('aria-label',`${label}。 ${detail}`);}
+    tags.push(node);
+   }
+   if(guide||previewSurvey){
+    const remaining=guide?.remaining.length??route.length-1;
+    tag(`${previewSurvey?'巡山路线预览':'巡山路线'} · 剩 ${remaining} 步`,
+     `${previewSurvey?'支付 50 金币接受委托。':''}按顺序走完绿色虚线标出的剩余 ${remaining} 个房间，可获得一次天赋二选一。偏离路线后无法领取奖励。`);
+   }
+   if(treasure?.remaining.length)tag(`寻找宝藏 · 剩 ${treasure.remaining.length} 处`,
+    `每进入一个以绿色虚圈标出的房间，获得 ${run.eventGold(30)} 金币。`);
+   if(bond){
+    const goal={battle:`连续赢得 ${bond.remaining} 场战斗`,elite:`战胜 ${bond.remaining} 名精英`,rest:`进入 ${bond.remaining} 个休息处`,shop:'进入商店'}[bond.type];
+    const payout=`取回 ${bond.deposit} 金币押金，并额外获得 ${run.eventGold(bond.bonus)} 金币。`;
+    tag(`铜印旅约 · ${goal}`,bond.early?`在剩余 ${bond.remaining} 个房间内完成目标，即可${payout}`:`再${goal}，即可${payout}`);
+   }
+   if(hunt){
+    const reduction=Math.round((1-(hunt.bossHealthFactor??EXPEDITION_RULES.huntBossHealthFactor))*100);
+    const goal=`无伤赢得接下来的 ${hunt.remaining} 场${hunt.type==='elite'?'精英战斗':'普通战斗'}`;
+    const name=hunt.type==='elite'?'伏击誓约':'连胜誓约';
+    if(hunt.failed)tag(`${name} · 已失败`,'指定战斗中因敌方攻击损失了生命，誓约奖励已失效。');
+    else if(hunt.remaining===0)tag(`${name} · 已完成`,`首领最大生命降低 ${reduction}%。`);
+    else tag(`${name} · 剩 ${hunt.remaining} 场`,
+     `${goal}后，获得 ${run.eventGold(hunt.rewardGold)} 金币，并使首领最大生命降低 ${reduction}%。敌方攻击被护盾完全吸收时，仍算无伤。`);
+   }
+   if(study)tag(`自学成才 · 剩 ${study.remaining} 场`,`再连续赢得 ${study.remaining} 场战斗，获得 1 个随机天赋。`);
+   if(eliteBlessing)tag('祝祷精英',`下一场精英战开始时，获得 ${eliteBlessing.energy} 点能量。`);
+   if(blessing){
+    const remaining=blessing.remaining??1,damage=Math.round(((blessing.damage??1)-1)*100);
+    tag(`祝祷普通 · 剩 ${remaining} 场`,
+     `接下来的 ${remaining} 场战斗开场获得 ${blessing.energy} 点能量${damage?`，整场伤害提高 ${damage}%`:''}。`);
+   }
+   if(springShield)tag('林泉祝福',`下一场战斗开始时，获得 ${springShield.shield} 点护盾。`);
+   if(run.cachePending)tag('荆棘锁',
+    `下一场战斗的敌人最大生命提高 ${Math.round((cache.healthFactor-1)*100)}%。赢得该场战斗后，额外获得一件紫色或金色装备。`);
+   if(voucher)tag(`${voucher.label}工票 × ${voucher.usesLeft??1}`,`在下一家商店可免费使用 ${voucher.usesLeft??1} 次${voucher.label}，离店后剩余工票失效。`);
+   if(cargo)tag('渡夫货物','下一场普通战斗的金币掉落用于交付委托。');
+   if(rest)tag(rest.action==='forge'?'锻台':'药箱',rest.action==='forge'?'下一次进入休息处可升级装备和装配台。':'下一次进入休息处可领取血瓶补给。');
+   for(const notice of run.roomNotices)tag(notice);
+   plansUI.replaceChildren(...tags);
+   plansUI.hidden=tags.length===0;
   }
   const currentLayer=current?.layer??run.layer;
   const nodesById=new Map(run.map.nodes.map(node=>[node.id,node]));
@@ -251,31 +332,47 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    <defs><mask id="run-path-mask" maskUnits="userSpaceOnUse"><rect width="${MAP_LAYOUT.width}" height="${run.map.height}" fill="white" stroke="none"/>${cutouts}</mask></defs>
    <g mask="url(#run-path-mask)">${paths}</g>
   </svg>`;
-  for(const node of run.map.nodes){const label=NODE_LABELS[node.type],button=doc.createElement('button');button.type='button';button.className=`run-node ${node.type}${visited.has(node.id)?' cleared':''}${reachable.has(node.id)?' available':''}`;button.classList.toggle('past',node.layer<currentLayer);button.style.left=`${node.x/MAP_LAYOUT.width*100}%`;button.style.top=`${node.y}px`;button.disabled=!reachable.has(node.id);button.setAttribute('aria-label',`第${node.layer+1}层 ${label}`);button.innerHTML=`${runMapIcon(node)}<span>${label}</span>`;
+  for(const node of run.map.nodes){const label=NODE_LABELS[node.type],button=doc.createElement('button');button.type='button';button.className=`run-node ${node.type}${visited.has(node.id)?' cleared':''}${reachable.has(node.id)?' available':''}`;button.classList.toggle('treasure',run.plans.treasure?.remaining.includes(node.id)??false);button.classList.toggle('past',node.layer<currentLayer);button.style.left=`${node.x/MAP_LAYOUT.width*100}%`;button.style.top=`${node.y}px`;button.disabled=true;button.setAttribute('aria-label',`第${node.layer+1}层 ${label}`);button.innerHTML=`${runMapIcon(node)}<span>${label}</span>`;
    if(node===current){button.classList.add('room-current');button.setAttribute('aria-current','location');}
    button.classList.toggle('unreachable',!possible.has(node.id)&&!visited.has(node.id));
-   button.addEventListener('click',()=>{
-    const leavingShop=run.status==='shop';
-    if(!run.select(node.id))return;
-    if(leavingShop){closeMapPreview(false);shopWorkshop?.close();shop.close();mountToolbar(screen);}
-    render();centerMap();enterNode(node);
-   });canvas.append(button);
+   button.tabIndex=-1;button.setAttribute('aria-disabled','true');
+   canvas.append(button);
   }
   mapTools.mount(MAP_LAYOUT.width,run.map.height);
   updateToolbar();
  }
+ function travel(node){
+  if(!run||run.aftermath||!run.select(node.id))return;
+  closeMapPreview(false);screen.hidden=true;onMap();mountToolbar(toolbarHome);
+  enterNode(run.selected);
+ }
  function enterNode(node){
-    if(node.type==='shop'){if(run.status==='shop'||run.beginShop())showShop();return;}
+  if(['shop','event','rest'].includes(node.type)){
+   if(run.status==='preparing'){
+    if(node.type==='event')run.beginEvent(eventState());
+    else if(node.type==='shop')run.beginShop();
+    else run.beginRest();
+   }
+   checkpoint();screen.hidden=true;mountToolbar(toolbarHome);
+   if(run.eventResult||run.restReforge||run.restActions?.length)return interact(node);
+   stage({type:node.type,interact:()=>interact(node)});
+   return;
+  }
+  interact(node);
+ }
+ function interact(node){
+    if(node.type==='shop'){showShop();return;}
     if(node.type==='event'){
-     if(run.status!=='event')run.beginEvent();
+
      checkpoint();screen.hidden=true;eventUI.open(node,run,()=>{if(run?.finishEvent())map();});return;
     }
     if(node.type==='rest'){
-     if(run.status!=='rest')run.beginRest();
+
      checkpoint();screen.hidden=true;
      enterRest(()=>{if(run?.finishRest())map();},{
       order:run.plans.rest?.action,
-      actions:run.restActions,saveProgress:actions=>{run.restActions=actions;checkpoint();},
+      actions:run.restActions,reforgeState:run.restReforge,seed:run.seedFor('rest-reforge'),
+      saveProgress:(actions,reforgeState)=>{run.restActions=actions;run.restReforge=reforgeState;checkpoint();},
      });
      mountToolbar(restScreen);
      return;
@@ -293,7 +390,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   updateToolbar();
  }
  function updateToolbar(){
-  toolbar.hidden=!run||run.status==='battle';
+  toolbar.hidden=!run||run.status==='battle'||Boolean(run.aftermath&&!mapPreview.open&&!loot.open);
   if(!run)return;
   const layer=run.selected?.layer??run.layer;
   floorLabel.textContent=`第 ${Math.min(run.map.rows.length,layer+1)} / ${run.map.rows.length} 层`;
@@ -302,15 +399,20 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   const choosingLoot=run.status==='reward'||run.status==='startingReward';
   mapButton.textContent=mapPreview.open?(choosingLoot?'返回战利品':'返回房间'):'查看地图';
   mapButton.setAttribute('aria-expanded',String(mapPreview.open));
-  mapButton.disabled=!mapPreview.open&&run.status!=='map'&&!MAP_PREVIEW_STATES.has(run.status);
+  mapButton.disabled=!mapPreview.open&&run.status!=='map'&&!run.aftermath&&!MAP_PREVIEW_STATES.has(run.status);
   inventoryButton.disabled=run.status==='battle';
  }
  function map({save=true}={}){
   closeMapPreview(false);
+  if(run.status==='map'&&run.pendingTalentChoice){
+   run.offerGuideTalent();screen.hidden=true;showLoot();if(save)checkpoint();return;
+  }
   if(run.status==='map'&&run.layer>=run.map.rows.length){
    run.status='won';screen.hidden=true;onMap();checkpoint();showResult();return;
   }
-  screen.hidden=false;mountToolbar(screen);onMap();render();centerMap();if(save)checkpoint();
+  screen.hidden=true;onMap();mountToolbar(toolbarHome);
+  if(run.status==='map')stage({type:'exit',guideId:run.guidedRoute[1],room:run.map.nodes.find(node=>node.id===run.path.at(-1))?.type,nodes:run.available().slice().sort((a,b)=>a.x-b.x),go:travel});
+  if(save)checkpoint();
  }
  function centerMap(){
   const row=run.map.rows[Math.min(run.layer,run.map.rows.length-1)];
@@ -325,8 +427,8 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  function viewMap(){
   if(mapPreview.open){closeMapPreview();return;}
   if(previewOrigin)closeMapPreview(false);
-  if(run?.status==='map'){centerMap();return;}
-  if(!MAP_PREVIEW_STATES.has(run?.status))return;
+
+  if(run?.status!=='map'&&!run?.aftermath&&!MAP_PREVIEW_STATES.has(run?.status))return;
   previewOrigin={host:toolbar.parentElement,hidden:screen.hidden};
   mapPreview.append(screen);
   screen.hidden=false;
@@ -352,7 +454,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    if(run.status==='battle'&&node.type==='monster'){
     run.ordinaryBattles--;run.lastOrdinary=battleEntryPlayer.lastOrdinary;
    }
-   closeMapPreview(false);eventUI.close();shopWorkshop?.close();shop.close();result.close();loot?.close();
+   closeMapPreview(false);leaveDialog?.close();rewardAt=Infinity;rewardSelection=null;eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();result.close();loot?.close();
    battleEntryPlayer=null;selectedReward=null;
   }else{
    practiceRun=true;run=new RunProgress();onNew(null,run);
@@ -370,24 +472,31 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  resume(save){
   const restored=RunProgress.restore(save.run);
   api.abandon();run=restored;onNew(save,run);map({save:false});
-  if(['reward','startingReward'].includes(run.status)){screen.hidden=true;showLoot(save.rewardId);}
+  if(run.aftermath){
+   screen.hidden=true;mountToolbar(toolbarHome);
+   showAftermath(run.selected,run.aftermath,true);
+   if(run.aftermath.stage==='opened'){rewardAt=performance.now();rewardSelection=save.rewardId;}
+  }else if(['reward','startingReward'].includes(run.status)){screen.hidden=true;showLoot(save.rewardId);}
   else if(run.status==='victory'){screen.hidden=true;showResult();}
   else if(run.status!=='map')enterNode(run.selected);
  },
  save:saveProgress,
+ viewMap,openAftermath,leaveAftermath:node=>leaveAftermath(node),
  refreshEvent(){eventUI.refresh();},
  hide(){closeMapPreview(false);screen.hidden=true;},
- abandon(){closeMapPreview(false);mapTools.reset();eventUI.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
+ abandon(){closeMapPreview(false);leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
  exit(){api.abandon();onExit();},
  tick(battle){
+  if(run?.aftermath&&performance.now()>=rewardAt)revealRewards();
   if(run?.status!=='battle')return;
   if(battle.player.health>0&&(!battle.allDefeated||battle.backThrow||battle.earthRoll||battle.earthExit))return;
   const won=battle.player.health>0;
-  run.finish(won,battle.enemies?.length??1,{healthDamaged:battle.tookEnemyHealthDamage});checkpoint();onMap();
-  updateToolbar();
-  const showRewards=()=>{if(!run)return;checkpoint();if(run.status==='reward')showLoot();else showResult();};
-  if(won&&battle.passives?.artisan&&!battle.tookEnemyHealthDamage&&openArtisan(showRewards))return;
-  showRewards();
+  const healthDamaged=battle.tookEnemyHealthDamage;
+  run.finish(won,battle.enemies?.length??1,{healthDamaged,aftermath:won,artisan:Boolean(battle.passives?.artisan&&!healthDamaged)});
+  awardTalent(run.talents);
+  if(won)showAftermath(run.selected,run.aftermath,false);
+  else {onMap();showResult();}
+  updateToolbar();checkpoint();
  }};
  mapButton.addEventListener('click',viewMap);
  inventoryButton.addEventListener('click',openInventory);

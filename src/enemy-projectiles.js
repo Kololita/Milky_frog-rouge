@@ -57,7 +57,7 @@ function advanceProjectile(battle,shot,dt,pose){
  }
  const origin={x:shot.x,z:shot.z,height:shot.height,heading:shot.heading,attackPower:shot.attackPower};
  if(shot.reflected){
-  battle.damageEnemy(target,motionDamage(shot,shot.move.motionMultiplier,battle.glassCannonDamage),{...damageTypeOf(shot.move),
+  battle.damageEnemy(target,motionDamage(shot,shot.move.motionMultiplier,battle.encounterDamageMultiplier),{...damageTypeOf(shot.move),
    label:'拳风反弹',impactLevel:shot.move.impactLevel??0,origin,attackStart:shot.attackStart,source:'reflectedProjectile'});
  }else{
   const hit={...shot.move,reach:shot.radius+.002,halfAngle:Math.PI,heightMin:-shot.radius,heightMax:shot.radius};

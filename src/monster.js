@@ -35,6 +35,11 @@ export class Monster{
    this.state==='recover'&&this.move?.recoveryStrike&&!this.recoveryStrikeResolved;
   const actionDt=striking?dt*(battle.enemyAttackRate?.(this)??1):dt;
   this.elapsed+=actionDt;
+  if(this.activeParryStance&&(this.move!==this.activeParryStance||
+    this.state!=='windup'&&(this.state!=='recover'||this.elapsed>=this.recovery))){
+   this.nextParryAt=battle.enemyTime+this.activeParryStance.cooldown;
+   this.activeParryStance=null;
+  }
   this.height=(this.stats.height??0)+attackLeapHeight(this);
   if(this.state==='down'){if(battle.enemyTime>=this.downUntil-1e-9){this.state='rising';this.elapsed=0;}return;}
   if(this.state==='rising'){

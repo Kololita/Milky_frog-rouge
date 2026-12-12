@@ -1,8 +1,14 @@
+import {SKILL_COOLDOWN} from './skills.js';
 import {createGpuDamageLabel} from './gpu-damage-label.js';
-import {ENERGY_STATS,RAGE_STATS,energyDamageMultiplier} from './battle-values.js';
+import {ENERGY_STATS,RAGE_STATS} from './battle-values.js';
 import {Vector3} from 'three';
-import {createBuffStatus} from './buff-status.js';
+import {createBuffStatus,setStatusGlyph} from './buff-status.js';
+import {EQUIPMENT,equipmentIconUrl} from './equipment.js';
+import {keyLabel} from './settings.js';
 const integer=value=>Math.floor((Number(value)||0)+1e-8);
+const shortcutItems=new Map(EQUIPMENT.filter(item=>item.slot==='skill'||item.slot==='ultimate').map(item=>[item.id,item]));
+const shortcutBindings={gold:'Mouse1',skill:'KeyE',ultimate:'KeyF',potion:'KeyH'};
+const goldIcon={name:'汲取金光'};
 
 export function createBattleHUD(doc,scene=null) {
   const buffs=createBuffStatus(doc);
@@ -16,9 +22,14 @@ export function createBattleHUD(doc,scene=null) {
   const bossPanel=byId('boss-hud'),bossName=byId('boss-name'),bossFill=byId('boss-health-fill'),bossHint=byId('boss-hint');
   let damageTotal=0,lastDamageAt=-Infinity,lastTime=0,energyFull;
   const hitNumbers=new Map();
+  // Keep a label in the scene during startup shader compilation and reuse it between fights.
+  const freeLabels=scene&&damageNumber?[createGpuDamageLabel(scene,doc)]:[];
   function clearHitNumbers(){
     for(const record of hitNumbers.values()){
-      record.label?.dispose();
+      if(record.label){
+        record.label.mesh.visible=false;
+        freeLabels.push(record.label);
+      }
       if(record.node&&record.node!==damageNumber)record.node.remove?.();
     }
     hitNumbers.clear();
@@ -32,7 +43,46 @@ export function createBattleHUD(doc,scene=null) {
     style(element,'--fill',`${100*value/max}%`);
     element.setAttribute('aria-valuenow',integer(value));
   }
-  return {clearEffects(){
+  const slots=Object.fromEntries(['gold','skill','ultimate'].map(id=>{
+    const node=byId(`${id}-shortcut`);
+    return [id,{node,img:node?.querySelector?.('img'),key:node?.querySelector?.('kbd')}];
+  }));
+  const goldGlyph=slots.gold.node?.querySelector?.('span');
+  if(goldGlyph)setStatusGlyph(goldGlyph,'gold');
+  function renderShortcut(id,item,ready,key){
+    const {node,img,key:keyNode}=slots[id];
+    if(!node)return;
+    const name=item?.name??(id==='skill'?'未装备技能':'未装备大招');
+    if(node.title!==name){node.title=name;node.setAttribute('aria-label',name);}
+    if(img){
+      const src=item&&equipmentIconUrl(item.icon);
+      if(src&&img.getAttribute('src')!==src)img.setAttribute('src',src);
+      img.hidden=!src;
+    }
+    node.classList.toggle('unavailable',!ready);
+    text(keyNode,key);
+  }
+  return {updateShortcuts(battle,bindings,ultimateReady){
+    const bindingLabels={},validBindings={},keys=Object.values(bindings);
+    for(const [id,action] of Object.entries(shortcutBindings)){
+      const code=bindings[action];
+      bindingLabels[id]=code?keyLabel(code):'';
+      validBindings[id]=Boolean(code)&&keys.indexOf(code)===keys.lastIndexOf(code);
+    }
+    const busy=battle.earthRoll||battle.earthExit||battle.electricChain;
+    text(byId('potion-key'),bindingLabels.potion);
+    renderShortcut('gold',goldIcon,!busy&&validBindings.gold&&battle.canAbsorbGold,bindingLabels.gold);
+    renderShortcut('skill',shortcutItems.get(battle.loadout.skill),!busy&&validBindings.skill&&battle.canUseSkill,bindingLabels.skill);
+    const cooldown=battle.skillCooldownRemaining;
+    const cooling=slots.skill.node;
+    cooling?.classList.toggle('cooling',cooldown>0);
+    if(cooldown>0){
+      const angle=Math.floor(360*Math.max(0,1-cooldown/(battle.skillStats?.cooldown??SKILL_COOLDOWN)));
+      style(cooling,'--ready-angle',`${angle}deg`);
+      cooling?.classList.remove('unavailable');
+    }
+    renderShortcut('ultimate',shortcutItems.get(battle.loadout.ultimate),validBindings.ultimate&&ultimateReady,bindingLabels.ultimate);
+  },clearEffects(){
     buffs.clear();rageActive=false;energyFull=false;
     panel?.classList.remove('raging');rageFilter?.classList.remove('active');energyBar?.classList.remove('full','draining-skill');
     damageTotal=0;lastDamageAt=-Infinity;clearHitNumbers();if(damageNumber)damageNumber.hidden=true;
@@ -62,7 +112,7 @@ export function createBattleHUD(doc,scene=null) {
         damageTotal=Math.round((damageTotal+event.damage)*100)/100;lastDamageAt=battle.time;
         const enemy=event.enemy??e;let record=hitNumbers.get(enemy);
         if(!record&&damageNumber&&scene){
-          record={label:createGpuDamageLabel(scene,doc),total:0,at:-Infinity};hitNumbers.set(enemy,record);
+          record={label:freeLabels.pop()??createGpuDamageLabel(scene,doc),total:0,at:-Infinity};hitNumbers.set(enemy,record);
         }else if(!record&&damageNumber){
           const node=hitNumbers.size===0?damageNumber:doc.createElement('div');node.className='combo-damage';
           if(node!==damageNumber)damageNumber.parentElement?.append(node);
@@ -85,7 +135,7 @@ export function createBattleHUD(doc,scene=null) {
     text(hpText,`${integer(p.health)} / ${integer(battle.maxHealth)}`);
     text(guardText,`${Math.floor(p.pose)} / ${battle.maxPose}`);
     const raging=battle.isRaging(),rageLeft=Math.max(0,p.rageUntil-battle.time);
-    text(energyText,raging?'愤怒 · 霸体 · 攻速 +20%':`能量 ${integer(p.energy)} / ${ENERGY_STATS.max} · 伤害 +${integer((energyDamageMultiplier(p.energy)-1)*100)}%`);
+    text(energyText,raging?'愤怒 · 霸体 · 攻速 +20%':`能量 ${integer(p.energy)} / ${ENERGY_STATS.max}${battle.runTalents?.energyEdge?` · 伤害 +${integer((battle.energyTalentMultiplier-1)*100+1e-9)}%`:''}`);
     const previewEnergy=p.energy;
     meter(energyBar,raging?ENERGY_STATS.max*rageLeft/RAGE_STATS.duration:previewEnergy,ENERGY_STATS.max);
     const full=!raging&&p.energy>=ENERGY_STATS.max;

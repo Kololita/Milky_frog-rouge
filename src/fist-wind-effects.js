@@ -41,14 +41,17 @@ export function createFistWindEffects(scene,model,player){
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
    }`,
   fragmentShader:`
+   uniform float clock;
    varying vec2 ribbonUv;
    varying float fade;
    void main(){
     float u=ribbonUv.x,v=ribbonUv.y;
     float taper=smoothstep(0.,.16,u)*(1.-smoothstep(.78,1.,u));
     float rim=1.-smoothstep(.10,.50,abs(v-.5));
-    float streak=.66+.34*cos(v*16.+u*2.);
-    gl_FragColor=vec4(.83,1.,.97,fade*taper*rim*streak*.78);
+    float vein=.47+.09*sin(u*8.-clock*6.);
+    float filament=exp(-abs(v-vein)*28.)+.66*exp(-abs(v-vein-.27)*42.);
+    float glint=pow(.5+.5*sin(u*19.-clock*13.+v*3.),6.);
+    gl_FragColor=vec4(mix(vec3(.32,.88,.81),vec3(1.),min(1.,filament+.6*rim)),fade*taper*(.28*rim+.67*filament+.31*rim*glint));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`,

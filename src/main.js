@@ -1,6 +1,8 @@
+import {createJourneyStage} from './journey-stage.js';
 import {createProfessionAppearance} from './profession-appearance.js';
 import {deriveSeed,seededRandom} from './run-random.js';
 import {GOLD_SKILLS,DEFAULT_GOLD_SKILL} from './gold-skills.js';
+import {createEquipmentReforge} from './equipment-reforge.js';
 import {createHingeWorkshop} from './hinge-workshop.js';
 import {createImpactRing} from './impact-ring.js';
 import {useGpuBillboard} from './gpu-billboard.js';
@@ -13,7 +15,7 @@ import {createFrameProfiler} from './frame-profiler.js';
 import {damageCoolingValve} from './cooling.js';
 import {launchEnemyProjectiles} from './enemy-projectiles.js';
 import {createMirrorReflections} from './mirror-reflections.js';
-import {ENCOUNTERS as jumpEncounters} from './encounters.js';
+import {ENCOUNTERS,SELECTABLE_ENCOUNTERS} from './encounters.js';
 import {RUN_EVENTS as jumpEvents} from './run-events.js';
 import {createRunStartUI} from './run-start.js';
 import {NODE_LABELS} from './run-map.js';
@@ -27,7 +29,7 @@ import { AttackCombo } from './attack-combo.js';
 import { CHARACTER_HEIGHT, DODGE_NAMES, planDodge, planDirectionalDodge, dodgeProgress, dodgeVisualTurn, dodgeEndHeading } from './dodge.js';
 import { screenInputDirection, attackHeading } from './direction.js';
 import { worldCameraPose, pointerYaw, advanceZoom,TargetLock,createCameraOcclusion,createCombatCamera } from './world-camera.js';
-import { CAMERA, ANIMATION, BLOCK } from './control-tuning.js';
+import { CAMERA, ANIMATION, BLOCK, MOVEMENT } from './control-tuning.js';
 import {isGait,gaitTransitionPhase,locomotionName,locomotionRate,transitionDuration} from './locomotion-animation.js';
 import { ShiftTap, isShift } from './shift-tap.js';
 import { CharacterState, reconcileGesture } from './character-state.js';
@@ -49,6 +51,7 @@ import {randomHomeArt} from './home-art.js';
 import {createSettings} from './settings.js';
 import {createRestSite} from './rest-site.js';
 import {createRunUI} from './run-ui.js';
+import {createVictoryScene} from './victory-scene.js';
 import {createRunSaveStore} from './run-save.js';
 import {createHitboxView} from './hitbox-view.js';
 import {characterPanelRows} from './character-panel.js';
@@ -57,6 +60,7 @@ import {createDeveloperSettings} from './developer-settings.js';
 
 const canvas = document.querySelector('#scene');
 const scene = new THREE.Scene();
+const victoryScene=createVictoryScene(scene,document.getElementById('victory-interaction'),document.getElementById('victory-hud'));
 scene.background = new THREE.Color('#dce8e9');
 scene.fog = new THREE.Fog('#dce8e9', 24, 70);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true,powerPreference:'high-performance' });
@@ -92,10 +96,26 @@ scene.add(grid);
 const player = new THREE.Group();
 player.userData.cameraOcclusion=false;
 scene.add(player);
-let professionAppearance;
+let professionAppearance,journey;
+function closeStage(){
+ if(!journey?.state)return;
+ journey.close();
+ scene.add(player);player.position.set(0,0,0);player.rotation.y=heading;
+}
+function showStage(options){
+ clearInput();inPractice=false;
+ restoreStanding({clearKeys:true});
+ player.visible=modelPivot.visible=true;
+ modelPivot.rotation.set(0,0,0);
+ journey.scene.add(player);
+ journey.show({...options,player});
+}
+
 const modelPivot = new THREE.Group();
 player.add(modelPivot);
 const impactFeedback=new ImpactFeedback();
+const guardImpactFeedback=new ImpactFeedback();
+const cameraBeforeGuardKick=new THREE.Quaternion();
 const impactRingView=createImpactRing(),impactRing=impactRingView.mesh;
 scene.add(impactRing);
 const battle=new Battle();
@@ -297,7 +317,7 @@ let runGame;
 const equipmentMenu=createEquipmentMenu(document,window,{
   characterRows:()=>characterPanelRows(battle),
   equip:loadout=>{battle.applyEquipment(loadout);battleHUD.update(battle);},
-  canOpen:()=>!inPractice||battle.encounter.kind==='training',
+  canOpen:()=>!inPractice||battle.encounter.kind==='training'||Boolean(runGame?.run?.aftermath),
   onOpen(){attackInputsHeld.clear();if(battle.counterCharge)cancelHeldCounterCharge();keys.clear();shiftTap.reset();blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});pointerX=undefined;menuOpenedAt=performance.now()/1000;},
   onClose(){resumeMenuTimers();runGame?.refreshEvent();restSite.refresh();},
 });
@@ -319,7 +339,7 @@ createDeveloperSettings(document,window,{onApply(){
 function showHome(){
   tutorial?.stop();
   if(!homeScreen)return;
-  runGame?.abandon();restSite.close();document.getElementById('app').classList.remove('on-map','on-rest');
+  closeStage();runGame?.abandon();restSite.close();document.getElementById('app').classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
   clearInput();battle.reset('practice',{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0,runGold:0,profession:null,runTalents:null});arenaView.setMode('practice');returnToOrigin();inPractice=false;homeScreen.hidden=false;
   document.getElementById('app').classList.add('on-home');
@@ -331,7 +351,7 @@ function showHome(){
 }
 function enterArena(mode='practice',{run=false,floor=0}={}){
   if(!loaded)return;
-  if(!run)runGame?.abandon();restSite.close();document.getElementById?.('app')?.classList.remove('on-map','on-rest');
+  closeStage();if(!run)runGame?.abandon();restSite.close();document.getElementById?.('app')?.classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
   const mapRun=run?runGame?.run:null;
   const modifiers=mapRun?.playerModifiers??{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0};
@@ -345,23 +365,21 @@ function enterArena(mode='practice',{run=false,floor=0}={}){
 practiceButton?.addEventListener('click',()=>{equipmentMenu.sandbox();enterArena();});
 const tutorialDirectory=document.getElementById('tutorial-directory');
 const tutorialState=()=>({activeLaugh:Boolean(battle.breakLaugh?.active),x:player.position.x,z:player.position.z,yaw:orbit.yaw,speed:velocity,sprint:currentMovement().sprint,locked:Boolean(targetLock.target),jumpName:activeJump?.name,dodgeName:activeDodge?.name,equipment:equipmentMenu.opened,skillEquipped:equipmentMenu.loadout.skill,ultimate:equipmentMenu.loadout.ultimate,assemblyActions:{...equipmentMenu.interactionCounts},holding:equipmentMenu.holding,now:performance.now()/1000,placements:equipmentMenu.assembly.boards[equipmentMenu.assembly.ultimate]?.placements??[]});
-function maxTutorialBoard(id){
-  while(equipmentMenu.upgrade(id)){}
+function prepareTutorialBoard(id){
+  for(let level=0;level<3;level++)equipmentMenu.upgrade(id);
 }
 function prepareTutorialMove(id){
   equipmentMenu.startRun();returnToOrigin();
   battle.enemy.x=0;battle.enemy.z=id==='BackThrow'?1:id==='CounterWave'?4:2;
   battle.enemy.heading=id==='BackThrow'?0:Math.PI;
-  if(id?.startsWith('skill:')){const skill=id.slice(6);equipmentMenu.grant(skill);equipmentMenu.place(skill,1,1);battle.player.energy=100;}
-  if(id?.startsWith('ultimate:')){const ultimate=id.slice(9);equipmentMenu.grant(ultimate);equipmentMenu.selectUltimate(ultimate);maxTutorialBoard(ultimate);battle.player.energy=100;}
   if(id==='DodgeBackflip'||id==='DodgeSide')characterState.begin('TutorialDirection');
 }
 const tutorial=createTutorial(document,{
   bindings:()=>settings.values.bindings,
-  prepareAssembly:()=>{equipmentMenu.startRun();maxTutorialBoard('rage');equipmentMenu.grant('armor-light');equipmentMenu.grant('fist-guard',{shapeId:'blue-double-hinge'});equipmentMenu.grant('charm-thread');equipmentMenu.grant('fistwind');maxTutorialBoard('fistwind');for(const id of ['longarm','drain','shield','focus'])equipmentMenu.grant(id);equipmentMenu.open();},
-  closeAssembly:()=>equipmentMenu.close(),prepareAbility:kind=>{
+  prepareAssembly:()=>{equipmentMenu.startRun();prepareTutorialBoard('rage');equipmentMenu.grant('armor-light');equipmentMenu.grant('fist-guard',{shapeId:'blue-double-hinge'});equipmentMenu.grant('charm-thread');equipmentMenu.grant('fistwind');prepareTutorialBoard('fistwind');for(const id of ['longarm','drain','shield','focus'])equipmentMenu.grant(id);equipmentMenu.open();},
+  closeAssembly:()=>equipmentMenu.close(),prepareSkill:()=>{
     restoreStanding({clearKeys:true});battle.clearBattleEffects();battle.player.health=battle.maxHealth;battle.player.energy=100;
-    if(kind==='skill'&&!equipmentMenu.loadout.skill){equipmentMenu.clear();equipmentMenu.grant('longarm');equipmentMenu.place('longarm',1,1);}
+    if(!equipmentMenu.loadout.skill){equipmentMenu.clear();equipmentMenu.grant('longarm');equipmentMenu.place('longarm',1,1);}
   },prepareMove:prepareTutorialMove,
   exit:()=>{equipmentMenu.close();battle.clearBattleEffects();showHome();tutorialDirectory?.showModal();}
 });
@@ -372,6 +390,8 @@ const arenaMenu=createArenaMenu(document,{select:mode=>{equipmentMenu.sandbox({m
 let finishArtisan;
 const artisanWorkshop=createHingeWorkshop(document,{equipment:()=>equipmentMenu,finish:()=>finishArtisan?.(),dialogId:'artisan-workshop'});
 const shopWorkshop=createHingeWorkshop(document,{equipment:()=>equipmentMenu,dialogId:'shop-workshop'});
+const eventWorkshop=createHingeWorkshop(document,{equipment:()=>equipmentMenu,dialogId:'event-workshop',itemFilter:item=>item.slot!=='skill'});
+const eventReforge=createEquipmentReforge(document,()=>equipmentMenu);
 const runSave=createRunSaveStore({
   getItem:key=>(window.naiwaSettings??window.localStorage).getItem(key),
   setItem:(key,value)=>(window.naiwaSettings??window.localStorage).setItem(key,value),
@@ -381,8 +401,13 @@ runGame=createRunUI(document,{
   saveStore:runSave,
   getAssembly:()=>equipmentMenu.assembly,
   onSaveError:reportSaveError,
-  eventState:()=>({health:battle.player.health,maxHealth:battle.maxHealth,potions:battle.player.potions,capacity:battle.potionCapacity,flaskRefillClaims:[...battle.flaskRefillClaims]}),
-  applyEvent:effect=>{battle.player.health=effect.health;battle.player.potions=effect.potions;if(effect.item)equipmentMenu.grant(effect.item,effect.roll);battleHUD.update(battle);},
+  eventState:()=>({health:battle.player.health,maxHealth:battle.maxHealth,potions:battle.player.potions,capacity:battle.potionCapacity,attack:battle.player.attackPower,canReforge:eventReforge.canOpen(),canHinge:eventWorkshop.canOpen('hinge'),canTrim:eventWorkshop.canOpen('trim'),canBoth:eventWorkshop.canOpen('both'),upgradeItems:equipmentMenu.hingeItems().filter(entry=>entry.upgrade&&entry.item.slot!=='skill').map(entry=>entry.item.id),flaskRefillClaims:[...battle.flaskRefillClaims]}),
+  applyEvent:effect=>{
+   if(effect.capacity){const run=runGame.run;run.eventPotionCapacity=(run.eventPotionCapacity??0)+effect.capacity;battle.runPotionCapacityDelta=run.playerModifiers.runPotionCapacityDelta;}
+   battle.player.health=effect.health;battle.player.potions=effect.potions;
+   for(const id of effect.upgraded??[])equipmentMenu.upgradeItem(id);
+   battleHUD.update(battle);
+  },
   onNew(save,progress){
    const assembly=save?.assembly??progress.startingAssembly;
    equipmentMenu.startRun({...assembly,rolls:{...progress.equipmentRolls,...assembly?.rolls}},progress.inventory,{fixedUltimate:progress.startingUltimate});
@@ -397,16 +422,46 @@ runGame=createRunUI(document,{
    battleHUD.update(battle);
    restoreStanding({clearKeys:true});
   },
-  onMap(){restSite.close();document.getElementById('app').classList.remove('on-rest');clearCombatEffects();targetLock.clear();inPractice=false;if(homeScreen)homeScreen.hidden=true;document.getElementById('app').classList.add('on-map');},
+  stage:showStage,
+  onMap(){closeStage();restSite.close();document.getElementById('app').classList.remove('on-home');document.getElementById('app').classList.remove('on-rest');clearCombatEffects();targetLock.clear();inPractice=false;if(homeScreen)homeScreen.hidden=true;document.getElementById('app').classList.add('on-map');},
   prepare(node,start,cancel){equipmentMenu.open({beforeBattle:true,onStart:start,onCancel:cancel});},
   startBattle(node,opening={energy:0,enemyHealthFactor:1}){
    const health=battle.player.health,potions=battle.player.potions;
    enterArena(node.encounter,{run:true,floor:node.layer+1});
    battle.player.health=Math.min(battle.maxHealth,health);
    battle.player.energy=opening.energy;battle.player.potions=potions;
+   battle.player.shield=opening.shield??0;battle.player.eventDamageMultiplier=opening.damage??1;
    battle.startTalentEncounter();
    if(opening.openingDamage)battle.applyPlayerStatus(opening.openingDamage);
    if(opening.enemyHealthFactor!==1)for(const enemy of battle.enemies)enemy.health=enemy.maxHealth=Math.round(enemy.maxHealth*opening.enemyHealthFactor*100)/100;
+  },
+  showAftermath(node,state,resumed){
+   if(resumed){
+    const health=battle.player.health,potions=battle.player.potions;
+    enterArena(node.encounter,{run:true,floor:node.layer+1});
+    battle.player.health=health;battle.player.potions=potions;
+    for(const enemy of battle.enemies){enemy.state='dead';enemy.health=0;enemy.elapsed=1;}
+   }
+   battle.clearBattleEffects({preserveScenery:true});
+   hitboxView.clear();playerEffects.clear();battleHUD.clearEffects();
+   targetLock.clear();restoreStanding({clearKeys:true});battleHUD.update(battle);
+   const startAngle=Math.atan2(player.position.x,player.position.z);
+   const destinations=runGame.run.available().slice().sort((a,b)=>a.x-b.x);
+   const layout=planVictoryGates(destinations.length,startAngle);
+   const obstacle=victoryScene.footprint(state.kind);
+   const distance=Math.hypot(player.position.x,player.position.z);
+   const clearance=obstacle.radius+PLAYER_STATS.radius+.04;
+   if(distance<clearance){
+    const away=distance>1e-4?startAngle:heading+Math.PI*.82;
+    player.position.set(Math.sin(away)*clearance,0,Math.cos(away)*clearance);
+   }
+   victoryScene.show(state,layout.heading,layout.radius,Math.atan2(player.position.x,player.position.z),destinations,i=>layout.positions[i],runGame.run.guidedRoute[1]);
+   document.getElementById('app').classList.add('on-aftermath');
+   faceVictoryTarget();
+  },
+  animateReward(stage,gold){
+   victoryScene.animate(stage,gold);
+   if(stage==='claimed')faceVictoryTarget();
   },
   enterRest:(leave,options)=>openRestSite(leave,options),
   onPotionPurchased:progress=>{battle.runPotionCapacityDelta=progress.playerModifiers.runPotionCapacityDelta;battle.refillPotions(1);battleHUD.update(battle);},
@@ -414,7 +469,7 @@ runGame=createRunUI(document,{
   award:(item,roll,upgrade)=>equipmentMenu.grant(item.id,roll,upgrade),
   openInventory:()=>equipmentMenu.open(),
   openSettings:()=>settings.open(),
-  shopWorkshop,
+  shopWorkshop,eventWorkshop,eventReforge,
   openArtisan(done){finishArtisan=done;return artisanWorkshop.open({onlyTrim:true});},
   onExit(){showHome();},
 });
@@ -424,7 +479,7 @@ const jumpSelect=document.getElementById('developer-jump-target');
 const jumpEntries=[];
 for(const [type,label] of Object.entries(NODE_LABELS)){
  const group=document.createElement('optgroup');group.label=label;
- const encounters=[...jumpEncounters.values()].filter(encounter=>encounter.kind===type);
+ const encounters=SELECTABLE_ENCOUNTERS.filter(encounter=>encounter.kind===type);
  const choices=type==='event'
   ?jumpEvents.map((event,eventIndex)=>({label:event.name,eventIndex}))
   :encounters.map(encounter=>({label:encounter.name??encounter.stats.name,encounter:encounter.id}));
@@ -445,8 +500,11 @@ const customGameForm=document.getElementById('custom-game-form');
 const customGameSeed=document.getElementById('custom-game-seed');
 const customGameError=document.getElementById('custom-game-error');
 const runStart=createRunStartUI(document,{
+  offer({back,...options}){
+   showStage({...options,type:'boon',back:()=>{closeStage();document.getElementById('app').classList.add('on-home');back();}});
+  },
   start(seed,setup){
-    if(!loaded||runSave.read()){homeScreen.hidden=false;updateHomeRunButtons();return;}
+    if(!loaded||runSave.read()){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
     runGame.start(seed,setup);
   },
   back(){
@@ -514,7 +572,7 @@ customGameForm?.addEventListener('submit',event=>{
   customGameDialog.close();openRunStart(seed);
 });
 
-document.getElementById?.('potion-use')?.addEventListener('click',()=>{if(inPractice&&!settings.opened&&!equipmentMenu.opened)battle.usePotion();});
+document.getElementById?.('potion-use')?.addEventListener('click',()=>{if(inPractice&&!runGame?.run?.aftermath&&!settings.opened&&!equipmentMenu.opened)battle.usePotion();});
 
 const saveAndExit=document.getElementById('return-home');
 const openHomeSettings=document.getElementById('home-settings');
@@ -530,6 +588,7 @@ window.addEventListener('pagehide',()=>runGame.save());
 window.addEventListener('storage',()=>{if(!homeScreen.hidden)updateHomeRunButtons();});
 
 function openRestSite(leave,options){
+  closeStage();
   clearCombatEffects();inPractice=false;homeScreen.hidden=true;targetLock.clear();arenaView.setMode('practice');
   document.getElementById('app').classList.remove('on-map');document.getElementById('app').classList.add('on-rest');
   player.position.set(0,0,0);heading=0;player.rotation.y=0;modelPivot.position.y=.265;
@@ -537,11 +596,15 @@ function openRestSite(leave,options){
   for(const view of enemyViews)view.group.visible=false;lockRing.visible=lockArrow.visible=false;restSite.open(battle,leave,options);
 }
 function clearCombatEffects(){
+  victoryScene.clear();
+  document.getElementById('app').classList.remove('on-aftermath');
+  arenaView.stonePlatform.userData.clearFaults();
   battle.clearBattleEffects();restoreStanding({clearKeys:true});pointerX=undefined;
   playerEffects.clear();hitboxView.clear();
   for(const view of enemyViews){view.impactParticles.clear();view.dazeStars.visible=false;view.group.visible=false;}waveView.update(battle);enemyProjectileView.update(battle);battleHUD.clearEffects();
 }
 function clearInput() {
+  journey?.pause();
   attackInputsHeld.clear();
   if(battle.counterCharge)cancelHeldCounterCharge();
   battle.cancelAbsorption();
@@ -573,6 +636,7 @@ function exitActiveLaugh(){
 }
 function controlKeyDown(event) {
   if(settings.opened||equipmentMenu.opened)return;
+  if(runGame?.run?.aftermath&&event.code!=='KeyI'&&!movementKeys.has(event.code))return;
   if(battle.earthRoll||battle.earthExit){
     event.preventDefault();
     if(directionKeys.has(event.code))keys.add(event.code);
@@ -622,7 +686,38 @@ function controlKeyUp(event) {
   if (dodgeKeys && loaded) requestDodge(dodgeKeys);
 }
 function dispatchBinding(event,down,physical) {
+  if(journey?.state){
+    const modal=document.querySelector('dialog[open]');
+    if(settings.opened||equipmentMenu.opened)return;
+    if(physical==='KeyM'&&runGame.run&&(!modal||document.querySelector('.run-map-preview[open]'))){
+     if(down&&!event.repeat){journey.pause();runGame.viewMap();}return;
+    }
+    if(modal)return;
+    const code=physical==='KeyE'?physical:settings.resolve(physical);
+    if(code==='KeyI'&&runGame.run&&down&&!event.repeat){journey.pause();equipmentMenu.open();return;}
+    if(code==='KeyE'&&physical!=='KeyE')return;
+    if(code){journey.key(code,down,event.repeat);if(directionKeys.has(code))event.preventDefault();}
+    return;
+  }
   if(settings.opened||equipmentMenu.opened||!inPractice)return;
+  const aftermath=runGame?.run?.aftermath;
+  if(aftermath){
+    const modal=document.querySelector('dialog[open]');
+    const canMap=aftermath.kind==='chest'&&(!modal||modal.matches('.run-map-preview,#loot-dialog'));
+    if(physical==='KeyM'&&canMap&&down&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
+      event.preventDefault();clearInput();runGame.viewMap();return;
+    }
+    if(modal)return;
+    if(physical==='KeyE'){
+      event.preventDefault();
+      if(down&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
+        const target=victoryScene.nearest(player.position);
+        if(target?.id!=null){clearInput();runGame.leaveAftermath(target);}
+        else if(target)runGame.openAftermath();
+      }
+      return;
+    }
+  }
   const code=settings.resolve(physical);
   if(!code)return;
   if(code==='Mouse0'){
@@ -639,7 +734,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) clear
 canvas.addEventListener('contextmenu', event => event.preventDefault());
 canvas.addEventListener('auxclick', event => {if(event.button===1)event.preventDefault();});
 function controlMouseDown(event) {
-  if(settings.opened||equipmentMenu.opened)return;
+  if(settings.opened||equipmentMenu.opened||runGame?.run?.aftermath)return;
   if(battle.earthRoll||battle.earthExit||(battle.electricChain&&event.button!==0)){event.preventDefault();return;}
   exitActiveLaugh();
   if(battle.breakLaugh||battle.backThrow)return;
@@ -670,7 +765,7 @@ window.addEventListener('pointercancel', () => {
   if(!attackInputsHeld.size&&battle.counterCharge)cancelHeldCounterCharge();
   blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});
  });
-function combatPointerActive(){return inPractice&&!settings.opened&&!equipmentMenu.opened&&!restSite.opened&&battle.player.health>0&&(!runGame?.run||runGame.run.status==='battle')&&!document.querySelector?.('dialog[open]');}
+function combatPointerActive(){return inPractice&&!settings.opened&&!equipmentMenu.opened&&!restSite.opened&&battle.player.health>0&&(!runGame?.run||runGame.run.status==='battle'||runGame.run.aftermath)&&!document.querySelector?.('dialog[open]');}
 const POINTER_ESCAPE_RECOVERY_MS=1300;
 let pointerRetryUntil=0,pointerRetryTimer,pointerRequestInFlight=false,pointerReleasedByMenu=false;
 function cancelPointerRetry(){
@@ -845,7 +940,7 @@ function restoreStanding({clearKeys=false,preserveCounter=false}={}) {
   activeAirAttack = undefined;
   battle.earthExit=null;
   modelPivot.visible=true;
-  impactFeedback.reset();
+  if(clearKeys){impactFeedback.reset();guardImpactFeedback.reset();}
   impactRingView.clear();
   pivot = undefined;
   turnTarget = null;
@@ -907,6 +1002,9 @@ function completeDodge(now=performance.now()/1000) {
 }
 function returnToOrigin() {
   if (!loaded) return;
+  victoryScene.clear();
+  document.getElementById('app').classList.remove('on-aftermath');
+  arenaView.stonePlatform.userData.clearFaults();
   targetLock.clear();
   battle.reset();
   playerEffects.clear();
@@ -1022,7 +1120,7 @@ function startAirAttack(aim) {
 function completeAttack(now=performance.now()/1000) {
   if(!activeGesture || !isAttack(activeGesture.name)) return;
   const name=activeGesture.name;
-  const gap=attackRecoveryGap(name);
+  const gap=attackRecoveryGap(name)*battle.meleeIntervalScale;
   if(gap>0){
     activeGesture.gapStartedAt??=battle.time;
     if(battle.time-activeGesture.gapStartedAt<gap-1e-9)return;
@@ -1180,7 +1278,7 @@ function currentMovement(now=performance.now()){
   input.sprint=activeJump ? input.sprint&&activeJump.name==='JumpRun' : timing?.sprint??false;
   return input;
 }
-function runAttackRecovery(){const recovering=activeGesture?.name==='RunAttack'&&(activeGesture.recoveryStartedAt!==undefined||activeGesture.action.time>=.5-1e-9);if(recovering&&activeGesture.recoveryStartedAt===undefined){activeGesture.recoveryStartedAt=battle.time;battle.runAttackLockUntil=battle.time+.5;}return recovering;}
+function runAttackRecovery(){const recovering=activeGesture?.name==='RunAttack'&&(activeGesture.recoveryStartedAt!==undefined||activeGesture.action.time>=.5-1e-9);if(recovering&&activeGesture.recoveryStartedAt===undefined){activeGesture.recoveryStartedAt=battle.time;activeGesture.recoveryDuration=.5*battle.meleeIntervalScale;battle.runAttackLockUntil=battle.time+activeGesture.recoveryDuration;}return recovering;}
 function updateLocomotion(input,dt) {
   if(battle.electricChain){
     if(input.sprint)battle.stopElectricChain();
@@ -1195,7 +1293,13 @@ function updateLocomotion(input,dt) {
   turnTarget = step.turnTarget;
   heading = step.heading;
   velocity = step.velocity;
-  const travel=moveActorMotion(player.position,{x:player.position.x+step.dx,z:player.position.z+step.dz},battle.movementObstacles,PLAYER_STATS.radius);
+  const stonePlatform=arenaView.stonePlatform;
+  const wading=!activeJump&&stonePlatform.visible&&
+    stonePlatform.userData.hasWaterAt(player.position.x,player.position.z,battle.enemyTime);
+  const moveScale=wading?MOVEMENT.waterSpeedScale:1;
+  const obstacle=victoryScene.obstacle;
+  const obstacles=obstacle?[...battle.movementObstacles,obstacle]:battle.movementObstacles;
+  const travel=moveActorMotion(player.position,{x:player.position.x+step.dx*moveScale,z:player.position.z+step.dz*moveScale},obstacles,PLAYER_STATS.radius);
   player.position.x=travel.x;player.position.z=travel.z;
   const updatedAim=targetAim ? lockedTargetAim() : null;
   if(updatedAim)heading=Math.atan2(updatedAim.x,updatedAim.z);
@@ -1211,22 +1315,53 @@ function updateLocomotion(input,dt) {
       const changed=currentAction!==actions[name];
       switchAction(name);
       if (isGait(name)) {
-        const rate=locomotionRate(name,velocity);
+        const rate=locomotionRate(name,velocity)*moveScale;
         const previous=currentAction.getEffectiveTimeScale();
         currentAction.setEffectiveTimeScale(changed ? rate : rate+(previous-rate)*Math.exp(-ANIMATION.rateResponse*dt));
       }
     }
   }
 }
+function planVictoryGates(count,start){
+ const clearance=victoryScene.portalClearance;
+ let best;
+ for(let i=0;i<48;i++){
+  const heading=start+i*Math.PI/24,positions=[];
+  let score=0;
+  for(let k=0;k<count;k++){
+   const a=heading-(k-(count-1)/2)*.63;
+   const dx=Math.sin(a),dz=Math.cos(a),r=arenaBoundary(dx,dz)-clearance;
+   const x=dx*r,z=dz*r;
+   const free=Math.min(...battle.sceneryColliders.map(body=>Math.hypot(body.x-x,body.z-z)-body.radius));
+   score+=Math.min(0,free-clearance)*10+Math.min(0,Math.hypot(x-player.position.x,z-player.position.z)-clearance-orbit.distance);
+   positions.push({x,z,yaw:a+Math.PI});
+  }
+  if(!best||score>best.score)best={heading,radius:arenaBoundary(Math.sin(heading),Math.cos(heading))-clearance,score,positions};
+  if(score===0)break;
+ }
+ return best;
+}
+function faceVictoryTarget(){
+  const target=victoryScene.focusPosition;
+  pivot=turnTarget=null;
+  heading=Math.atan2(target.x-player.position.x,target.z-player.position.z);
+  player.rotation.y=orbit.yaw=heading;
+  combatCamera.reset();
+  updateCamera();
+}
 function updateCamera(dt=0) {
   targetLock.update(orbit,player.position,dt,{playerAlive:battle.player.health>0,fov:camera.fov,aspect:camera.aspect});
   lockRing.visible=Boolean(targetLock.target)&&settings.values.ui!=='none';
   if(targetLock.target)lockRing.position.set(targetLock.target.x,.025,targetLock.target.z);
   const focusEnemy=targetLock.target??(inPractice?battle.enemies.filter(e=>e.health>0).reduce((best,e)=>Math.hypot(e.x-player.position.x,e.z-player.position.z)<Math.hypot((best?.x??Infinity)-player.position.x,(best?.z??Infinity)-player.position.z)?e:best,null):null);
-  const {position,target} = combatCamera.update(worldCameraPose(orbit,player.position),orbit,player.position,focusEnemy,dt);
-  const shake=settings.values.shake?impactFeedback.sample():{x:0,y:0,z:0};
+  const cameraPose=worldCameraPose(orbit,player.position);
+  if(victoryScene.showingExit)cameraPose.target.y+=.15*orbit.distance;
+  const {position,target} = combatCamera.update(cameraPose,orbit,player.position,focusEnemy,dt);
+  const shake=settings.values.shake?impactFeedback.sample():{x:0,y:0,z:0,pitch:0,roll:0};
   camera.position.set(position.x+shake.x,position.y+shake.y,position.z+shake.z);
   camera.lookAt(target.x+shake.x,target.y+shake.y,target.z+shake.z);
+  camera.rotateX(shake.pitch);
+  camera.rotateZ(shake.roll);
   camera.updateMatrixWorld(true);
   lockArrow.visible=Boolean(targetLock.target)&&settings.values.ui!=='none';
   if(targetLock.target){lockArrow.position.set(targetLock.target.x,(targetLock.target.uiHeight??1.76)+(targetLock.target.state==='dazed'?.89:.64),targetLock.target.z);}
@@ -1247,14 +1382,19 @@ function battlePose() {
     dodgeName:activeDodge?.name,dodgeElapsed:activeDodge?.elapsed,
   };
 }
-function startPlayerUltimate(){
+function canStartPlayerUltimate(){
+  if(!battle.canUseUltimate||battle.earthRoll||battle.earthExit)return false;
   const earth=battle.loadout.ultimate==='earth';
-  if(earth&&(activeJump||activeDodge||activeAirAttack||activeGesture?.name==='Hit'||battle.drinking))return;
+  if(earth&&(activeJump||activeDodge||activeAirAttack||activeGesture?.name==='Hit'||battle.drinking))return false;
   if(battle.loadout.ultimate==='electric'&&!battle.electricChain&&
     (!characterState.isFree||activeGesture||activeJump||activeDodge||battle.drinking||
-     currentAction===actions.Run||currentMovement().sprint))return;
+     currentAction===actions.Run||currentMovement().sprint))return false;
+  return true;
+}
+function startPlayerUltimate(){
+  if(!canStartPlayerUltimate())return;
   if(!battle.beginUltimate(battlePose(),targetLock.target))return;
-  if(earth){
+  if(battle.loadout.ultimate==='earth'){
     restoreStanding({preserveCounter:true});
     for(const code of keys)if(!directionKeys.has(code))keys.delete(code);
     modelPivot.visible=false;
@@ -1297,6 +1437,14 @@ function receiveBattleHit(event) {
   playerKnockback=new THREE.Vector3(Math.sin(event.heading),0,Math.cos(event.heading)).multiplyScalar(event.knockback*12);
 }
 function updateBattle(dt) {
+  if(runGame?.run?.aftermath){
+    battle.time+=dt;battle.enemyTime+=dt;
+    for(const enemy of battle.enemies)enemy.elapsed+=dt;
+    const position=player.position,radius=Math.hypot(position.x,position.z);
+    const limit=arenaBoundary(position.x,position.z)-.6;
+    if(radius>limit){position.x*=limit/radius;position.z*=limit/radius;}
+    return [];
+  }
   if(!battle.backThrow&&battle.enemy.health<=0){const next=targetLock.target?.health>0?targetLock.target:battle.nearestEnemy(player.position);if(next)battle.focusEnemy(next);}
   if(playerKnockback) {
     const decay=Math.exp(-12*dt);
@@ -1319,6 +1467,7 @@ function updateBattle(dt) {
   }
   const events=battle.takeEvents();
   for(const event of events) {
+    if(event.type==='terrainFissure'&&arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.openFault(event);
     if(event.type==='elementalUltimateStarted'&&event.id==='metal'&&settings.values.shake)impactFeedback.trigger();
     if(event.type==='earthRollEnded'){
       const {vx,vz}=battle.earthExit;
@@ -1329,6 +1478,21 @@ function updateBattle(dt) {
     }
     if(event.type==='breakLaughStarted')playLaughPose();
     if(event.type==='breakLaughEnded'&&activeGesture?.forced)restoreStanding({preserveCounter:true});
+    if(event.type==='blocked'&&event.impactLevel!=null&&battle.player.health>0){
+      const level=Math.max(0,Math.min(3,Math.floor(event.impactLevel)));
+      const perfect=event.grade==='perfect';
+      const bodyWidth=PLAYER_STATS.radius*2;
+      const distance=[0,.14,.5,1.2][level]*bodyWidth*(perfect?.5:1);
+      if(distance){
+        playerKnockback??=new THREE.Vector3();
+        playerKnockback.x+=Math.sin(event.heading)*distance*12;
+        playerKnockback.z+=Math.cos(event.heading)*distance*12;
+      }
+      if(settings.values.shake){
+        const kickDegrees=perfect?[1.5,3.5,5,6.5]:[1,2.5,4.5,7];
+        guardImpactFeedback.trigger(0,perfect?.24:.30,THREE.MathUtils.degToRad(kickDegrees[level]));
+      }
+    }
     if(event.type==='blocked'&&event.grade==='perfect') {
       blockNextEligibleAt=-Infinity;
       if(event.guardToken==null||event.guardToken===blockHeldAt){
@@ -1349,6 +1513,7 @@ function updateBattle(dt) {
       switchAction('Crouch',true);
     }
     if(event.type==='playerRespawned') {
+      arenaView.stonePlatform.userData.clearFaults();
       restoreStanding({clearKeys:true});const spawn=battle.enemyStats.playerSpawn??{x:0,z:0,heading:0};player.position.set(spawn.x,0,spawn.z);heading=spawn.heading??0;player.rotation.y=heading;
     }
   }
@@ -1362,6 +1527,7 @@ function updateBattle(dt) {
   const correction=battle.separation({x:player.position.x,z:player.position.z,height:pose.height,rolling:pose.rolling});
   player.position.x+=correction.x;player.position.z+=correction.z;
   battleHUD.update(battle,events,targetLock.target===battle.enemy&&battle.enemy.health>0);
+  battleHUD.updateShortcuts(battle,settings.values.bindings,canStartPlayerUltimate());
   return events;
 }
 async function loadPlayer() {
@@ -1377,7 +1543,7 @@ async function loadPlayer() {
     const [asset] = await Promise.all([
       trackResource(loadAnimatedModel('/models/characters/frog.glb?v=welded-lip-2',FROG_HIT_ANIMATION_URL)),
       trackResource(loadEnemyModels()),
-      trackResource(Promise.all([arenaView.boiler.ready,arenaView.boiler.preloadReflection()])),
+      trackResource(Promise.all([arenaView.ready,victoryScene.ready,arenaView.boiler.ready,arenaView.boiler.preloadReflection()])),
     ]);
     if(profile)window.naiwaProfile.bakedHitClips=asset.bakedHitClips;
     showStartupProgress(30,'正在准备角色和动画…');
@@ -1405,6 +1571,8 @@ async function loadPlayer() {
     floorProbe=createFloorProbe(asset.model,{fullBody:true});
     rightHand=modelPivot.getObjectByName('handR');
     throwGrip=createThrowGrip(asset.model,player);
+    journey=createJourneyStage(document.getElementById('app'),asset);
+    await journey.ready;
     professionAppearance=createProfessionAppearance(asset.model,bounds);
     playerEffects.bind({
       model:asset.model,pivot:modelPivot,actions,rightHand,
@@ -1422,9 +1590,9 @@ async function loadPlayer() {
     }
     mixer.stopAllAction();bodyBlend.reset();currentAction=undefined;switchAction('Idle');mixer.update(0);
     let encountersReady=0;
-    for(const encounter of jumpEncounters.values()){
+    for(const encounter of ENCOUNTERS.values()){
       battle.reset(encounter.id);for(let i=0;i<battle.enemies.length;i++){const view=enemyViews[i]??(enemyViews[i]=createEnemyView(scene));view.update(battle.enemies.length===1?battle:battle.viewOf(battle.enemies[i]),camera,0,[]);}
-      showStartupProgress(39+8*++encountersReady/jumpEncounters.size,'正在准备敌人和特效…');
+      showStartupProgress(39+8*++encountersReady/ENCOUNTERS.size,'正在准备敌人和特效…');
       await cpuBudget.checkpoint();
     }
     battle.reset('practice');for(const view of enemyViews)view.group.visible=false;
@@ -1474,6 +1642,15 @@ async function loadPlayer() {
         renderer.render(scene,camera);
         await cpuBudget.checkpoint(true);
       }
+      showStartupProgress(84.5,'正在预热石台水流…');
+      placeWarmupPlayer('stonekeeper');
+      const terrace=arenaView.stonePlatform.userData;
+      try{
+        for(const heading of [0,Math.PI/2])terrace.openFault({x:0,z:0,heading,length:23.3,impactOffset:0,at:0});
+        terrace.update(10);
+        enemyView.warmRupture(()=>renderer.render(scene,camera));
+      }finally{terrace.clearFaults();terrace.update(0);}
+      await cpuBudget.checkpoint(true);
       showStartupProgress(85,'正在预热休息处…');
       arenaView.setMode('practice');
       enemyView.group.visible=false;
@@ -1576,7 +1753,17 @@ renderer.setAnimationLoop(time => {
     }
   }
   if(equipmentMenu.opened&&tutorial.active)tutorial.update(tutorialState(),[],battle);
-  if(settings.opened||equipmentMenu.opened){previousTime=time;nextFrameAt=time;return;}
+  if(settings.opened||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
+  if(journey?.state){
+    const step=document.hidden||document.querySelector('dialog[open]')?0:Math.max(0,(time-previousTime)/1000);
+    previousTime=nextFrameAt=time;
+    if(!step){journey.pause();return;}
+    professionAppearance.set(journey.state.ultimate??battle.professionId);
+    const moving=journey.update(step,camera.aspect);
+    if(!journey.state)return;
+    switchAction(moving?'Walk':'Idle');bodyBlend.update(Math.min(step,.1));mixer.update(Math.min(step,.1));
+    renderer.render(journey.scene,journey.camera);return;
+  }
   professionAppearance?.set(battle.professionId);
   if(restSite.opened){
     previousTime=time;nextFrameAt=time;
@@ -1593,6 +1780,7 @@ renderer.setAnimationLoop(time => {
   profile?.begin(time);
   const combatStart = profile && performance.now();
   impactFeedback.update(dt);
+  guardImpactFeedback.update(dt);
   impactRingView.update(dt);
   let battleEvents=[];
   if (loaded) {
@@ -1602,6 +1790,7 @@ renderer.setAnimationLoop(time => {
     battleFrameTime=battle.enemyTime+dt;
     const earthControlled=Boolean(battle.earthRoll||battle.earthExit);
     if(!earthControlled)updateControlState(time/1000);
+    if(runGame?.run?.aftermath&&document.querySelector('dialog[open]'))keys.clear();
     const input = currentMovement(time);
     if(earthControlled)updateEarthControl(dt,input);else updateLocomotion(input,dt);
     if (!earthControlled&&activeGesture?.name !== 'Laugh') {
@@ -1614,7 +1803,7 @@ renderer.setAnimationLoop(time => {
         const timeline=activeAirAttack.timeline,t=activeAirAttack.elapsed;
         // Charge/fall follow attack speed; impact and get-up retain their own authored timing.
         const boundary=t<timeline.charge-1e-9?timeline.charge:t<timeline.landTime-1e-9?timeline.landTime:timeline.duration;
-        const rate=airSlamRate(t,timeline,attackSpeed);
+        const rate=airSlamRate(t,timeline,attackSpeed)/(t>=timeline.landTime-1e-9?battle.meleeIntervalScale:1);
         const step=Math.min(left,Math.max(0,boundary-t)/rate);
         if(step<=1e-9)break;activeAirAttack.elapsed+=step*rate;left-=step;
       }
@@ -1641,7 +1830,7 @@ renderer.setAnimationLoop(time => {
       mobility.action.time=mobility.sample.time;
     }
     if(runAttackRecovery()){
-      activeGesture.action.time=.5+.25*Math.min(1,(battle.time-activeGesture.recoveryStartedAt)/.5);
+      activeGesture.action.time=.5+.25*Math.min(1,(battle.time-activeGesture.recoveryStartedAt)/activeGesture.recoveryDuration);
       if(commandBuffer.pending?.name==='Dodge'&&commandBuffer.has('RunAttack'))readyCommand=commandBuffer.take('RunAttack');
     }
     if(battle.counterCharge&&activeGesture?.name==='Charge'){activeGesture.action.paused=true;activeGesture.action.time=Math.min(PALM_RELEASE_CLIP_TIME,battle.counterChargeElapsed*1.75);}
@@ -1694,10 +1883,12 @@ renderer.setAnimationLoop(time => {
   profile?.mark('combatMs', performance.now() - combatStart);
   orbit.distance=advanceZoom(orbit.distance,targetDistance,dt);
   updateCamera(dt);
+  victoryScene.update(player.position);
   playerEffects.updateSkills(battle,camera,battleEvents,activeGesture,currentAction,!activeGesture&&!activeDodge&&!activeJump,dt);
   battleHUD.updateTarget(battle,camera,settings.values.ui!=='none');
   for(let i=0;i<battle.enemies.length;i++){
     const view=enemyViews[i]??(enemyViews[i]=createEnemyView(scene));
+    if(runGame?.run?.aftermath&&battle.enemies[i].elapsed>=.7){view.group.visible=false;continue;}
     view.update(battle.enemies.length===1?battle:battle.viewOf(battle.enemies[i]),camera,dt,i===0?battleEvents:[]);
     if(settings.values.ui==='none')view.health.visible=false;
   }
@@ -1709,6 +1900,7 @@ renderer.setAnimationLoop(time => {
 
   const waterStart = profile && performance.now();
   profile?.beginPass('gpuWaterMs');
+  if(arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.update(battle.enemyTime);
   arenaView.reedField.update(battle.enemyTime,arenaView.reedField.root.visible?battlePose():null,battle.enemy);
   const waterSteps = arenaView.boiler.update(battle,player.position,settings.values.bindings,camera);
   profile?.endPass('gpuWaterMs');
@@ -1719,7 +1911,18 @@ renderer.setAnimationLoop(time => {
   if(arenaView.boiler.root.visible)arenaView.boiler.prepare(renderer);
   const renderStart = profile && performance.now();
   profile?.beginPass('gpuRenderMs');
-  foundryPost.render(arenaView.boiler.root.visible);
+  const guardKick=settings.values.shake?guardImpactFeedback.sample():null;
+  if(guardKick&&(guardKick.pitch||guardKick.roll)){
+    cameraBeforeGuardKick.copy(camera.quaternion);
+    camera.rotateX(guardKick.pitch);
+    camera.rotateZ(guardKick.roll);
+    camera.updateMatrixWorld(true);
+    try{foundryPost.render(arenaView.boiler.root.visible);}
+    finally{
+      camera.quaternion.copy(cameraBeforeGuardKick);
+      camera.updateMatrixWorld(true);
+    }
+  }else foundryPost.render(arenaView.boiler.root.visible);
   profile?.endPass('gpuRenderMs');
   profile?.mark('renderMs', performance.now() - renderStart);
   runGame?.tick(battle);

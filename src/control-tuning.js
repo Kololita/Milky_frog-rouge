@@ -1,7 +1,7 @@
 import {tunable} from './tuning-registry.js';
 // Feel parameters live here; authored poses and combat rules stay independent.
 export const MOVEMENT=tunable('MOVEMENT',{
-  walkSpeed:1.2, runSpeed:2.8,
+  walkSpeed:1.2, runSpeed:2.8, waterSpeedScale:.3,
   acceleration:18, speedDown:20, braking:26, stopSpeed:.05,
   turnRate:Math.PI*6, turnResponse:55, turnSnap:Math.PI/360,
   reverseAngle:Math.PI*150/180, reverseMinSpeed:.5,

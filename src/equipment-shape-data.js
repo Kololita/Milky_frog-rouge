@@ -28,6 +28,7 @@ export const SHAPE_CATALOG={
     "blue-hook":["#..","##.","###","..#"],
     "blue-side-cross":["#..","#..","###","#.."],
     "blue-stair":["##.",".##",".##"],
+    "skill-fixed-lantern":[".#.","###",".#.",".#."],
     "skill-fixed-focus":["#.#",".#.","#.#"],
     "skill-fixed-longarm":["...#",".#.#","###."],
     "skill-fixed-drain":[".##.","##.#","..##"],

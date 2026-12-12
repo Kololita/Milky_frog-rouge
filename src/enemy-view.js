@@ -1,4 +1,6 @@
-import {addRuptureVolume} from './stone-fissure-effects.js';
+import {resonance} from './resonance-fx.js';
+import {addRuptureVolume,faultPathGLSL} from './stone-fissure-effects.js';
+import {stoneTerraceGLSL} from './stone-terrace.js';
 import {skipActorShadows} from './actor-shadows.js';
 import {createGpuHealthBar} from './gpu-health-bar.js';
 import {attackWarningActive,attackWarningColor,attackWarningStart,recoveryStrikeTime,warningPulseGLSL} from './attack-warning.js';
@@ -88,46 +90,46 @@ export function createEnemyView(scene) {
   const basicSector=attackSector(),warning=basicSector.mesh;
   const fissureTime={value:-10};
   const fissureDelay={value:0};
+  const fissureSize={value:new THREE.Vector3(1,1,0)};
   const fissure=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),
-    new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:fissureTime,delay:fissureDelay},
-      vertexShader:`varying vec2 p;void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 p;uniform float time,delay;
+    new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time:fissureTime},
+      vertexShader:`varying vec2 p,world;void main(){p=position.xz;world=(modelMatrix*vec4(position,1.)).xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p,world;uniform float time; ${warningPulseGLSL} ${stoneTerraceGLSL}
        void main(){
+        if(!onStoneTerrace(world))discard;
         float edge=1.-smoothstep(.01,.025,min(.5-abs(p.x),.5-abs(p.y)));
-        if(time<0.){gl_FragColor=vec4(1.,.10,.07,.23+edge*.42+.12*sin(9.*time));return;}
-        float age=time-abs(p.y)*.64;
-        float opening=smoothstep(0.,.13,age)*(1.-smoothstep(.86,1.1,time));
-        float signedDist=p.x-.13*sin(p.y*96.)-.055*sin(p.y*241.);
-        float width=opening*(.115+.024*cos(p.y*144.));
-        float wall=abs(signedDist)/max(.0001,width);
-        float aa=max(.001,fwidth(signedDist));
-        float coverage=opening*(1.-smoothstep(width-aa,width+aa,abs(signedDist)));
-        float strata=.5+.5*sin(31.*wall+p.y*150.+sin(p.y*83.)*2.);
-        vec3 lip=mix(vec3(.12,.087,.064),vec3(.34,.29,.23),strata);
-        lip*=signedDist>0.?1.:.61;
-        gl_FragColor=vec4(mix(vec3(.018,.014,.013),lip,smoothstep(.4,.92,wall)),coverage);
+        if(time<0.){gl_FragColor=vec4(1.,.10,.07,.23+edge*.42+.25*warningPulse(-time));return;}
+        discard;
        }`}));
   const sprayGeometry=new THREE.BufferGeometry();
   const seeds=[];
-  for(let i=0;i<420;i++)seeds.push(Math.sin(i*73.91),i/419-.5,(i*137%421)/421);
+  for(let i=0;i<3200;i++)seeds.push((i*.618034)%1,(i*.754878)%1,(i*.414214)%1);
   sprayGeometry.setAttribute('position',new THREE.Float32BufferAttribute(seeds,3));
   const spray=new THREE.Points(sprayGeometry,new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{time:fissureTime,delay:fissureDelay},
-    vertexShader:`uniform float time,delay; varying float opacity;
+    transparent:true,depthWrite:false,uniforms:{time:fissureTime,delay:fissureDelay,faultSize:fissureSize},
+    vertexShader:`uniform float time,delay; varying float opacity; ${faultPathGLSL}
      void main(){
-      float t=max(0.,time-delay-position.z*.16);
-      float h=max(0.,t*(5.+3.*position.z)-t*t*13.);
-      vec3 p=vec3(.13*sin(position.y*96.)+.055*sin(position.y*241.)+position.x*(.025+t*.22),h,position.y);
+      float vent=floor(position.y*26.);
+      float z=(vent+.5+.28*sin(vent*35.7))/26.-.5;
+      float t=max(0.,time-delay-distanceFromImpact(z)/85.-position.z*.1);
+      float h=max(0.,t*(4.4+6.1*position.z)-t*t*14.);
+      float angle=position.x*6.283185,spread=t*(1.+3.*position.y);
+      vec3 p=vec3(seam(z)+cos(angle)*spread/faultSize.x,h,z+sin(angle)*spread/faultSize.y);
       vec4 view=modelViewMatrix*vec4(p,1.);
       gl_Position=projectionMatrix*view;
-      gl_PointSize=clamp(43./max(1.,-view.z),1.,8.);
-      opacity=step(.001,h)*(1.-smoothstep(.24,.48,t));
+      gl_PointSize=clamp((8.+26.*position.z)/max(1.,-view.z),1.,6.);
+      opacity=step(.001,h)*(1.-smoothstep(.24,.48,t))*(1.-smoothstep(.38,.5,time-delay));
      }`,
     fragmentShader:`varying float opacity;
-     void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.65,.92,1.,opacity*(1.-smoothstep(.12,.49,d)));}`
+     void main(){float d=length((gl_PointCoord-.5)*vec2(1.2,.94));gl_FragColor=vec4(.91,.88,.81,.8*opacity*(1.-smoothstep(.12,.49,d)));}`
   }));
   spray.frustumCulled=false;fissure.add(spray);
-  addRuptureVolume(fissure,fissureTime,fissureDelay);
+  addRuptureVolume(fissure,fissureTime,fissureDelay,fissureSize);
+  const ruptureParts=[...fissure.children];
+  function showRupture(age,delay){
+    fissureTime.value=age;fissureDelay.value=delay;
+    for(const part of ruptureParts)part.visible=age>=0;
+  }
   fissure.visible=false;group.add(fissure);
   warning.name='enemy_attack_warning';warning.position.y=.016;group.add(warning);
   const healthBar=createGpuHealthBar({width:.90,height:.10,fillWidth:.84,fillHeight:.055,background:'#37434a',color:'#e89174'});
@@ -171,8 +173,7 @@ export function createEnemyView(scene) {
   function goldMaterial(){return new THREE.MeshStandardMaterial({color:'#c6a36a',metalness:.7,roughness:.4});}
   const bossSector=attackSector(),bossWarning=bossSector.mesh;
   bossWarning.name='boss_attack_warning';bossWarning.position.y=.027;group.add(bossWarning);
-  const empowered=new THREE.Mesh(new THREE.TorusGeometry(.55,.022,6,40),new THREE.MeshBasicMaterial({color:'#ffcd57',transparent:true,opacity:.75,depthWrite:false}));
-  empowered.rotation.x=-Math.PI/2;empowered.position.y=.08;group.add(empowered);
+  const empowered=resonance(group,'lantern');
   const monsterVisuals=createMonsterVisuals(group);
   const baseColor=new THREE.Color('#bc664d'),white=new THREE.Color('#fff0cf'),bossColor=new THREE.Color('#6b567d'),phaseColor=new THREE.Color('#912f40');
   function updateFallbackPose(battle,e,boss,dead) {
@@ -240,12 +241,18 @@ export function createEnemyView(scene) {
       if(twoHanded)supportGrip(gripWeight);
   }
   return {group,body,warning,health,dazeStars,impactParticles,sword,arms,monsterVisuals,
+    warmRupture(draw){
+      fissureSize.value.set(3,23.3,0);
+      fissure.scale.set(3,1,23.3);
+      fissure.visible=true;
+      showRupture(.8,.6);
+      try{draw();}finally{fissure.visible=false;showRupture(-10,0);}
+    },
     update(battle,camera,dt,events=[]) {
       impactParticles.update(dt,events);
       const e=battle.enemy,dead=e.state==='dead';group.visible=battle.enabled;
-      empowered.visible=!dead&&e.effects.has('damageIncrease');
-      empowered.scale.setScalar((e.radius+.15)/.55*(1+.05*Math.sin(battle.enemyTime*5)));
-      empowered.material.opacity=.55+.2*Math.sin(battle.enemyTime*6);
+      empowered.update(!dead&&e.effects.has('damageIncrease'),battle.enemyTime,
+        e.radius*1.26+.23,battle.enemyStats.bodyHeight,.91+.09*Math.sin(battle.enemyTime*5));
       const boss=battle.enemyStats.visual==='samurai';
       group.position.set(e.x,0,e.z);
       group.rotation.y=e.heading;
@@ -260,17 +267,20 @@ export function createEnemyView(scene) {
         bossSector.set(e.move,e,bossContact,{boss:true});
       }
       const release=e.move?.recoveryStrike;
-      const target=e.state==='recover'?e.recoveryTarget:null;
-      const age=target?e.elapsed-recoveryStrikeTime(release):-10;
-      fissure.visible=Boolean(target&&age>=-2&&age<1.1);
+      const target=e.state==='recover'&&release?.terrainFissure?e.recoveryTarget:null;
+      const extractionAt=target?recoveryStrikeTime(release):Infinity;
+      const age=e.elapsed-extractionAt;
+      const rectangleWarning=target&&attackWarningActive(e.elapsed,extractionAt);
+      fissure.visible=Boolean(target&&(rectangleWarning||e.recoveryStrikeResolved&&age>=0&&age<1.1));
       if(fissure.visible){
         const dx=target.x-e.x,dz=target.z-e.z,c=Math.cos(e.heading),s=Math.sin(e.heading);
         fissure.position.set(dx*c-dz*s,.022,dx*s+dz*c);
         fissure.rotation.y=target.heading-e.heading;
-        fissure.scale.set(release.attack.rectangleWidth,1,release.attack.reach);
-        fissureTime.value=age;fissureDelay.value=release.waterDelay;
+        fissureSize.value.set(target.width,target.length,target.impactOffset);
+        fissure.scale.set(target.width,1,target.length);
+        showRupture(age,release.waterDelay);
       }
-      const previewExtraction=e.state==='recover'&&release&&!e.recoveryStrikeResolved;
+      const previewExtraction=e.state==='recover'&&release&&!target&&!e.recoveryStrikeResolved;
       const attack=previewExtraction?release.attack:e.move??battle.enemyStats;
       const canWarn=isDamagingMove(attack)&&!attack.skipWarning&&Number.isFinite(attack.reach)&&(Number.isFinite(attack.halfAngle)||attack.capsuleRadius>0);
       const contact=previewExtraction?recoveryStrikeTime(release):e.hitAt??e.telegraph??battle.enemyStats.windup;

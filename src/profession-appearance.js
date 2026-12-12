@@ -1,3 +1,5 @@
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {textile} from './profession-textiles.js';
 import * as THREE from 'three';
 import {skipActorShadows} from './actor-shadows.js';
 import {createFrogGarments} from './frog-garments.js';
@@ -18,13 +20,25 @@ const band = new CylinderGeometry(1, 1, 1, 24);
 const disk = new CylinderGeometry(1, 1, 1, 24);
 disk.rotateX(Math.PI / 2);
 
+function hairLock(i){
+ const curve=new THREE.CatmullRomCurve3([[0,0,0],[.042,.032,.002],[.081,.051,.02],[.095,.093+.018*Math.sin(i*19),.039],[.083,.108+.019*Math.sin(i*19),.051]].map(p=>new Vector3(...p)));
+ const geometry=new THREE.TubeGeometry(curve,10,.045,9);
+ const pos=geometry.attributes.position,delta=new Vector3();
+ for(let j=0;j<pos.count;j++){
+  const t=geometry.attributes.uv.getX(j),center=curve.getPointAt(t);
+  delta.fromBufferAttribute(pos,j).sub(center).multiplyScalar(1-.997*t**1.37).add(center);
+  pos.setXYZ(j,delta.x,delta.y,delta.z);
+ }
+ geometry.computeVertexNormals();return geometry;
+}
+
 const palettes = {
-  metal: [[0x876032,.38,.78],[0xe5bd68,.32,.65]],
+  metal: [[0xb66d20,.36,.4],[0xffd681,.3,.29]],
   wood: [[0x788354,.86,0],[0xbac18a,.82,0]],
   water: [[0x294e70,.74,0],[0x59c6c4,.25,.08]],
-  rage: [[0x59372d,.72,0],[0xde6738,.8,0]],
-  earth: [[0x855e48,.93,0],[0xbc9066,.85,0]],
-  fistwind: [[0x769991,.85,0],[0xe3ead9,.79,0]],
+  rage: [[0x671a12,.72,0],[0xff982e,.8,0]],
+  earth: [[0x804323,.93,0],[0xe5a361,.85,0]],
+  fistwind: [[0x267f78,.85,0],[0xe3ead9,.79,0]],
   rain: [[0x648da5,.52,0],[0xc6a46e,.88,0]],
   thunder: [[0x51376d,.82,0],[0xb398d3,.68,0]],
   electric: [[0xede4ca,.79,0],[0x4babb2,.18,.12],[0x9b673b,.4,.55]],
@@ -80,12 +94,24 @@ export function createProfessionAppearance(model, bounds) {
       skipActorShadows(material);
       return material;
     });
+    function fabric(layout){
+      const m=materials[0].clone();
+      m.color.set(0xffffff);m.map=textile(id,layout);m.roughness=.69;m.metalness=id==='metal'?.22:0;
+      if(m.map){m.bumpMap=m.map;m.bumpScale=.002;}
+      materials.push(m);return materials.length-1;
+    }
+    const gilt=materials.length;
+    materials.push(new MeshStandardMaterial({color:0xffd582,roughness:.38,metalness:.3}));
+    skipActorShadows(materials[gilt]);
+    const gem=materials.length;
+    materials.push(new MeshStandardMaterial({color:0x52e7d2,roughness:.19,emissive:0x063633}));
+    skipActorShadows(materials[gem]);
     const groundMaterials = new Map();
     const parts = [];
     outfits.set(id, parts);
     function register(mesh) {
       mesh.userData.professionOutfit = id;
-      mesh.visible = false;
+      mesh.visible = false;mesh.castShadow=true;mesh.receiveShadow=false;
       parts.push(mesh);
     }
     function groundMaterial(color) {
@@ -100,7 +126,7 @@ export function createProfessionAppearance(model, bounds) {
       mesh.scale.fromArray(scale).multiplyScalar(size);
       mesh.rotation.set(...rotation);
       group.add(mesh);
-      register(mesh);
+      register(mesh);return mesh;
     }
     function cloth(color,curve,columns=24,rows=7,follow=true) {
       register(garments.patch(groundMaterial(color),{curve,columns,rows,follow}));
@@ -111,7 +137,7 @@ export function createProfessionAppearance(model, bounds) {
     }
 
     const head = 'spine.006';
-    const back = 'spine.003';
+
     for (const [side, sign] of [['L',1],['R',-1]]) {
       const shoulder='upper_arm.'+side;
       const forearm='forearm.'+side;
@@ -119,11 +145,23 @@ export function createProfessionAppearance(model, bounds) {
       const toe='toe.'+side;
       if (id==='metal'||id==='earth') {
         const joint=location(shoulder);
-        const armor=id==='metal'?plate:rock;
+        const armor=id==='metal'?new CylinderGeometry(.78,1,1,12):rock;
+        if(id==='earth'){
+          const top=joint.clone().add(new Vector3(.041*sign,.04,-.004));
+          part(rock,0,shoulder,top.toArray(),[.103,.076,.115],[-.11,sign*.4,-sign*.45]);
+          part(rock,1,shoulder,top.clone().add(new Vector3(sign*.02,.038,-.004)).toArray(),[.076,.045,.095],[.16,-sign*.28,-sign*.43]);
+          for(const dir of [-1,1]){
+            const mount=top.clone().add(new Vector3(sign*.02,.003,dir*.097));
+            part(plate,1,shoulder,mount.toArray(),[.045,.015,.044],[Math.PI/2,0,sign*.31]);
+            part(rock,0,shoulder,mount.clone().add(new Vector3(0,0,dir*.01)).toArray(),[.021,.021,.015]);
+          }
+        }
         const tilt=[.13,sign*.18,-sign*.61];
-        for(let layer=0;layer<3;layer++){
-          const p=joint.clone().add(new Vector3(sign*(.034+layer*.028),.029-layer*.023,-.014));
-          part(armor,layer===1?1:0,shoulder,p.toArray(),[.071-layer*.004,.034,.087-layer*.006],tilt);
+        for(let layer=0;layer<(id==='earth'?2:3);layer++){
+          const p=joint.clone().add(new Vector3(sign*(.030+layer*.029),.037-layer*.026,-.002));
+          part(armor,0,shoulder,p.toArray(),[.084-layer*.005,.040,.094-layer*.004],tilt);
+          const lip=p.clone().add(new Vector3(-sign*.008,-.012,0));
+          part(armor,1,shoulder,lip.toArray(),[.085-layer*.005,.013,.095-layer*.004],tilt);
         }
       }
       if(id==='earth'){
@@ -131,116 +169,192 @@ export function createProfessionAppearance(model, bounds) {
         part(rock,0,toe,joint.clone().add(new Vector3(sign*.023,.026,.012)).toArray(),[.048,.036,.047],[0,.16,sign*.22]);
         part(plate,1,toe,joint.clone().add(new Vector3(sign*.026,.030,.032)).toArray(),[.038,.011,.031],[Math.PI/3,0,sign*.35]);
       }
-      if(['rage','water','fistwind'].includes(id)){
+      if(['rage','water','fistwind','metal','earth'].includes(id)){
         const start=location(forearm),wrist=location('hand.'+side);
         const axis=wrist.clone().sub(start).normalize();
-        const cuff=start.clone().lerp(wrist,id==='rage'?.70:.86);
+        const cuff=start.clone().lerp(wrist,id==='rage'?.64:.76);
         const tilt=new THREE.Euler().setFromQuaternion(new THREE.Quaternion()
           .setFromUnitVectors(new Vector3(0,1,0),axis)).toArray().slice(0,3);
-        const long=id==='rage'?.083:.039;
-        part(band,0,forearm,cuff.toArray(),[.046,long,.045],tilt);
+        const long=id==='rage'?.105:id==='water'?.054:.071;
+        part(band,0,forearm,cuff.toArray(),[.049,long,.049],tilt);
+        if(id==='metal'||id==='earth'||id==='water'){
+          part(rock,id==='earth'?1:gilt,forearm,cuff.clone().add(new Vector3(sign*.044,0,-.003)).toArray(),[.015,.025,.024],tilt);
+        }
         for(const stripe of [-.32,.32]){
           const p=cuff.clone().addScaledVector(axis,long*stripe);
-          part(band,1,forearm,p.toArray(),[.047,.008,.046],tilt);
+          part(band,1,forearm,p.toArray(),[.050,.009,.050],tilt);
         }
         if(id==='fistwind'){
           for(const offset of [-.015,.015]){
             const p=cuff.clone().add(new Vector3(sign*.047,offset,-.038));
-            part(plate,1,forearm,p.toArray(),[.014,.058,.009],[.8,sign*.32,-sign*.72]);
+            part(sphere,1,forearm,p.toArray(),[.013,.052,.009],[-.76,sign*.32,-sign*.51]);
           }
         }
       }
       if(id==='electric'){
-        part(disk,2,head,[sign*.058,.982,.153],[.042,.042,.018],[0,sign*.25,0]);
-        part(disk,1,head,[sign*.058,.982,.166],[.032,.032,.009],[0,sign*.25,0]);
+        part(disk,2,head,[sign*.048,.982,.132],[.042,.042,.018],[0,sign*.25,0]);
+        part(disk,1,head,[sign*.048,.982,.145],[.032,.032,.009],[0,sign*.25,0]);
       }
     }
 
-    const waistRise=angle=>.025*Math.max(0,Math.cos(angle))**2;
-    if(id==='metal'||id==='water'){
-      cloth(0,(u,v)=>[u*Math.PI*2,.424+waistRise(u*Math.PI*2)-v*.064,.013],30,4);
-      cloth(id==='metal'?1:0,(u,v)=>[u*Math.PI*2,.417+waistRise(u*Math.PI*2)-v*.016,.018],30,2);
+    // Torso panels use a continuous back and an arm opening on each side.
+    const waistRise=a=>.023*Math.max(0,Math.cos(a))**2;
+    if(['metal','water','earth'].includes(id)){
+      const belt=fabric('belt');
+      const height=id==='metal'?.082:id==='earth'?.072:.101;
+      cloth(belt,(u,v)=>{
+        const a=u*Math.PI*2;
+        const wave=id==='water'?.032*Math.sin(a+.6):0;
+        return [a,.434+waistRise(a)+wave-v*height,.021+.005*Math.sin(v*Math.PI)+.01*Math.sin(a)**4];
+      },72,8);
+      for(const [c,r,d] of [[gilt,.039,.027],[0,.031,.031],[id==='water'?gem:1,.018,.037]]){
+        cloth(c,(u,v)=>[(id==='water'?.96:0)+(u-.5)*8*r*Math.sin(v*Math.PI),.454-height*.5+r*Math.cos(v*Math.PI),d+(id==='water'?.021:.009)],10,7);
+      }
     }
     if(id==='metal'){
-      for(const angle of [0,Math.PI]){
-        for(const [color,radius,offset] of [[1,.042,.026],[0,.030,.029],[1,.020,.032]]){
-          cloth(color,(u,v)=>[
-            angle+(u-.5)*8*radius*Math.sin(v*Math.PI),
-            .392+waistRise(angle)+radius*Math.cos(v*Math.PI),
-            offset,
-          ],12,8);
-        }
+      for(let i=0;i<10;i++){
+        const a=(i+.5)*Math.PI/5;
+        cloth(i%2?0:1,(u,v)=>[a+(u-.5)*.56,.365-v*(.038+.034*Math.sin(u*Math.PI)),.033+v*.029],7,4);
       }
-      for(const angle of [-2.2,-1.3,1.3,2.2]){
-        cloth(0,(u,v)=>[angle+(u-.5)*.83,.375-v*(.034+.040*Math.sin(u*Math.PI)),.021+v*.015],8,4);
-      }
-    }
-    if(id==='wood'){
-      cloth(0,(u,v)=>[.58+u*5.12,.737-v*(.103+.225*Math.sin(u*Math.PI)**.66),.032+.012*Math.sin(v*Math.PI)+.012*Math.sin(u*2*Math.PI)**2],32,11);
-      cloth(1,(u,v)=>[.59+u*5.1,.737-(.94+v*.022)*(.103+.225*Math.sin(u*Math.PI)**.66),.037+.012*Math.sin(u*2*Math.PI)**2],30,1);
-      cloth(0,(u,v)=>{
-        const angle=u*Math.PI*2;
-        const front=Math.cos(angle);
-        return [angle,.732-.031*Math.max(0,front)**2-v*(.044+.021*front),.036+.012*Math.sin(v*Math.PI)];
-      },32,4);
-      cloth(1,(u,v)=>[Math.PI+(u-.5)*(.56*Math.sin(Math.PI*(.17+.83*v))),.613-v*.138+.022*Math.abs(Math.sin(u*Math.PI*2))*(1-v),.054],14,7);
-      cloth(0,(u,v)=>[Math.PI+(u-.5)*.022,.615-v*.132,.061],2,6);
-      for(const side of [-1,1])for(let branch=0;branch<2;branch++){
-        cloth(0,(u,v)=>[Math.PI+side*v*(.17-.035*branch)+(u-.5)*.019,.552-branch*.033+v*.04,.062],2,5);
-      }
-      part(sphere,1,back,[.108,.668,.168],[.026,.035,.016],[0,.28,-.4]);
     }
     if(id==='water'){
-      for(const [angle,drop] of [[1.94,.073],[2.21,.046]]){
-        cloth(angle<2.1?0:1,(u,v)=>[angle+(u-.5)*(.47-.26*v)+v*.45,.383-v*drop,.024+.040*v],12,7,false);
+      for(const sign of [-1,1]){
+        const a=1.05;
+        cloth(sign>0?1:0,(u,v)=>[a+sign*(v*.26+.043)+(u-.5)*(.28-.17*v),.414-v*(sign>0?.154:.129)+u*.014,.048+.048*v],9,6,true);
       }
     }
-    if(id==='thunder'){
-      for(let layer=0;layer<3;layer++){
-        cloth(layer===1?1:0,(u,v)=>[
-          .69+u*4.91,.751-layer*.052-v*(.059+.054*Math.sin(u*Math.PI)+.018*Math.abs(Math.sin(u*6*Math.PI))),
-          .034-layer*.004+.019*v,
-        ],30,6);
+    if(id==='rage'){
+      // The wrap and its tails share the skull pivot, including on inverted poses.
+      const wrap=fabric('belt');
+      const bandMesh=new CylinderGeometry(1,1,1,56,5,true);
+      const {position,uv}=bandMesh.attributes;
+      for(let i=0;i<position.count;i++){
+        const a=(uv.getX(i)-.5)*2*Math.PI;
+        const h=.91+.033*uv.getY(i)+.033*Math.max(0,Math.cos(a));
+        const {point}=garments.surface(a,h,.006,.052);
+        position.setXYZ(i,(point.x-center.x)/size,h-.93,(point.z-center.z)/size);
       }
-      cloth(0,(u,v)=>[Math.PI+(u-.5)*(.98-.70*v),.635-v*(.12+.083*Math.sin(u*Math.PI)),.022],14,7);
-      for(let i=0;i<3;i++){
-        cloth(1,(u,v)=>[Math.PI+(i-1)*.25+(u-.5)*.048+(v<.5?v:-v+.65)*.24,.576-v*.076,.034],3,6);
+      bandMesh.computeVertexNormals();
+      part(bandMesh,wrap,head,[0,.93,0],[1,1,1],[0,0,0],true);
+      part(sphere,0,head,[0,.93,-.067],[.035,.029,.035],[0,0,0],true);
+      for(const sign of [-1,1]){
+        const ribbon=new THREE.PlaneGeometry(1,1,4,16);
+        const p=ribbon.attributes.position;
+        for(let i=0;i<p.count;i++){
+          const v=.5-p.getY(i),u=p.getX(i);
+          p.setXYZ(i,sign*(.156*v+Math.sin(4*v)*.027)+u*.05,-(.052+sign*.021)*v+.036*Math.sin(4*v)-.016*Math.abs(u)*v,-.157*v+.015*Math.sin(v*6));
+        }
+        ribbon.computeVertexNormals();
+        part(ribbon,wrap,head,[0,.93,-.076],[1,1,1],[0,0,0],true);
+      }
+    }
+    if(id==='fistwind'){
+      for(const sign of [-1,1]){
+        cloth(sign===1?1:0,(u,v)=>[Math.PI+sign*(.12+.78*v+.085*Math.sin(v*5))+(u-.5)*(.49-.24*v),.779-(.215+sign*.047)*v+.032*Math.abs(u-.5)*v,
+          .039+.053*Math.sin(v*3.1)+.031*v],10,10);
+      }
+    }
+    const capeLength={metal:.165,wood:.34,rain:.315,thunder:.34,electric:.367}[id];
+    const hasCape=!!capeLength;
+    const long=capeLength>.2;
+    const coat=id==='electric';
+    const edge=coat?.53:id==='wood'?.09:long?.22:.39;
+    const neckline=id==='rage'||id==='fistwind'?.792:.767;
+    if(hasCape)cloth(fabric('mantle'),(u,v)=>{
+      const a=edge+u*(2*Math.PI-2*edge);
+      const front=Math.max(0,Math.cos(a)),rear=Math.max(0,-Math.cos(a));
+      const side=Math.abs(Math.sin(a));
+      const opening=side**6;
+      const top=neckline-.045*front**2;
+      const point=id==='thunder'?.041*rear**12+.038*Math.abs(Math.sin(a*5))*rear:
+        id==='wood'?.038*rear**10-.015*Math.abs(Math.sin(a*6)):
+        id==='rain'?.014*Math.cos(a*10):0;
+      const length=.069+(capeLength-.069)*rear**1.25+point+.05*front*front;
+      const drop=coat? .346-.238*opening+.016*rear:length;
+      const fold=.007*Math.cos(a*12)*v*v;
+      return [a,top-v*drop,.021+.007*Math.sin(v*Math.PI)+v*(.018+.014*rear)+fold];
+    },48,12);
+    if(id==='thunder'){
+      cloth(1,(u,v)=>{
+        const a=.35+u*(Math.PI*2-.7);
+        return [a,.736-.033*Math.max(0,Math.cos(a))**2-v*(.051+.016*Math.cos(a*9)),.035+.013*v];
+      },56,4);
+      for(const sign of [-1,1]){
+        cloth(gilt,(u,v)=>[sign*(.012+.135*Math.sin(Math.PI*v)+u*.046*(1-v)),.651+.069*v,.064],5,9);
+      }
+    }
+    if(id==='earth'){
+      cloth(0,(u,v)=>[Math.PI+(u-.5)*(.98-.28*v),.769-v*(.256+.031*Math.cos((u-.5)*Math.PI*2)),.022],10,8);
+      cloth(fabric('mantle'),(u,v)=>[Math.PI+(u-.5)*(1.72-.51*v),.753-v*(.187+.044*Math.sin(Math.PI*u)),.03],20,8);
+    }
+    if(!coat&&id!=='water'&&id!=='rage'){
+
+      const collar=fabric('collar');
+      cloth(collar,(u,v)=>{
+        const a=u*Math.PI*2,front=Math.max(0,Math.cos(a));
+        return [a,neckline+.017-.04*front**2-v*(.049+.01*front),.011+.031*Math.sin(v*Math.PI)+.021*v];
+      },36,5);
+      for(const [color,radius,depth] of [[gilt,.029,.054],[id==='wood'||id==='fistwind'?gem:0,.019,.06]]){
+        cloth(color,(u,v)=>[(u-.5)*10*radius*Math.sin(v*Math.PI),neckline-.052+radius*Math.cos(v*Math.PI),depth],10,6);
       }
     }
     if(id==='electric'){
       for(const sign of [-1,1]){
-        cloth(0,(u,v)=>{
-          const armOpening=Math.exp(-((u-.40)**2)/.014);
-          const shoulder=.708-.128*armOpening;
-          const hem=.388+.106*armOpening;
-          return [sign*(.58+u*(2.56-.26*v)),THREE.MathUtils.lerp(shoulder,hem,v),.033+.020*v];
-        },32,10);
-        cloth(1,(u,v)=>[sign*(.59+(u-.5)*.16+v*.06),.702-v*.129,.046],8,6);
-        cloth(0,(u,v)=>[sign*(.69+u*.18),.466-v*.046,.057],7,5);
+        cloth(2,(u,v)=>[sign*(.53+u*.105),.727-v*.302,.056],5,10);
+        cloth(1,(u,v)=>[sign*(.535+u*.24*(1-v)),.718-v*.125,.059],6,6);
       }
-      for(let i=0;i<13;i++){
-        const angle=i/13*Math.PI*2;
-        const radius=.112+.013*(i%3);
-        part(sphere,0,head,[Math.cos(angle)*radius,1.007+Math.sin(angle)*.062,-.057+(i%2)*.083],
-          [.075,.076+(i%3)*.008,.076],[0,angle,angle],true);
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        part(sphere,0,head,[Math.cos(a)*.125,.996+Math.sin(a)*.047,-.045+.084*Math.sin(a)],
+          [.068,.071,.073],[0,a,a],true);
       }
-      part(sphere,0,head,[0,1.058,-.044],[.119,.105,.098],[0,0,0],true);
+      part(sphere,0,head,[0,1.041,-.036],[.138,.107,.125],[0,0,0],true);
+      for(let i=0;i<16;i++){
+        const a=i*Math.PI/8;
+        const curl=hairLock(i);
+        part(curl,0,head,[Math.cos(a)*.121,1.01+.022*Math.sin(a*3),-.027+Math.sin(a)*.113],
+          [1,1,1],[0,-a,0],true);
+      }
+      part(torus,2,head,[0,.971,.02],[.153,.156,.086],[Math.PI/2,0,0],true);
+      part(band,2,head,[0,.987,.127],[.011,.055,.011],[0,0,Math.PI/2],true);
     }
     if(id==='rain'){
-      const hatRotation=new THREE.Euler(-.20,0,-.08);
-      const brim=new Vector3(0,.987,-.010).add(new Vector3(0,0,.063).applyEuler(hatRotation));
-      const crown=brim.clone().add(new Vector3(0,.078,0).applyEuler(hatRotation));
-      const rimRotation=new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(hatRotation)
+      const straw=fabric('hat');
+      const tilt=[-.205,0,-.075];
+      const pos=new Vector3(0,1.009,.034);
+      const crown=part(wovenHat,straw,head,pos.toArray(),[.235,.126,.218],tilt,true);
+      const brim=pos.clone().add(new Vector3(0,-.060,0).applyEuler(crown.rotation));
+      const rot=new THREE.Euler().setFromQuaternion(crown.quaternion.clone()
         .multiply(new THREE.Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.PI/2)));
-      part(wovenHat,1,head,crown.toArray(),[.202,.151,.181],hatRotation.toArray().slice(0,3),true);
-      part(torus,1,head,brim.toArray(),[.200,.179,.033],rimRotation.toArray().slice(0,3),true);
-      cloth(0,(u,v)=>[.54+u*5.2,.745-v*(.09+.205*Math.sin(u*Math.PI)**.8),.035+.022*v+.010*Math.sin(u*2*Math.PI)**2],32,9);
-      cloth(1,(u,v)=>[.55+u*5.18,.744-(.94+v*.023)*(.09+.205*Math.sin(u*Math.PI)**.8),.057+.010*Math.sin(u*2*Math.PI)**2],30,2);
-      cloth(1,(u,v)=>[
-        .64+(u-.5)*.18*Math.sin(v*Math.PI),
-        .694+.018*Math.cos(v*Math.PI),
-        .052,
-      ],10,7);
+      part(new TorusGeometry(1,.028,7,56),1,head,brim.toArray(),[.233,.217,.19],rot.toArray().slice(0,3),true);
+      for(let j=0;j<5;j++){
+        const a=j*Math.PI*.4;
+        part(sphere,0,head,[.154+.024*Math.cos(a),.979+.022*Math.sin(a),.14-.012*Math.cos(a)],
+          [.021,.016,.015],[0,.3,a],true);
+      }
+      part(sphere,gilt,head,[.159,.98,.151],[.015,.015,.015],[0,0,0],true);
+    }
+    // Consolidate all rigid ornament pieces on the same bone and material.
+    const batches=new Map();
+    for(const mesh of parts){
+      if(mesh.isSkinnedMesh)continue;
+      const key=mesh.parent.uuid+mesh.material.uuid;
+      if(!batches.has(key))batches.set(key,[]);
+      batches.get(key).push(mesh);
+    }
+    for(const meshes of batches.values()){
+      if(meshes.length<2)continue;
+      const first=meshes[0],parent=first.parent;
+      const geometry=mergeGeometries(meshes.map(mesh=>{
+        mesh.updateMatrix();
+        const geo=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
+        return geo.applyMatrix4(mesh.matrix);
+      }));
+      for(const mesh of meshes){
+        mesh.removeFromParent();parts.splice(parts.indexOf(mesh),1);
+      }
+      const merged=new Mesh(geometry,first.material);
+      parent.add(merged);register(merged);
     }
   }
   garments.dispose();

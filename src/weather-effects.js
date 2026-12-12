@@ -1,3 +1,4 @@
+import {skyStrike,arcRibbon} from './arc-effects.js';
 import * as THREE from 'three';
 import {electricChainStage} from './elemental-ultimates.js';
 
@@ -7,38 +8,93 @@ function createThunderMarker(){
  shape.lineTo(-.17,-.5);shape.lineTo(.36,.13);shape.lineTo(.06,.13);shape.closePath();
  const material=new THREE.ShaderMaterial({
   uniforms:{tint:{value:new THREE.Color()},size:{value:.33}},
-  vertexShader:`uniform float size; void main(){
+  vertexShader:`varying vec2 facet;uniform float size; void main(){
+   facet=position.xy;
    vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
    gl_Position=projectionMatrix*(center+vec4(position.xy*size,0.,0.));
   }`,
-  fragmentShader:`uniform vec3 tint; void main(){
-   gl_FragColor=vec4(tint,1.);
+  fragmentShader:`varying vec2 facet;uniform vec3 tint; void main(){
+   float cut=smoothstep(-.014,.014,facet.x-.24*facet.y);
+   float glint=exp(-abs(facet.x-.24*facet.y)*36.);
+   gl_FragColor=vec4(tint*(.78+.29*cut+.39*facet.y)+vec3(glint*.44*max(tint.r-.25,0.)),1.);
    #include <colorspace_fragment>
   }`,
   depthWrite:false,side:THREE.DoubleSide,
  });
  const marker=new THREE.Mesh(new THREE.ShapeGeometry(shape),material);
  marker.name='thunder-target-marker';
+ const border=material.clone();
+ border.uniforms.tint.value.set('#382843');
+ const outline=new THREE.Mesh(marker.geometry,border);
+ outline.frustumCulled=false;outline.renderOrder=1;marker.renderOrder=2;marker.add(outline);
  marker.visible=false;marker.frustumCulled=false;
  return marker;
 }
 
-const rainVertex=`
- uniform float age;
- varying float depthFade;
- void main(){
-  float y=5.8*fract(position.y-age*(1.45+.3*position.y));
-  gl_Position=projectionMatrix*modelViewMatrix*vec4(position.x,y,position.z,1.);
-  gl_PointSize=9.;
-  depthFade=smoothstep(0.,.4,y)*(1.-smoothstep(4.8,5.8,y));
- }`;
-const rainFragment=`
- varying float depthFade;
- void main(){
-  vec2 p=gl_PointCoord-.5;
-  float body=(1.-smoothstep(.035,.14,abs(p.x-p.y*.18)))*(1.-smoothstep(.23,.5,abs(p.y)));
-  gl_FragColor=vec4(.65,.85,1.,body*depthFade*.62);
- }`;
+// Each instance falls, hits the ground, then expands into a ripple at the same point.
+function rainField(root){
+ const rain=new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+  uniforms:{age:{value:0},radius:{value:1}},transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
+  vertexShader:`
+   uniform float age,radius;
+   varying vec2 p;varying float phase,weight;
+   float hash(float n){return fract(sin(n*13.71)*43758.545);}
+   void main(){
+    float id=float(gl_InstanceID)+1.;
+    float t=age*(.97+hash(id)*.32)+hash(id+91.);
+    float seed=id+floor(t)*1523.;
+    float a=hash(seed+37.)*6.283185;
+    vec2 ground=vec2(cos(a),sin(a))*sqrt(hash(seed+113.))*radius;
+    phase=fract(t);weight=.45+.55*hash(seed+213.);
+    p=position.xy;
+    vec4 c=modelViewMatrix*vec4(ground.x,.033,ground.y,1.);
+    if(phase<.66){
+     float y=(1.-phase/.66)*6.;
+     vec3 slope=mat3(modelViewMatrix)*vec3(.092+.036*sin(age*2.+ground.y),1.,.033);
+     vec2 lateral=vec2(-slope.y,slope.x)/max(length(slope.xy),.001);
+     c.xyz+=slope*(y+p.y*min(y,.19*weight));
+     c.xy+=lateral*p.x*.018;
+     weight*=1.-smoothstep(4.3,6.,y);
+    }else{
+     c.xyz+=mat3(modelViewMatrix)*vec3(p.x,0.,p.y)*(.09+.17*weight);
+    }
+    gl_Position=projectionMatrix*c;
+   }`,
+  fragmentShader:`
+   varying vec2 p;varying float phase,weight;
+   void main(){
+    float intensity;
+    if(phase<.66){
+     intensity=exp(-p.x*p.x*5.)*(1.-smoothstep(.16,1.,abs(p.y+.19)))*.86;
+    }else{
+     float t=(phase-.66)/.34,r=length(p);
+     float d=abs(r-.1-.84*t);
+     float rim=1.-smoothstep(.006,.035+fwidth(r)*.76,d);
+     intensity=(rim*.84+exp(-r*r*25.)*exp(-12.*t))*pow(1.-t,1.55);
+    }
+    gl_FragColor=vec4(.71,.91,1.,intensity*weight);
+   }`
+ }),1250);
+ const sheen=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+  uniforms:rain.material.uniforms,transparent:true,depthWrite:false,
+  vertexShader:`uniform float radius;varying vec2 p;
+   void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x*radius,.022,-p.y*radius,1.);}`,
+  fragmentShader:`varying vec2 p;uniform float age;
+   void main(){
+    float r=length(p);
+    float flow=sin(p.y*31.+age*2.+3.*sin(9.*p.x-age)+sin(14.*p.y+age));
+    float a=atan(p.y,p.x+.00001);
+    float rim=exp(-abs(.98-r+.004*flow)*68.);
+    rim+=.63*exp(-abs(.93-r+.008*flow)*92.)*smoothstep(.15,.94,sin(a*8.-age*4.));
+    rim+=.51*exp(-abs(.88-r+.012*flow)*83.)*smoothstep(.36,.91,cos(a*11.+age*3.));
+    float glint=pow(max(0.,flow),8.)*(.5+.5*sin(13.*p.x+age*3.));
+    gl_FragColor=vec4(.32,.69,.9,(.068+.11*glint+.33*rim)*(1.-smoothstep(.97,1.,r)));
+   }`
+ }));
+ sheen.renderOrder=-1;rain.add(sheen);
+ rain.name='rain-streaks-and-ripples';rain.visible=false;rain.frustumCulled=false;root.add(rain);
+ return rain;
+}
 
 export function createWeatherEffects(scene){
  const root=new THREE.Group();
@@ -54,35 +110,31 @@ export function createWeatherEffects(scene){
   color:blue,side:THREE.DoubleSide,transparent:true,depthWrite:false,opacity:.48,
  }));
  edge.rotation.x=-Math.PI/2;edge.visible=false;root.add(edge);
- const drops=new THREE.BufferGeometry(),points=[];
- for(let i=0;i<850;i++){
-  const radius=Math.sqrt((i+.5)/850),angle=i*2.399963;
-  points.push(radius*Math.cos(angle),((i*137)%853)/853,radius*Math.sin(angle));
- }
- drops.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
- const rain=new THREE.Points(drops,new THREE.ShaderMaterial({
-  vertexShader:rainVertex,fragmentShader:rainFragment,uniforms:{age:{value:0}},transparent:true,depthWrite:false,
- }));
- rain.frustumCulled=false;rain.visible=false;root.add(rain);
- const segments=10;
+ const segments=18;
  const boltGeometry=new THREE.BufferGeometry();
  const positions=new THREE.BufferAttribute(new Float32Array(48*segments*2*3),3).setUsage(THREE.DynamicDrawUsage);
  boltGeometry.setAttribute('position',positions);
  const additive={transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false};
  const bolts=new THREE.LineSegments(boltGeometry,new THREE.LineBasicMaterial({color:'#f2e8ff',...additive}));
  bolts.frustumCulled=false;bolts.visible=false;root.add(bolts);
- const handGlow=new THREE.Mesh(new THREE.IcosahedronGeometry(.095,1),new THREE.MeshBasicMaterial({
-  color:'#d9d1ff',opacity:.83,...additive,
+ const handGlow=new THREE.Mesh(new THREE.PlaneGeometry(.69,.69),new THREE.ShaderMaterial({
+  ...additive,uniforms:{tint:{value:new THREE.Color()},phase:{value:0}},
+  vertexShader:`varying vec2 p;void main(){p=uv*2.-1.;vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.);c.xy+=position.xy;gl_Position=projectionMatrix*c;}`,
+  fragmentShader:`uniform vec3 tint;uniform float phase;varying vec2 p;void main(){
+   float r=length(p),core=exp(-r*r*36.);
+   float a=atan(p.y,p.x+.0001);
+   float spark=pow(abs(cos(3.*a+phase)),38.)*exp(-r*4.);
+   float corona=exp(-abs(r-.35-.046*sin(a*8.-phase*3.)-.023*sin(a*17.+phase))*48.);
+   gl_FragColor=vec4(mix(tint,vec3(1.),core),core+.7*exp(-r*r*6.)+.52*corona+spark);
+   #include <colorspace_fragment>
+  }`,
  }));
  handGlow.visible=false;root.add(handGlow);
- const chainTube=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,6),
-  new THREE.MeshBasicMaterial({opacity:.8,...additive}),positions.count/2);
- chainTube.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
- chainTube.count=0;
- chainTube.frustumCulled=false;chainTube.visible=false;root.add(chainTube);
+ const chainTube=arcRibbon(root,positions.count/2);
+ const rain=rainField(root);
+ const sky=skyStrike(root,'#7343ff');
  const colors=['#ffffff','#ffe22d','#ff8c21','#ff3626'].map(value=>new THREE.Color(value));
- const chainColor=new THREE.Color(),boltWidth=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
- const tubePoint=new THREE.Object3D(),a=new THREE.Vector3(),b=new THREE.Vector3();
+ const chainColor=new THREE.Color();
  const source=new THREE.Vector3(),destination=new THREE.Vector3();
  const start=new THREE.Vector3(),end=new THREE.Vector3(),last=new THREE.Vector3(),next=new THREE.Vector3();
  let strike=null,vertices=0;
@@ -92,8 +144,9 @@ export function createWeatherEffects(scene){
   for(let i=1;i<=segments;i++){
    next.copy(start).lerp(end,i/segments);
    if(i<segments){
-    const phase=i*14.48+index*5.8+Math.floor(time*32)*2.83;
-    next.x+=Math.sin(phase)*.14*power;next.y+=Math.cos(phase*.79)*.11*power;next.z+=Math.sin(phase*1.29)*.14*power;
+    const phase=i*19.73+index*5.8+Math.floor(time*19)*2.83;
+    const size=power*Math.sin(Math.PI*i/segments);
+    next.x+=Math.sin(phase)*.116*size;next.y+=Math.cos(phase*.79)*.099*size;next.z+=Math.sin(phase*1.29)*.117*size;
    }
    positions.setXYZ(vertices++,last.x,last.y,last.z);
    positions.setXYZ(vertices++,next.x,next.y,next.z);
@@ -101,7 +154,7 @@ export function createWeatherEffects(scene){
   }
  }
  return {clear(){
-  strike=null;edge.visible=rain.visible=bolts.visible=handGlow.visible=chainTube.visible=thunderMarker.visible=false;
+  strike=null;sky.visible=edge.visible=rain.visible=bolts.visible=handGlow.visible=chainTube.visible=thunderMarker.visible=false;
  },update(effect,time,events,hand){
   const raining=effect?.id==='rain',target=effect?.id==='thunder'?effect.target:null;
   thunderMarker.visible=Boolean(target?.alive&&effect.strikes<effect.stats.multipliers.length);
@@ -109,11 +162,12 @@ export function createWeatherEffects(scene){
    const warning=THREE.MathUtils.smoothstep(thunderWarningDuration-(effect.nextTick-time),0,thunderWarningDuration);
    thunderMarker.position.set(target.x,(target.height??0)+(target.uiHeight??1.76)+.65+Math.sin(time*5)*.035,target.z);
    thunderMarker.material.uniforms.tint.value.copy(markerYellow).lerp(markerRed,warning);
-   thunderMarker.material.uniforms.size.value=.33+.21*warning;
+   thunderMarker.material.uniforms.size.value=.36+.21*warning;
+   thunderMarker.children[0].material.uniforms.size.value=thunderMarker.material.uniforms.size.value+.085;
   }
   rain.visible=raining;edge.visible=raining||Boolean(target?.alive);
   if(raining){
-   rain.position.set(effect.x,0,effect.z);rain.scale.set(effect.stats.radius,1,effect.stats.radius);
+   rain.position.set(effect.x,0,effect.z);rain.material.uniforms.radius.value=effect.stats.radius;
    rain.material.uniforms.age.value=time-effect.start;
    edge.position.set(effect.x,.027,effect.z);edge.scale.setScalar(effect.stats.radius);
    edge.material.color.copy(blue);edge.material.opacity=.48;
@@ -131,7 +185,8 @@ export function createWeatherEffects(scene){
   handGlow.visible=electric&&Boolean(hand);
   if(handGlow.visible){
    hand.getWorldPosition(start);handGlow.position.copy(start);
-   handGlow.material.color.copy(chainColor);
+   handGlow.material.uniforms.phase.value=time*(5+intensity*3);
+   handGlow.material.uniforms.tint.value.copy(chainColor);
    handGlow.scale.setScalar(.85+intensity*.38+.26*Math.sin(time*(30+intensity*8)));
    for(let index=0;index<effect.links.length&&vertices<positions.count;index++){
     const actor=effect.links[index];
@@ -149,35 +204,18 @@ export function createWeatherEffects(scene){
     start.copy(destination);
    }
   }
-  const thickness=.006+intensity*.0075;
-  chainTube.count=vertices/2;
-  chainTube.visible=chainTube.count>0;
-  if(chainTube.visible){
-   chainTube.material.color.copy(chainColor);
-   for(let i=0;i<chainTube.count;i++){
-    a.fromBufferAttribute(positions,i*2);b.fromBufferAttribute(positions,i*2+1);
-    boltWidth.subVectors(b,a);
-    tubePoint.position.copy(a).lerp(b,.5);
-    tubePoint.scale.set(thickness,boltWidth.length()+thickness,thickness);
-    tubePoint.quaternion.setFromUnitVectors(up,boltWidth.normalize());
-    tubePoint.updateMatrix();chainTube.setMatrixAt(i,tubePoint.matrix);
-   }
-   const matrices=chainTube.instanceMatrix;
-   matrices.clearUpdateRanges();matrices.addUpdateRange(0,chainTube.count*matrices.itemSize);
-   matrices.needsUpdate=true;
-  }
-  const flash=strike&&time-strike.at<.24;
-  if(flash){
-   start.set(strike.x+.8,8,strike.z+.5);end.set(strike.x,Math.max(.4,strike.height*.57),strike.z);
-   addBolt(time,11);start.x-=.42;addBolt(time,12);start.z-=.53;addBolt(time,13);
+  chainTube.userData.draw(positions.array,vertices/2,chainColor,.069+.027*intensity,.76+.07*intensity);
+  sky.visible=Boolean(strike&&time-strike.at<.32);
+  if(sky.visible){
+   sky.position.set(strike.x,Math.max(.4,(strike.height??1)*.57),strike.z);
+   sky.userData.pulse(time-strike.at,time);
   }else strike=null;
   bolts.visible=vertices>0;
-  bolts.material.color.copy(electric?chainColor:colors[0]);
-  if(!electric)bolts.material.color.set('#f2e8ff');
+  bolts.material.color.copy(chainColor);
   if(vertices){
    positions.clearUpdateRanges();positions.addUpdateRange(0,vertices*positions.itemSize);
    positions.needsUpdate=true;boltGeometry.setDrawRange(0,vertices);
   }
-  bolts.material.opacity=flash?Math.max(.3,1-(time-strike.at)/.24):.94;
+  bolts.material.opacity=.55;
  }};
 }

@@ -31,6 +31,22 @@ export function createGuardEffect(scene) {
         '#include <color_fragment>','#include <color_fragment>\ndiffuseColor.a*=vShieldFade;');
     };
   }
+  const shieldCompile=faceMaterial.onBeforeCompile;
+  faceMaterial.onBeforeCompile=shader=>{
+    shieldCompile(shader);
+    shader.vertexShader='varying vec2 emblem;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nemblem=position.xy;');
+    shader.fragmentShader='varying vec2 emblem; uniform vec3 shieldMotion;\n'+shader.fragmentShader.replace(
+      'diffuseColor.a*=vShieldFade;',`
+      float radius=length(emblem),a=atan(emblem.y,emblem.x+.00001);
+      float mark=abs(emblem.x)*1.43+abs(emblem.y);
+      float etched=exp(-abs(mark-.142)*180.)+.8*exp(-abs(radius-.195)*196.);
+      float spokes=smoothstep(.89,1.,cos(12.*a))*smoothstep(.16,.22,radius);
+      float sweep=exp(-abs(emblem.x+.46*emblem.y+.38-shieldMotion.x*6.)*22.);
+      float core=exp(-mark*14.);
+      diffuseColor.rgb+=vec3(.65,.57,.42)*(sweep+etched+core);
+      diffuseColor.a=min(1.,diffuseColor.a*.71+.57*etched+.24*spokes+.6*sweep+core)*vShieldFade;`);
+  };
   const face=new THREE.Mesh(new THREE.ShapeGeometry(shape,20),faceMaterial);face.renderOrder=3;group.add(face);
   const rim=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(shape.getPoints(32)),rimMaterial);rim.position.z=.002;rim.renderOrder=4;group.add(rim);
   const inner=rim.clone();inner.scale.setScalar(.84);group.add(inner);

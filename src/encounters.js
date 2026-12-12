@@ -12,6 +12,7 @@ export const ENCOUNTERS=new Map([
   ...Object.entries(FORMATIONS).map(([id,members])=>[id,{id,kind:'monster',name:members.map(id=>MONSTER_STATS[id].name).join(' + '),members,stats:MONSTER_STATS[members[0]]}]),
   ['samurai',{id:'samurai',kind:'boss',stats:SAMURAI_STATS,update:updateSamurai,beforeUpdate:updateSamuraiPhase}],
 ]);
+export const SELECTABLE_ENCOUNTERS=[...ENCOUNTERS.values()].filter(encounter=>encounter.members||encounter.stats.standalone!==false);
 const actorTypes={monster:Mob,elite:Mob};
 export const actorTypeFor=encounter=>encounter.Actor??actorTypes[encounter.kind]??Monster;
 export function encounterFor(id){return ENCOUNTERS.get(id)??ENCOUNTERS.get('practice');}
