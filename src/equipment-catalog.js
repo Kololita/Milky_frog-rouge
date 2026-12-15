@@ -14,7 +14,7 @@ export const EQUIPMENT=[
  {id:'drain',slot:'skill',rarity:'blue',name:'汲能',description:'失去最大生命30%，30秒每秒获得3能量',icon:'drain'},
  {id:'focus',slot:'skill',rarity:'blue',name:'聚能',description:'消耗35能量，获得一次金光',icon:'focus'},
  {id:'rage',slot:'ultimate',rarity:null,droppable:false,name:'狂暴',profession:'火之蛙',icon:'rage',
-  get description(){const s=RAGE_STATS,pct=n=>Math.round(n*100);return `消耗${s.energyCost}能量，狂暴持续${s.duration}秒。期间获得霸体，拳掌变为火属性，攻击速度提高${pct(s.attackSpeed-1)}%，攻击间隔缩短${pct(1-s.attackInterval)}%。每次攻击命中回复${pct(s.onHitHealRatio)}%最大生命。`;}},
+  get description(){const s=RAGE_STATS,pct=n=>Math.round(n*100);return `消耗${s.energyCost}能量，狂暴持续${s.duration}秒。期间获得霸体，绷住不会低于1点，拳掌变为火属性，攻击速度提高${pct(s.attackSpeed-1)}%，攻击间隔缩短${pct(1-s.attackInterval)}%。每次攻击命中回复${pct(s.onHitHealRatio)}%最大生命。`;}},
  {id:'fistwind',slot:'ultimate',rarity:null,droppable:false,name:'拳风',profession:'风之蛙',icon:'fistwind',
   get description(){return `消耗${FISTWIND_ENERGY_COST}能量，形成持续${FISTWIND_STATS.duration}秒的风场，反弹可格挡的弹体。拳掌引出劲风，追加${FISTWIND_STATS.multiplier}倍伤害并轻推目标。`;}},
  ...Object.entries(ELEMENTAL_ULTIMATES).map(([id,{name,profession,accent}])=>({

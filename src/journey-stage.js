@@ -168,11 +168,12 @@ function shrineProps(scene){
     for(const h of [.07,.53])b.part(gold,new T.CylinderGeometry(.12,.12,.095,8),x,y-h,z);
     b.part(wood,new T.CylinderGeometry(.014,.035,.21,6),x,y-.67,z);
    }
-   for(const side of [-1,1]){
-    floorShade(group,side*2.23,0,1.53,.76);
-    for(const x of [-.72,.72])b.box(gold,.085,.2,.7,side*2.23+x,.54,0);
-    b.box(wood,1.9,.18,.68,side*2.23,.54,0,.055);
-    for(const x of [-.67,.67])b.box(ink,.18,.5,.47,side*2.23+x,.25,0);
+   group.userData.benches=[-2.23,2.23];
+   for(const bench of group.userData.benches){
+    floorShade(group,bench,0,1.53,.76);
+    for(const x of [-.72,.72])b.box(gold,.085,.2,.7,bench+x,.54,0);
+    b.box(wood,1.9,.18,.68,bench,.54,0,.055);
+    for(const x of [-.67,.67])b.box(ink,.18,.5,.47,bench+x,.25,0);
    }
    for(let i=0;i<12;i++)b.part(ink,new T.DodecahedronGeometry(.255),Math.cos(i*tau/12)*.86,.14,Math.sin(i*tau/12)*.86);
    for(let i=0;i<5;i++)b.part(wood,new T.CylinderGeometry(.105,.13,1.54,8).rotateZ(.99).rotateY(i*tau/5),0,.4,0);
@@ -275,6 +276,7 @@ export function createJourneyStage(app,asset){
   return {...board,mark,ring,pool};
  });
  const hud=document.createElement('div');hud.className='journey-hud';app.append(hud);hud.hidden=true;
+ const prompt=document.createElement('div');prompt.className='interaction-prompt';hud.append(prompt);
  const back=document.createElement('button');hud.append(back);
  back.textContent='返回职业';back.type='button';
  let origin,reveal=1;
@@ -305,6 +307,16 @@ export function createJourneyStage(app,asset){
   origin=null;
   next.player.rotation.y=Math.PI;
  }
+ function sit(){
+  if(state?.type!=='rest'||state.seated)return;
+  held.clear();prompt.hidden=true;
+  const {player}=state;
+  const bench=props.rest.userData.benches[Number(player.position.x>0)];
+  state.seated={bench,age:0};
+  // Match the clip's seated hip height to the 0.63 m bench top.
+  player.position.set(bench,.455,props.rest.position.z+.14);
+  player.rotation.y=-Math.sign(bench)*.18;
+ }
  function canInteract(pos){
   return Math.hypot(Math.max(0,Math.abs(pos.x)-(state.type==='shop'?2.4:1)),pos.z+1.7)<3.5;
  }
@@ -315,7 +327,7 @@ export function createJourneyStage(app,asset){
   t+=dt;stars.rotation.y=t*.036;stars.position.y=.2*Math.sin(t*.54);
   const dx=+held.has('KeyD')-held.has('KeyA'),dz=+held.has('KeyS')-held.has('KeyW');
   const speed=Math.hypot(dx,dz),boon=type==='boon',exit=type==='exit';
-  const moving=!locked&&speed>0;
+  const moving=!state.seated&&!locked&&speed>0;
   const startX=pos.x,startZ=pos.z;
   if(moving){
    const step=dt*(held.has('ShiftLeft')?5.6:3.6)/speed;
@@ -357,17 +369,26 @@ export function createJourneyStage(app,asset){
    if(god.spirit.visible)god.animate(t,dt,T.MathUtils.smoothstep(reveal,0,1));
    gates.update(t,T.MathUtils.smoothstep(reveal,0,.84));
   }
+  const action=state.seated?'':exit?(gates.nearest(pos)?'进入传送门':''):state.interact&&canInteract(pos)?({shop:'进入商店',rest:'休息',event:'查看事件'}[type]??'交互'):'';
+  prompt.hidden=!action;
+  if(action&&prompt.textContent!=='按 E '+action)prompt.textContent='按 E '+action;
   camera.aspect=aspect;
   const factor=Math.max(1,1.53/aspect);
-  camera.position.set(0,7.6*factor,13.15*factor);
-  camera.lookAt(0,boon?1.65:1.03+.62*(1-T.MathUtils.smoothstep(reveal,0,1)),0);camera.updateProjectionMatrix();
+  const seat=state.seated;
+  if(seat)seat.age+=dt;
+  const blend=seat?T.MathUtils.smoothstep(seat.age,0,.6):0;
+  const focusX=(seat?.bench??0)*blend;
+  camera.position.set(focusX, factor*(7.6-4.45*blend),13.15*factor*(1-blend)+(5.6*factor+pos.z)*blend);
+  const baseY=boon?1.65:1.03+.62*(1-T.MathUtils.smoothstep(reveal,0,1));
+  camera.lookAt(focusX*.79,baseY+(1.65-baseY)*blend,pos.z*blend);
+  camera.updateProjectionMatrix();
   return pos.x!==startX||pos.z!==startZ;
  }
- return {scene,camera,show,close,update,ready:textures.ready(),get state(){return state;},
+ return {scene,camera,show,close,update,sit,ready:textures.ready(),get state(){return state;},
   pause(){held.clear();},
   key(code,down,repeat){
    if(!down){held.delete(code);return;}
-   if(!state||locked||repeat)return;
+   if(!state||state.seated||locked||repeat)return;
    if(code==='KeyE'){
     const {player,type,interact,go}=state;
     if(type==='exit'){

@@ -14,6 +14,7 @@ import {equipmentBonuses,normalizeEquipmentLoadout} from './equipment.js';
 import {STARTING_LOADOUT} from './equipment-catalog.js';
 import {resolveEquipment,equipmentSkillStats} from './equipment-rolls.js';
 import {POTION_STATS} from './battle-values.js';
+import {updateGroundPulses} from './induction.js';
 import {attackHeight,forwardAttackCapsule,overlapsForwardCapsule,overlapsHeight} from './attack-volume.js';
 import {encounterFor,actorTypeFor} from './encounters.js';
 import {BACK_THROW,RAIN_BACK_THROW_CARRY,canBackThrow,sampleBackThrow,throwRecovery} from './back-throw.js';
@@ -406,6 +407,7 @@ export class Battle {
     p.energy-=cost;
     if(id==='rage'){
       p.rageUntil=this.time+RAGE_STATS.duration;
+      p.pose=Math.max(1,p.pose);
       this.emit('rageStarted',{duration:RAGE_STATS.duration});
     }else if(id==='fistwind'){
       p.fistwindUntil=this.time+FISTWIND_STATS.duration;
@@ -437,12 +439,13 @@ export class Battle {
   }
   beginRage(){return this.beginUltimate();}
   stunEnemy(enemy,duration){
-    if(!enemy.alive)return;
+    if(enemy.field||!enemy.alive)return;
     if(enemy.state==='transition'&&!enemy.transitionHit)enemy.pendingPhase=enemy.transitionTo;
     if(enemy.state==='rising'){
       enemy.throwVisual=null;
       enemy.backThrowImmuneUntil=this.time+BACK_THROW.regrabProtection;
     }
+    enemy.circuit?.onStun(this.enemyTime,enemy.health);
     enemy.state='dazed';enemy.elapsed=0;enemy.dazeUntil=Math.max(enemy.dazeUntil,this.enemyTime+duration);
     enemy.move=null;enemy.sequence=null;enemy.comboQueue=null;enemy.plannedMove=null;enemy.counterPending=null;
     enemy.repeatQueued=null;enemy.repeatRemaining=0;enemy.linkRecovery=false;
@@ -632,6 +635,7 @@ export class Battle {
     return this.playerResistanceMultiplier(element,time)*this.playerResistanceMultiplier(delivery,time)*talent*(this.potionCapacity>0&&this.player.potions===this.potionCapacity?this.talent('fullFlasks'):1);
   }
   damageEnemy(enemy,damage,{label,impactLevel,origin,source='attack',strong=impactLevel>=2,credited=true,ignoreReduction=false,delivery='melee',element='normal',attackStart=origin,punch=false}){
+    if(enemy.field)return 0;
     const before=enemy.health;
     const rain=this.rainAt(enemy),reduction=ignoreReduction?1:enemy.damageTakenMultiplier??1;
     const parts=credited&&source!=='reflectedProjectile'?playerDamageComponents(damage,element,this.passives):[{element,amount:damage}];
@@ -750,6 +754,7 @@ export class Battle {
       const hitTime=Number.isFinite(origin.impactTime)?origin.impactTime:this.enemyTime;
       const dx=enemy.x-origin.x,dz=enemy.z-origin.z,d=Math.hypot(dx,dz);
       const nx=d>1e-5?dx/d:Math.sin(origin.heading??0),nz=d>1e-5?dz/d:Math.cos(origin.heading??0);
+      enemy.circuit?.onStun(hitTime,enemy.health);
       enemy.state='knockback';enemy.knockStart=hitTime;enemy.knockUntil=hitTime+impact.knockDuration;
       enemy.knockOrigin={x:enemy.x,z:enemy.z};enemy.knockTarget={x:enemy.x+nx*impact.knockback,z:enemy.z+nz*impact.knockback};
       enemy.dazeUntil=enemy.knockUntil+impact.daze;
@@ -811,6 +816,15 @@ export class Battle {
       wave.x+=Math.sin(wave.heading)*step;wave.z+=Math.cos(wave.heading)*step;wave.travel+=step;
       if(this.debugHitboxes)this.emit('debugHitbox',{yMin:wave.yMin,yMax:wave.yMax,owner:'player',shape:'capsule',x:startX,z:startZ,toX:wave.x,toZ:wave.z,radius:WAVE_STATS.radius});
       const dx=wave.x-startX,dz=wave.z-startZ,length2=dx*dx+dz*dz;
+      const shield=targets.find(e=>e.field&&e.field.brokenAt==null);
+      if(shield){
+        const u=length2?clamp(((shield.x-startX)*dx+(shield.z-startZ)*dz)/length2,0,1):0;
+        if(Math.hypot(shield.x-startX-dx*u,shield.z-startZ-dz*u)<1.6+WAVE_STATS.radius){
+          const move={label:'领域反射',kind:'projectile',delivery:'ranged',element:'electric',motionMultiplier:2.25,poseDamage:19,impactLevel:1};
+          this.enemyProjectiles.push({id:++this.nextEnemyProjectileId,owner:shield,move,heading:wave.heading+Math.PI,x:wave.x,z:wave.z,height:1,attackPower:shield.attackPower,speed:WAVE_STATS.speed,radius:WAVE_STATS.radius,range:wave.range,color:'#63cfff',travel:0});
+          wave.travel=wave.range;continue;
+        }
+      }
       wave.valvesHit??=new Set();
       for(const valve of this.coolingValves){if(valve.health<=0||wave.valvesHit.has(valve)||!overlapsHeight(wave,valve,valve.bodyHeight))continue;const u=length2?clamp(((valve.x-startX)*dx+(valve.z-startZ)*dz)/length2,0,1):0;if(Math.hypot(valve.x-startX-dx*u,valve.z-startZ-dz*u)<=WAVE_STATS.radius+valve.radius){wave.valvesHit.add(valve);damageCoolingValve(this,valve,wave.damage);}}
       for(const enemy of targets){
@@ -824,7 +838,7 @@ export class Battle {
     }
     this.waves=this.waves.filter(wave=>wave.travel<wave.range-1e-9);
   }
-  strikePlayer(pose,attack=this.enemyStats,impactLag=0,origin=this.enemy) {
+  strikePlayer(pose,attack=this.enemyStats,impactLag=0,origin=this.enemy,bladeContact=false) {
     if(!isDamagingMove(attack))return;
     const p=this.player,e=this.enemy;
     const hitTime=this.time-Math.max(0,impactLag);
@@ -833,7 +847,7 @@ export class Battle {
     if(fire&&watered(this.coolingValves,pose,this.enemyTime))return;
     const elemental=this.activeElementalUltimate(hitTime)?.id;
     const volume=attackHeight(attack.absoluteHeight?{...origin,height:0}:origin,attack);
-    if(this.debugHitboxes&&!attack.projectile){
+    if(this.debugHitboxes&&!attack.projectile&&!bladeContact){
       const footprint=rectangle?{shape:'rectangle',x:origin.x,z:origin.z,heading:origin.heading,...rectangle}:
         attack.capsuleRadius?forwardAttackCapsule(origin,attack):{x:origin.x,z:origin.z,heading:origin.heading,range:attack.reach,halfAngle:attack.halfAngle};
       this.emit('debugHitbox',{...volume,owner:'enemy',...footprint});
@@ -847,7 +861,7 @@ export class Battle {
         Math.max(0,Math.abs(dx*sine+dz*cosine)-rectangle.length/2))<=PLAYER_STATS.radius:
       attack.capsuleRadius?overlapsForwardCapsule(origin,attack,pose,PLAYER_STATS.radius):
       inAttackArea(origin,origin.heading,pose,attack.reach,attack.halfAngle,PLAYER_STATS.radius);
-    const intersects=inRange&&overlapsHeight(volume,pose,PLAYER_STATS.bodyHeight);
+    const intersects=bladeContact||(inRange&&overlapsHeight(volume,pose,PLAYER_STATS.bodyHeight));
     if(immune&&pose.dodgeName&&intersects){
       if(this.runTalents?.dodge)this.talentDodgeUntil=this.time+4;
       if(this.runTalents?.dodgePose){
@@ -872,7 +886,8 @@ export class Battle {
     const tier=guarding?guardTier(Math.max(0,guardElapsed),guardScale):null;
     const poseDamage=Math.max(0,Number(attack.poseDamage)||0);
     const poseCost=roundDamage(poseDamage*(tier?.poseMultiplier??POSE_STATS.unblockedMultiplier)*(1-.08*(this.passives?.poise??0))*(guarding?this.talent('guard'):1));
-    if(!guarding&&!this.breakLaugh)p.pose=roundDamage(Math.max(0,p.pose-poseCost));
+    const poseFloor=this.isRaging(hitTime)?1:0;
+    if(!guarding&&!this.breakLaugh)p.pose=roundDamage(Math.max(poseFloor,p.pose-poseCost));
     // This per-character ratio can be changed by future buffs, independently of tiers.
     const lateRatio=Number.isFinite(p.lateGuardDamageRatio)?clamp(p.lateGuardDamageRatio,0,1):GUARD_STATS.lateDamageRatio;
     const attacker=Number.isFinite(origin.attackPower)?origin:e;
@@ -883,9 +898,9 @@ export class Battle {
     const chipDamage=tier?.name==='late'?roundDamage(attackDamage*lateRatio*damageTaken):0;
     if(guarding) {
       p.lastGuardHit=hitTime;
-      if(tier.minimumGuard || p.guard>=poseCost) {
+      if(poseFloor || tier.minimumGuard || p.guard>=poseCost) {
         const before=p.guard;
-        p.guard=roundDamage(Math.max(tier.minimumGuard??0,p.guard-poseCost));
+        p.guard=roundDamage(Math.max(poseFloor,tier.minimumGuard??0,p.guard-poseCost));
         this.absorbPlayerDamage(chipDamage,true,damageType.element);if(chipDamage>0)this.applyPlayerStatus(statusOnHit);
         const perfect=tier.name==='perfect';
         if(perfect&&this.passives?.mirrorReturn&&p.health>0)p.shield+=GEAR.mirrorShield;
@@ -1004,7 +1019,10 @@ export class Battle {
     const current=distance(this.groupAggressor),next=distance(nearest);
     if(nearest!==this.groupAggressor&&this.enemyTime-this.groupAggroChangedAt>=1&&current-next>=1.5&&next<current*.65){this.groupAggressor=nearest;this.groupAggroChangedAt=this.enemyTime;}
   }
-  get movementObstacles(){return this.enemies.concat(this.sceneryColliders??[]);}
+  get movementObstacles(){
+    if(this.enemy?.field)return this.enemy.field.brokenAt==null&&this.enemy.elapsed>.68?this.enemy.field.mirrors:[];
+    return this.enemies.concat(this.sceneryColliders??[]);
+  }
   isGroupAggressor(enemy){return !this.groupAggressor?.alive||enemy===this.groupAggressor;}
   canEnemyChase(enemy,distance){
     return this.isGroupAggressor(enemy)||(enemy.stats.combatRole!=='ranged'&&distance<=MOB_RULES.groupMeleeChaseRange);
@@ -1021,6 +1039,8 @@ export class Battle {
     const origin={x:this.enemy.x,z:this.enemy.z};
     const movementRate=walkingEnemyStates.has(this.enemy.state)?this.enemyMovementRate(this.enemy):1;
     this.enemy.update(this,worldDt,pose);
+    if(this.enemy.groundPulses||this.enemy.move?.motion==='fold')updateGroundPulses(this,this.enemy,pose);
+    if(this.enemy.field)return;
     if(this.rootedEnemy(this.enemy)){this.enemy.x=origin.x;this.enemy.z=origin.z;this.enemy.moving=false;return;}
     if(movementRate!==1){
       this.enemy.x=origin.x+(this.enemy.x-origin.x)*movementRate;
@@ -1036,10 +1056,11 @@ export class Battle {
   separation(pose) {
     if(!this.enabled || this.backThrow || this.earthRoll || pose.rolling || pose.height>.8)return {x:0,z:0};
     let x=pose.x,z=pose.z;
-    for(let pass=0;pass<3;pass++)for(const enemy of this.enemies){
+    const bodies=this.enemy?.field?this.movementObstacles:this.enemies;
+    for(let pass=0;pass<3;pass++)for(const enemy of bodies){
       if(enemy.health<=0||['thrown','down'].includes(enemy.state))continue;
       const dx=x-enemy.x,dz=z-enemy.z,d=Math.hypot(dx,dz),radius=PLAYER_STATS.radius+enemy.radius;
-      if(d>=radius)continue;const yaw=d>1e-7?Math.atan2(dx,dz):enemy.heading;
+      if(d>=radius)continue;const yaw=d>1e-7?Math.atan2(dx,dz):(enemy.heading??0);
       x+=Math.sin(yaw)*(radius-d);z+=Math.cos(yaw)*(radius-d);
     }
     return {x:x-pose.x,z:z-pose.z};

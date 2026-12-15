@@ -286,13 +286,16 @@ export function createEnemyView(scene) {
       const contact=previewExtraction?recoveryStrikeTime(release):e.hitAt??e.telegraph??battle.enemyStats.windup;
       warning.visible=!boss&&canWarn&&(previewExtraction||e.state==='windup')&&attackWarningActive(e.elapsed,contact);
       if(warning.visible){
-        warning.position.set(previewExtraction?release.side??0:0,.016,previewExtraction?release.forward??0:0);
+        if(attack.groundTarget){
+          const dx=attack.groundTarget.x-e.x,dz=attack.groundTarget.z-e.z,c=Math.cos(e.heading),s=Math.sin(e.heading);
+          warning.position.set(dx*c-dz*s,.016,dx*s+dz*c);
+        }else warning.position.set(previewExtraction?release.side??0:0,.016,previewExtraction?release.forward??0:0);
         basicSector.set(attack,e,contact);
       }
       health.visible=!dead;
       healthBar.setFraction(e.health/e.maxHealth);
       dazeStars.visible=e.state==='dazed'&&!dead;
-      health.position.y=(e.uiHeight??1.76)+(dazeStars.visible?.29:0);dazeStars.position.y=(e.uiHeight??1.76)-.03;
+      health.position.y=(e.uiHeight??1.76)+(e.field?e.height+.9:0)+(dazeStars.visible?.29:0);dazeStars.position.y=(e.uiHeight??1.76)-.03;
       if(dazeStars.visible)starClock.value=battle.enemyTime;
     },
   };

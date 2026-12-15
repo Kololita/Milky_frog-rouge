@@ -1,12 +1,10 @@
 import {FISTWIND_STATS,PLAYER_STATS} from './battle-values.js';
 import {damageTypeOf,motionDamage} from './combat-damage.js';
 import {overlapsHeight} from './attack-volume.js';
-import {faceEnemy} from './enemy-steering.js';
 export function launchEnemyProjectiles(battle,move,pose){
  const e=battle.enemy,stats=move.projectile;
  let offset=e.radius+.12;
  if(pose){
-  faceEnemy(e,pose);
   offset=Math.min(offset,Math.hypot(pose.x-e.x,pose.z-e.z));
  }
  for(let i=0;i<stats.count;i++){
@@ -33,6 +31,9 @@ function advanceProjectile(battle,shot,dt,pose){
  let hitAt=Infinity,target=null,reflect=false;
  if(shot.reflected){
   for(const enemy of battle.enemies){
+   if(enemy.field&&enemy.field.brokenAt==null&&entryTime(shot,dx,dz,enemy,1.6)!==Infinity){
+    shot.heading+=Math.PI;shot.travel=0;shot.reflected=false;shot.color='#63cfff';return;
+   }
    if(!enemy.damageable||!overlapsHeight(volume,enemy,enemy.bodyHeight))continue;
    const entry=entryTime(shot,dx,dz,enemy,enemy.radius);
    if(entry<hitAt){hitAt=entry;target=enemy;}

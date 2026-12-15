@@ -132,8 +132,8 @@ assert(defender.takeEvents().some(event=>event.type==='playerHit'&&event.deliver
 for(const [mode,distance,label,delivery,element] of [
  ['stonekeeper',4.7,'涡流水弹','ranged','water'],
  ['stonekeeper',1.5,'涌潮震足','melee','water'],
- ['scythemoth',4.7,'引雷飞镰','melee','electric'],
- ['scythemoth',1.5,'雷镰贯刺','melee','electric'],
+ ['scythemoth',3.4,'闪隙','melee','electric'],
+ ['scythemoth',1.5,'合电','melee','electric'],
 ]){
  const b=new Battle();
  b.reset(mode);

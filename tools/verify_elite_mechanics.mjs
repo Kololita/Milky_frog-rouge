@@ -26,9 +26,9 @@ for(const fps of [30,60,144]){
  let launched=false;for(let i=0;i<fps*2;i++){step(ranged);launched ||= ranged.enemyProjectiles.length>0;}assert(launched,'Stone ranged pressure missing');
  const mantis=setup('scythemoth');mantis.enemy.health=mantis.enemyStats.health*.5;
  while(mantis.enemy.state==='windup')step(mantis);
- assert.equal(mantis.enemy.recovery,.32*.75);
+ assert.equal(mantis.enemy.recovery,.09*.75);
  const labels=[];for(let i=0;i<fps*8;i++){step(mantis);labels.push(...mantis.takeEvents().filter(e=>e.type==='monsterSwing').map(e=>e.label));}
- assert(labels.includes('雷镰贯刺'));assert(!labels.includes('引雷飞镰'),'Pounce accidentally chained after third strike');
+ assert(labels.includes('合电'));assert(!labels.includes('闪隙'),'Pounce accidentally chained after third strike');
  const far=new Battle();far.reset('scythemoth');far.enemy.z=5;step(far);assert.equal(far.enemy.move.motion,'pounce');
 }
 for(const stored of [null,{bindings:{KeyH:'KeyH',KeyR:'KeyR'}},{bindingRevision:2,bindings:{KeyH:'KeyR',KeyR:'KeyH'}}]){

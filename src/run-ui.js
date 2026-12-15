@@ -205,7 +205,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  function settleAftermath(){
   const artisan=run.aftermath.artisan;
   if(!run.finishAftermath())return;
-  if(run.status==='won'){onMap();checkpoint();showResult();return;}
+  if(run.status==='won'){detachMini();onMap();checkpoint();showResult();return;}
   run.aftermath.artisan=false;
   animateReward('claimed');mountToolbar(toolbarHome);checkpoint();
   if(artisan)openArtisan(checkpoint);
@@ -227,6 +227,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   const current=run;
   const leave=()=>{
    if(run!==current||!run.leaveAftermath())return;
+   detachMini();
    rewardAt=Infinity;rewardSelection=null;selectedReward=null;
    loot.close();
    if(node&&!run.pendingTalentChoice)travel(node);
@@ -397,7 +398,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   goldLabel.textContent=`${run.gold} 金币`;
   seedLabel.textContent=run.map.seed;
   const choosingLoot=run.status==='reward'||run.status==='startingReward';
-  mapButton.textContent=mapPreview.open?(choosingLoot?'返回战利品':'返回房间'):'查看地图';
+  mapButton.textContent=mapPreview.open?(choosingLoot&&loot.open?'返回战利品':'返回房间'):'查看地图';
   mapButton.setAttribute('aria-expanded',String(mapPreview.open));
   mapButton.disabled=!mapPreview.open&&run.status!=='map'&&!run.aftermath&&!MAP_PREVIEW_STATES.has(run.status);
   inventoryButton.disabled=run.status==='battle';
@@ -423,12 +424,64 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   const centerX=focus.reduce((sum,node)=>sum+node.x,0)/focus.length;
   scroll.scrollLeft=Math.max(0,centerX*zoom-scroll.clientWidth/2);
  }
+ const mini=doc.getElementById('victory-minimap');
+ function fitMini(){
+  if(!mini||mini.hidden||!run?.aftermath)return;
+  const here=run.selected??run.map.nodes.find(n=>n.id===run.path.at(-1));
+  if(!here)return;
+  const byId=new Map(run.map.nodes.map(node=>[node.id,node]));
+  const rooms=new Set([here]);
+  let frontier=[here];
+  for(let step=0;step<2;step++){
+   frontier=frontier.flatMap(node=>node.next.map(id=>byId.get(id))).filter(Boolean);
+   for(const node of frontier)rooms.add(node);
+  }
+  const xs=Array.from(rooms,node=>node.x);
+  const left=Math.min(...xs),right=Math.max(...xs);
+  const top=Math.min(...Array.from(rooms,node=>node.y));
+  const w=mini.clientWidth,h=mini.clientHeight;
+  // Reserve the shortcut strip below the player and a full icon margin on every side.
+  const usable=h-mini.lastElementChild.offsetHeight;
+  const scale=Math.min(w/420,usable/560,w/(right-left+132),usable/(here.y-top+132));
+  const x=w/2-(left+right)*scale/2;
+  const y=Math.max((66-top)*scale,usable*.87-here.y*scale);
+  canvas.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+ }
+ function showMini(){
+  if(!mini||!run?.aftermath||mapPreview.open)return;
+  render();
+  mini.firstElementChild.append(canvas);
+  mini.hidden=false;
+  fitMini();
+ }
+ function detachMini(){
+  if(!mini||mini.hidden)return;
+  mini.hidden=true;
+  canvas.style.transform='';
+  scroll.append(canvas);
+ }
+ function expandMini(){
+  const rect=mini.getBoundingClientRect();
+  viewMap();
+  if(!mapPreview.open||!rect.width||doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+  const sx=rect.width/mapPreview.clientWidth,sy=rect.height/mapPreview.clientHeight;
+  mapPreview.animate?.([
+   {transform:`translate(${rect.left}px,${rect.top}px) scale(${sx},${sy})`,borderRadius:'50px'},
+   {transform:'none',borderRadius:'0px'}
+  ],{duration:360,easing:'cubic-bezier(.22,.75,.18,1)'});
+ }
+ mini?.addEventListener('click',expandMini);
+ mini?.addEventListener('keydown',ev=>{
+  if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();ev.stopPropagation();expandMini();}
+ });
+ if(mini&&typeof ResizeObserver!=='undefined')new ResizeObserver(fitMini).observe(mini);
  let previewOrigin;
  function viewMap(){
   if(mapPreview.open){closeMapPreview();return;}
   if(previewOrigin)closeMapPreview(false);
 
   if(run?.status!=='map'&&!run?.aftermath&&!MAP_PREVIEW_STATES.has(run?.status))return;
+  detachMini();
   previewOrigin={host:toolbar.parentElement,hidden:screen.hidden};
   mapPreview.append(screen);
   screen.hidden=false;
@@ -443,7 +496,8 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   screen.hidden=hidden;
   mapPreview.before(screen);
   mountToolbar(host);
-  if(restoreFocus)mapButton.focus();
+  if(run?.aftermath)showMini();
+  if(restoreFocus)(run?.aftermath&&!loot.open&&mini?mini:mapButton).focus({preventScroll:true});
  }
  const api={jump(target){
   if(!target)return false;
@@ -454,7 +508,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    if(run.status==='battle'&&node.type==='monster'){
     run.ordinaryBattles--;run.lastOrdinary=battleEntryPlayer.lastOrdinary;
    }
-   closeMapPreview(false);leaveDialog?.close();rewardAt=Infinity;rewardSelection=null;eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();result.close();loot?.close();
+   closeMapPreview(false);detachMini();leaveDialog?.close();rewardAt=Infinity;rewardSelection=null;eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();result.close();loot?.close();
    battleEntryPlayer=null;selectedReward=null;
   }else{
    practiceRun=true;run=new RunProgress();onNew(null,run);
@@ -474,7 +528,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   api.abandon();run=restored;onNew(save,run);map({save:false});
   if(run.aftermath){
    screen.hidden=true;mountToolbar(toolbarHome);
-   showAftermath(run.selected,run.aftermath,true);
+   showAftermath(run.selected,run.aftermath,true);showMini();
    if(run.aftermath.stage==='opened'){rewardAt=performance.now();rewardSelection=save.rewardId;}
   }else if(['reward','startingReward'].includes(run.status)){screen.hidden=true;showLoot(save.rewardId);}
   else if(run.status==='victory'){screen.hidden=true;showResult();}
@@ -484,7 +538,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  viewMap,openAftermath,leaveAftermath:node=>leaveAftermath(node),
  refreshEvent(){eventUI.refresh();},
  hide(){closeMapPreview(false);screen.hidden=true;},
- abandon(){closeMapPreview(false);leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
+ abandon(){closeMapPreview(false);detachMini();leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
  exit(){api.abandon();onExit();},
  tick(battle){
   if(run?.aftermath&&performance.now()>=rewardAt)revealRewards();
@@ -494,7 +548,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   const healthDamaged=battle.tookEnemyHealthDamage;
   run.finish(won,battle.enemies?.length??1,{healthDamaged,aftermath:won,artisan:Boolean(battle.passives?.artisan&&!healthDamaged)});
   awardTalent(run.talents);
-  if(won)showAftermath(run.selected,run.aftermath,false);
+  if(won){showAftermath(run.selected,run.aftermath,false);showMini();}
   else {onMap();showResult();}
   updateToolbar();checkpoint();
  }};

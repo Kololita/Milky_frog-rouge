@@ -102,10 +102,24 @@ html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 #run-result{min-width:min(320px,80vw);text-align:center;border:1px solid #b3a07b;border-radius:15px;padding:36px;background:#eee0c2;color:#383c33;}#run-result::backdrop{background:#172a27bb;}#run-result h2{margin:0 0 25px;}#run-result button{width:100%;}
 #victory-hud{position:absolute;inset:0;pointer-events:none;color:#fff4dc;text-shadow:0 2px 6px #182525;text-align:center;}
 #victory-hud>strong{position:absolute;top:5%;left:50%;transform:translateX(-50%);font-size:clamp(22px,4.2vw,40px);letter-spacing:.15em;}
-.victory-map-hint{position:absolute;right:22px;bottom:22px;}
+#victory-minimap{
+ position:absolute;right:clamp(12px,2vw,28px);bottom:clamp(12px,3vh,28px);
+ width:min(34vw,36vh,330px);aspect-ratio:3/4;
+ pointer-events:auto;overflow:hidden;isolation:isolate;cursor:pointer;
+ border:2px solid #b99b60;border-radius:15px;box-shadow:0 5px 22px #100d0ba8;
+ text-shadow:none;
+}
+#victory-minimap:hover,#victory-minimap:focus-visible{border-color:#ffe8aa}
+#victory-minimap .run-screen{pointer-events:none;overflow:hidden;z-index:0}
+#victory-minimap #run-map-canvas{--map-icon-size:78px;--map-boss-icon-size:92px;zoom:1!important;transform-origin:0 0;flex:none;margin:0}
+#victory-minimap .run-node span{display:none}
+#victory-minimap .run-node.room-current svg{filter:drop-shadow(0 0 8px #d6761f)}
+.victory-map-hint{position:absolute;right:0;bottom:0;padding:4px 8px;border-radius:9px 0 0;background:#30261cdb;font-size:12px;}
+.run-map-preview{transform-origin:0 0;overflow:hidden}
 #victory-hud.is-trophy .victory-map-hint{display:none;}
 #victory-hud.reward-claimed>strong{display:none;}
-#victory-interaction{position:absolute;bottom:16%;left:50%;transform:translateX(-50%);background:#14282be8;border:1px solid #d4bb83;border-radius:8px;padding:9px 16px;}
+.interaction-prompt{z-index:10;pointer-events:none;color:#fff4dc;white-space:nowrap}
+.interaction-prompt,#victory-interaction{position:absolute;bottom:16%;left:50%;transform:translateX(-50%);background:#14282be8;border:1px solid #d4bb83;border-radius:8px;padding:9px 16px;}
 #victory-hud kbd{display:inline-block;margin-right:.45em;border:1px solid #dac69c;border-radius:4px;padding:1px .38em;font:inherit;background:#28393e;color:#fff4dc;}
 .on-aftermath .battle-shortcuts,.on-aftermath #boss-hud{display:none;}
 #reward-leave-dialog{max-width:min(380px,85vw);padding:26px;background:#f4ead3;color:#302b23;border:1px solid #b9a47e;border-radius:14px;}

@@ -1,7 +1,7 @@
 import * as T from 'three';
 
 // Each line segment is expanded in camera space, keeping the hot filament legible at distance.
-export function arcRibbon(parent,capacity,profile=null){
+export function arcRibbon(parent,capacity,profile=null,whiteCore=.96){
  const geo=new T.PlaneGeometry(2,1);
  const from=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
  const to=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3).setUsage(T.DynamicDrawUsage);
@@ -28,7 +28,7 @@ export function arcRibbon(parent,capacity,profile=null){
     float edge=smoothstep(0.,.34,min(v.y,1.-v.y));
     float corona=exp(-d*4.6)*(1.-smoothstep(.55,1.,d));
     float core=1.-smoothstep(.018,.09+fwidth(d)*.35,d);
-    vec3 tint=mix(hue,vec3(1.),core*.96);
+    vec3 tint=mix(hue,vec3(1.),core*${whiteCore.toFixed(2)});
     gl_FragColor=vec4(tint,power*sqrt(strength)*((.22+.46*edge)*corona+(.41+.24*edge)*core));
     #include <colorspace_fragment>
    }`

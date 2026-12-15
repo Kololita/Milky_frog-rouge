@@ -18,6 +18,9 @@ export class AttackMove extends EnemyMove{
  get dealsDamage(){return true;}
  defaultLifeDamage(power){return Math.round(power*this.motionMultiplier*100)/100;}
 }
+export class GroundStrikeMove extends AttackMove{
+ constructor(options){super({delivery:'ranged',absoluteHeight:true,halfAngle:Math.PI,heightMin:0,...options});this.kind='ground';}
+}
 export class ChannelMove extends AttackMove{constructor(options){super({delivery:'ranged',...options});this.kind='channel';}}
 export class ProjectileMove extends AttackMove{
  constructor(options){super({delivery:'ranged',...options});this.kind='projectile';}

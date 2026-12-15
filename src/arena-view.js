@@ -1,3 +1,4 @@
+import {inductionCourt} from './induction-court.js';
 import {createObservatory} from './observatory.js';
 import {createBoilerRoom} from './boiler-room.js';
 import {createReedField} from './reed-field.js';
@@ -21,9 +22,11 @@ export function createArenaView(scene,ground,grid,doc=globalThis.document){
   const baseGround=ground.material.color.clone(),baseBackground=scene.background.clone(),baseFog=scene.fog.color.clone();
   const fogNear=scene.fog.near,fogFar=scene.fog.far,reedSky=new THREE.Color("#afb6a6");
   const arenaGround=new THREE.Color('#272c39'),arenaSky=new THREE.Color('#9ba3b6'),stoneSky=new THREE.Color('#adb8c4');
-  return {ready,group,columnParts,boiler,stonePlatform,reedField,setMode(mode){
+  const court=inductionCourt(scene);
+  return {ready:Promise.all([ready,court.ready]),court,group,columnParts,boiler,stonePlatform,reedField,setMode(mode){
     const practice=mode==='practice',foundry=mode==='cinderWarden',stone=mode==='stonekeeper',reeds=mode==='samurai';
-    const observatory=!practice&&!foundry&&!stone&&!reeds;
+    court.root.visible=mode==='scythemoth';
+    const observatory=!court.root.visible&&!practice&&!foundry&&!stone&&!reeds;
     if(daylight){
       daylight.position.copy(stone?terraceSun:observatory?dawn:defaultSun);
       daylight.color.copy(stone?terraceSunColor:observatory?warm:defaultSunColor);

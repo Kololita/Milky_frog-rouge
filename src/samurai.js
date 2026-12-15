@@ -161,7 +161,7 @@ export function updateSamurai(battle,dt,pose){
     return;
   }
   if(e.state==='recover'){
-    e.turnVelocity=0;
+    if(e.elapsed<=dt)e.turnVelocity=0;
     // Only the authored follow-through is stationary. Use the remainder of the
     // existing end-of-chain wait for footwork, without extending attack spacing.
     if(!e.linkRecovery&&e.elapsed>=e.recovery-1e-9){

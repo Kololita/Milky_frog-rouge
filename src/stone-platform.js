@@ -1,3 +1,4 @@
+import {createUpheaval} from './stone-upheaval.js';
 import {FaultBasin,STREAM_RATE,WAVE_SPEED,BANK_HEIGHT} from './fault-flow.js';
 import * as T from 'three';
 import {FAULT_OPEN_SPEED,faultCenter,faultShapeGLSL,faultWidth} from './stone-fissure-effects.js';
@@ -194,13 +195,13 @@ const waterSurfaceGLSL=`
    }
 `;
 
-function waterMaterial(clock,foamMap,phase,fall,{inletSheet=false}={}){
+function waterMaterial(clock,foamMap,phase,fall,{inletSheet=false,bankWave={value:-100}}={}){
  return new T.ShaderMaterial({
   side:T.DoubleSide,transparent:true,depthWrite:false,
-  uniforms:{time:clock,foamMap:{value:foamMap},phase:{value:phase},fall:{value:fall},inletSheet:{value:inletSheet}},
+  uniforms:{bankWave,time:clock,foamMap:{value:foamMap},phase:{value:phase},fall:{value:fall},inletSheet:{value:inletSheet}},
   vertexShader:`
    attribute float flowTime;
-   uniform float time;
+   uniform float time,bankWave;
    varying vec2 flowUv;
    varying float flowAge;
    varying vec3 worldPoint,worldNormal;
@@ -210,6 +211,8 @@ function waterMaterial(clock,foamMap,phase,fall,{inletSheet=false}={}){
     float slope=1.-abs(normal.y);
     float wake=sin(uv.x*38.+uv.y*3.4-time*10.)+.45*sin(uv.x*91.-uv.y*4.1+time*14.);
     point+=normal*wake*mix(.008,.047,slope);
+    float shock=clamp((time-bankWave-abs(point.z)*.055)/.72,0.,1.);
+    point.y+=.17*4.*shock*(1.-shock)*(.82+.16*wake);
     worldPoint=(modelMatrix*vec4(point,1.)).xyz;
     worldNormal=normalize(mat3(modelMatrix)*normal);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
@@ -310,10 +313,12 @@ function mistMaterial(clock){
 }
 
 /** A dry stone terrace on a mountain shelf, with two spillways over the outer edge. */
+import {intersection,surgeContact,surgeSpeed,surgeDuration} from './stone-surge.js';
 export function createStonePlatform(scene){
  const group=new T.Group();
  group.name='高山瀑布 · 石槌守卫';group.visible=false;scene.add(group);
- const clock={value:0};
+ const clock={value:0},bankWave={value:-100};
+ const pulses=[new T.Vector2(0,-100),new T.Vector2(0,-100)];
  const loader=new T.TextureLoader();
  const stone=rockMap(loader,'mountain-slate');
  const foamMap=rockMap(loader,'waterfall-foam');
@@ -487,12 +492,12 @@ export function createStonePlatform(scene){
  };
  add('干燥的凸起石台',deck,dryRock).receiveShadow=true;
  const channels=faultState.map((state,slot)=>{
-  const channel=new T.PlaneGeometry(2,2,32,320);
-  const uniforms={...faultUniforms,state:{value:state},inlets:{value:faultInlets},time:clock,stone:{value:stone},foamMap:{value:foamMap}};
+  const channel=new T.PlaneGeometry(2,2,32,400);
+  const uniforms={...faultUniforms,pulses:{value:pulses},state:{value:state},inlets:{value:faultInlets},time:clock,stone:{value:stone},foamMap:{value:foamMap}};
   function channelMaterial(water){return new T.ShaderMaterial({
    side:T.DoubleSide,transparent:water,depthWrite:!water,
    uniforms,defines:{FAULT_SLOT:slot,...(water?{WATER_SURFACE:1}:{})},
-   vertexShader:`uniform vec3 state;uniform float time;uniform vec2 inlets[2];varying vec3 channelPoint;
+   vertexShader:`uniform vec2 pulses[2];varying float crest;uniform vec3 state;uniform float time;uniform vec2 inlets[2];varying vec3 channelPoint;
     ${faultMaskGLSL}
     ${trenchBedGLSL}
     void main(){
@@ -502,6 +507,7 @@ export function createStonePlatform(scene){
      #else
      float halfWidth=faultWidth(z)+${FAULT_BLEND}*.25+${FAULT_MESH_PADDING};
      #endif
+     crest=0.;
      vec3 p=vec3(faultCenter(z,state.y)+position.x*halfWidth,-.005,z);
      channelPoint=(modelMatrix*vec4(p,1.)).xyz;
      #ifdef WATER_SURFACE
@@ -524,6 +530,15 @@ export function createStonePlatform(scene){
      }
      channelPoint.y+=(1.-.85*settling)*(.011*sin(dot(channelPoint.xz,vec2(1.7,3.7))-time*5.2)
                    +.006*sin(dot(channelPoint.xz,vec2(-4.2,6.1))+time*8.));
+     for(int i=0;i<2;i++){
+      if(time-pulses[i].y>4.||faultState[i].x<0.)continue;
+      vec2 q=faultLocal(channelPoint.xz,i);
+      float age=time-pulses[i].y-abs(q.y-pulses[i].x)/${surgeSpeed};
+      float t=clamp(age/${surgeDuration},0.,1.);
+      float rim=abs(q.x)/faultWidth(q.y);
+      crest=max(crest,4.*t*(1.-t)*(1.-smoothstep(.18,.96,rim))*(1.-smoothstep(faultState[i].y-.35,faultState[i].y,abs(q.y))));
+     }
+     channelPoint.y+=crest*(1.46+.16*sin(z*14.-time*11.)+.08*sin(channelPoint.x*24.+time*15.));
      #else
      // Cut the shared bed at the same position and depth in both strips.
      vec2 first=faultLocal(channelPoint.xz,0),second=faultLocal(channelPoint.xz,1);
@@ -541,7 +556,7 @@ export function createStonePlatform(scene){
      #endif
      gl_Position=projectionMatrix*viewMatrix*vec4(channelPoint,1.);
     }`,
-   fragmentShader:`uniform sampler2D stone;
+   fragmentShader:`varying float crest;uniform sampler2D stone;
     varying vec3 channelPoint;
     ${faultMaskGLSL}
     ${stoneTerraceGLSL}
@@ -625,6 +640,14 @@ export function createStonePlatform(scene){
       float pool=calm*smoothstep(.0,1.35,rimDistance)*(1.-junction);
       water=mix(water,vec4(still,.43+.42*grazing),pool);
      }
+     float spray=crest*smoothstep(.23,.82,noise(channelPoint.xz*8.+time*1.8)+crest*.22);
+     water.rgb=mix(water.rgb,vec3(.75,.91,.98),spray*.84);
+     float threads=noise(vec2(local.y*16.,channelPoint.y*3.-time*7.));
+     float strands=noise(vec2(local.y*53.+channelPoint.x*11.,channelPoint.y*5.-time*7.));
+     if(crest>.25&&strands<.23*crest)discard;
+     water.rgb=mix(water.rgb,vec3(.28,.55,.66),crest*(.66-.44*threads));
+     water.rgb=mix(water.rgb,vec3(.92,.98,1.),smoothstep(.52,.76,strands)*crest);
+     water.a=mix(water.a,.12+.34*threads+.48*strands,crest);
      gl_FragColor=vec4(water.rgb,water.a*max(inflow,otherFill)*smoothstep(-.06,.76,rimDistance));
      #else
      float edge=faultEdge(local,faultState[slot]);
@@ -651,6 +674,32 @@ export function createStonePlatform(scene){
    if(water)mesh.renderOrder=3;
    mesh.frustumCulled=false;root.add(mesh);
   }
+  const drops=new T.BufferGeometry();
+  const seeds=new Float32Array(3*2400);
+  for(let i=0;i<seeds.length;i++)seeds[i]=(i*.61803398875+Math.sin(i*43.12)*.42+1)%1;
+  drops.setAttribute('position',new T.BufferAttribute(seeds,3));
+  const spray=new T.Points(drops,new T.ShaderMaterial({
+   uniforms,transparent:true,depthWrite:false,
+   vertexShader:`uniform float time;uniform vec3 state;uniform vec2 pulses[2],inlets[2];varying float opacity;
+    ${faultShapeGLSL}
+    void main(){
+     float z=(position.x*2.-1.)*state.y;
+     vec2 pulse=pulses[${slot}],feed=inlets[${slot}];
+     float age=time-pulse.y-abs(z-pulse.x)/${surgeSpeed}-.16*position.y;
+     float t=age/(.46+.34*position.z);
+     float wet=state.x-min(abs(z-feed.x),abs(z-feed.y))*${FAULT_TRAVEL_SECONDS_PER_METRE}-${FAULT_WATER_FEED_DELAY};
+     if(t<=0.||t>=1.||wet<0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;opacity=0.;return;}
+     float x=faultCenter(z,state.y)+(position.y-.5)*(.24+1.36*t);
+     vec4 eye=modelViewMatrix*vec4(x,4.*t*(1.-t)*(.82+1.12*position.z),z,1.);
+     gl_Position=projectionMatrix*eye;
+     gl_PointSize=clamp((22.+position.y*23.)/max(.1,-eye.z),1.,6.);
+     opacity=.84*sin(t*3.14159);
+    }`,
+   fragmentShader:`varying float opacity;
+    void main(){gl_FragColor=vec4(.85,.96,1.,opacity*(1.-smoothstep(.18,.5,length(gl_PointCoord-.5))));}`
+  }));
+  spray.frustumCulled=false;spray.renderOrder=4;spray.visible=false;
+  root.add(spray);root.userData.spray=spray;
   return root;
  });
  const grid=new T.PlaneGeometry(2,1,MOUTH_COLS,RUN_ROWS+DROP_ROWS);
@@ -758,7 +807,23 @@ export function createStonePlatform(scene){
   }
   return false;
  };
+ const upheaval=createUpheaval(group,stone);
+ group.userData.upheaval=upheaval;
+ group.userData.surge=event=>{
+  for(let i=0;i<nextFault;i++){
+   const hit=intersection(faults[i],faultState[i].y,event,group.userData.hasWaterAt);
+   if(!hit)continue;
+   pulses[i].set(hit.origin,hit.at);pulses[i].hit=false;
+   bankWave.value=hit.at+.55;
+  }
+ };
+ group.userData.checkSurges=(battle,pose)=>{
+  for(let i=0;i<nextFault;i++)surgeContact(faults[i],faultState[i].y,pulses[i],battle.enemyTime,pose,battle,group.userData.hasWaterAt);
+ };
  group.userData.clearFaults=()=>{
+  bankWave.value=-100;
+  for(const pulse of pulses)pulse.set(0,-100);
+  upheaval.clear();
   for(const mesh of mouths)mesh.visible=false;
   drainSlot=-1;basin.reset();hydro.set(0,0,0,0);
   nextFault=0;
@@ -790,7 +855,7 @@ export function createStonePlatform(scene){
  ],.36),waterMaterial(clock,foamMap,.36,0,{inletSheet:true})).renderOrder=3;
  for(const side of [-1,1]){
   const rows=spillway.map(([x,y,z,width])=>[x*side,y,z,width]);
-  add(side<0?'左侧溪流与崖瀑':'右侧溪流与崖瀑',waterRibbon(rows,side),waterMaterial(clock,foamMap,side,0)).renderOrder=3;
+  add(side<0?'左侧溪流与崖瀑':'右侧溪流与崖瀑',waterRibbon(rows,side),waterMaterial(clock,foamMap,side,0,{bankWave})).renderOrder=3;
  }
  const mist=mistMaterial(clock);
  for(const [x,y,z,width,height] of [[0,.65,16.1,12,3.9],[2.8,1.45,17.4,11,4.6],[-3.6,1.1,16.9,9,3.4],[-12,-1.65,SHELF_FRONT-.9,14,3],[12,-1.65,SHELF_FRONT-.9,14,3],[-11,-10,-13.7,19,6],[11,-10,-13.7,19,6]]){
@@ -799,6 +864,7 @@ export function createStonePlatform(scene){
  }
  group.add(waterfallSpray(clock));
  group.userData.update=time=>{
+  upheaval.update(time);
   clock.value=time;
   if(drainSlot>=0){
    basin.advance(time);
@@ -807,6 +873,8 @@ export function createStonePlatform(scene){
   }
   for(let slot=0;slot<nextFault;slot++){
    faultState[slot].x=Math.max(0,time-faultStarts[slot]);
+   const age=time-pulses[slot].y;
+   channels[slot].userData.spray.visible=age>=0&&age<4;
   }
  };
  return group;

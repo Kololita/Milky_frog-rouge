@@ -60,6 +60,10 @@ import {createDeveloperSettings} from './developer-settings.js';
 
 const canvas = document.querySelector('#scene');
 const scene = new THREE.Scene();
+import {nearestMirror,turnMirror} from './mirror-circuit.js';
+const mirrorPrompt=document.createElement('div');
+mirrorPrompt.className='interaction-prompt';mirrorPrompt.hidden=true;
+mirrorPrompt.textContent='按 E 旋转镜子';document.getElementById('app').append(mirrorPrompt);
 const victoryScene=createVictoryScene(scene,document.getElementById('victory-interaction'),document.getElementById('victory-hud'));
 scene.background = new THREE.Color('#dce8e9');
 scene.fog = new THREE.Fog('#dce8e9', 24, 70);
@@ -187,7 +191,7 @@ if(profile) {
     },
   };
 }
-const restSite=createRestSite(scene,document,{equipment:()=>equipmentMenu});
+const restSite=createRestSite(document,{equipment:()=>equipmentMenu});
 const hitboxView=createHitboxView(scene);
 const enemyView=createEnemyView(scene);
 const enemyViews=[enemyView];
@@ -588,14 +592,17 @@ window.addEventListener('pagehide',()=>runGame.save());
 window.addEventListener('storage',()=>{if(!homeScreen.hidden)updateHomeRunButtons();});
 
 function openRestSite(leave,options){
-  closeStage();
-  clearCombatEffects();inPractice=false;homeScreen.hidden=true;targetLock.clear();arenaView.setMode('practice');
-  document.getElementById('app').classList.remove('on-map');document.getElementById('app').classList.add('on-rest');
-  player.position.set(0,0,0);heading=0;player.rotation.y=0;modelPivot.position.y=.265;
-  mixer.stopAllAction();bodyBlend.reset();currentAction=undefined;switchAction('Sit',true);actions.Sit.paused=true;actions.Sit.time=Math.min(2.3,actions.Sit.getClip().duration);mixer.update(0);
-  for(const view of enemyViews)view.group.visible=false;lockRing.visible=lockArrow.visible=false;restSite.open(battle,leave,options);
+  if(journey.state?.type!=='rest')showStage({type:'rest'});
+  journey.sit();
+  modelPivot.position.y=0;
+  mixer.stopAllAction();bodyBlend.reset();currentAction=undefined;
+  switchAction('Sit',true);
+  actions.Sit.paused=true;actions.Sit.time=Math.min(2.3,actions.Sit.getClip().duration);
+  mixer.update(0);
+  restSite.open(battle,leave,options);
 }
 function clearCombatEffects(){
+  mirrorPrompt.hidden=true;
   victoryScene.clear();
   document.getElementById('app').classList.remove('on-aftermath');
   arenaView.stonePlatform.userData.clearFaults();
@@ -700,10 +707,14 @@ function dispatchBinding(event,down,physical) {
     return;
   }
   if(settings.opened||equipmentMenu.opened||!inPractice)return;
+  if(physical==='KeyE'&&down){
+    const mirror=nearestMirror(battle.enemy,player.position);
+    if(mirror){if(!event.repeat)turnMirror(battle.enemy,mirror);event.preventDefault();return;}
+  }
   const aftermath=runGame?.run?.aftermath;
   if(aftermath){
     const modal=document.querySelector('dialog[open]');
-    const canMap=aftermath.kind==='chest'&&(!modal||modal.matches('.run-map-preview,#loot-dialog'));
+    const canMap=!modal||modal.matches('.run-map-preview,#loot-dialog');
     if(physical==='KeyM'&&canMap&&down&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
       event.preventDefault();clearInput();runGame.viewMap();return;
     }
@@ -765,7 +776,7 @@ window.addEventListener('pointercancel', () => {
   if(!attackInputsHeld.size&&battle.counterCharge)cancelHeldCounterCharge();
   blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});
  });
-function combatPointerActive(){return inPractice&&!settings.opened&&!equipmentMenu.opened&&!restSite.opened&&battle.player.health>0&&(!runGame?.run||runGame.run.status==='battle'||runGame.run.aftermath)&&!document.querySelector?.('dialog[open]');}
+function combatPointerActive(){return inPractice&&!settings.opened&&!equipmentMenu.opened&&!restSite.opened&&battle.player.health>0&&(!runGame?.run||runGame.run.status==='battle'&&!runGame.run.aftermath)&&!document.querySelector?.('dialog[open]');}
 const POINTER_ESCAPE_RECOVERY_MS=1300;
 let pointerRetryUntil=0,pointerRetryTimer,pointerRequestInFlight=false,pointerReleasedByMenu=false;
 function cancelPointerRetry(){
@@ -809,6 +820,13 @@ canvas.addEventListener('pointerenter', event => { pointerX = event.clientX; });
 let lockMouseAccum=0,lockMouseAt=0,lockSwitchAt=-Infinity;
 // Locked mouse movement is relative and has no screen-edge limit.
 document.addEventListener('mousemove', event => {
+  if(runGame?.run?.aftermath){
+    if(event.target===canvas&&event.buttons===1&&!settings.opened&&!equipmentMenu.opened&&!document.querySelector('dialog[open]')){
+      orbit.yaw=pointerYaw(orbit.yaw,event.movementX*settings.values.sensitivity*(settings.values.invert?-1:1));
+      updateCamera();
+    }
+    return;
+  }
   if(!combatPointerActive()||battle.earthRoll||battle.earthExit)return;
   const locked=document.pointerLockElement===canvas;
   if(!locked&&event.target!==canvas)return;
@@ -1355,8 +1373,18 @@ function updateCamera(dt=0) {
   if(targetLock.target)lockRing.position.set(targetLock.target.x,.025,targetLock.target.z);
   const focusEnemy=targetLock.target??(inPractice?battle.enemies.filter(e=>e.health>0).reduce((best,e)=>Math.hypot(e.x-player.position.x,e.z-player.position.z)<Math.hypot((best?.x??Infinity)-player.position.x,(best?.z??Infinity)-player.position.z)?e:best,null):null);
   const cameraPose=worldCameraPose(orbit,player.position);
+
   if(victoryScene.showingExit)cameraPose.target.y+=.15*orbit.distance;
   const {position,target} = combatCamera.update(cameraPose,orbit,player.position,focusEnemy,dt);
+  if(focusEnemy?.field){
+    const blend=THREE.MathUtils.smoothstep(focusEnemy.height,0,5.8);
+    const x=player.position.x*.49,z=player.position.z*.49;
+    const distance=13+Math.hypot(x,z)*.43;
+    position.x+=(x-Math.sin(orbit.yaw)*distance-position.x)*blend;
+    position.z+=(z-Math.cos(orbit.yaw)*distance-position.z)*blend;
+    position.y+=(16+Math.hypot(x,z)*.86-position.y)*blend;
+    target.x+=(x-target.x)*blend;target.z+=(z-target.z)*blend;target.y+=(2.25-target.y)*blend;
+  }
   const shake=settings.values.shake?impactFeedback.sample():{x:0,y:0,z:0,pitch:0,roll:0};
   camera.position.set(position.x+shake.x,position.y+shake.y,position.z+shake.z);
   camera.lookAt(target.x+shake.x,target.y+shake.y,target.z+shake.z);
@@ -1364,7 +1392,7 @@ function updateCamera(dt=0) {
   camera.rotateZ(shake.roll);
   camera.updateMatrixWorld(true);
   lockArrow.visible=Boolean(targetLock.target)&&settings.values.ui!=='none';
-  if(targetLock.target){lockArrow.position.set(targetLock.target.x,(targetLock.target.uiHeight??1.76)+(targetLock.target.state==='dazed'?.89:.64),targetLock.target.z);}
+  if(targetLock.target){lockArrow.position.set(targetLock.target.x,(targetLock.target.uiHeight??1.76)+(targetLock.target.field?targetLock.target.height:0)+(targetLock.target.state==='dazed'?.89:.64),targetLock.target.z);}
 }
 function battlePose() {
   return {x:player.position.x,z:player.position.z,heading,
@@ -1401,6 +1429,7 @@ function startPlayerUltimate(){
   }
 }
 function arenaBoundary(x,z){
+  if(battle.mode==='scythemoth')return BOSS_ARENA_RADIUS*1.4;
   return battle.mode==='samurai'?arenaView.reedField.boundaryRadius(Math.atan2(z,x)):BOSS_ARENA_RADIUS;
 }
 function updateEarthControl(dt,input){
@@ -1465,10 +1494,13 @@ function updateBattle(dt) {
       if(radius>limit){actor.x*=limit/radius;actor.z*=limit/radius;}
     }
   }
+  if(arenaView.stonePlatform.visible&&battle.enemy.alive)arenaView.stonePlatform.userData.checkSurges(battle,pose);
   const events=battle.takeEvents();
   for(const event of events) {
+    if(arenaView.stonePlatform.visible&&(event.type==='terrainFissure'||event.type==='stoneUpheaval'))arenaView.stonePlatform.userData.surge(event);
+    if(event.type==='stoneUpheaval'&&arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.upheaval.trigger(event);
     if(event.type==='terrainFissure'&&arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.openFault(event);
-    if(event.type==='elementalUltimateStarted'&&event.id==='metal'&&settings.values.shake)impactFeedback.trigger();
+    if((event.type==='mantisCrash'||event.type==='elementalUltimateStarted'&&event.id==='metal')&&settings.values.shake)impactFeedback.trigger();
     if(event.type==='earthRollEnded'){
       const {vx,vz}=battle.earthExit;
       if(Math.hypot(vx,vz)>.05){heading=Math.atan2(vx,vz);player.rotation.y=heading;}
@@ -1615,7 +1647,7 @@ async function loadPlayer() {
     await warmScene(renderer,scene,camera,()=>renderer.render(scene,camera),(stage,fraction)=>{
       if(stage==='upload')showStartupProgress(53+9*fraction,'正在上传 GPU 资源…');
       else showStartupProgress(62+19*fraction,'正在编译着色器…');
-    },new Set([arenaView.boiler.root,restSite.group]));
+    },new Set([arenaView.boiler.root]));
     cameraOcclusion.clear();playerEffects.clear();battle.reset('practice');waveView.update(battle);mixer.stopAllAction();bodyBlend.reset();currentAction=undefined;switchAction('Idle');mixer.update(0);
     showStartupProgress(82,'正在预热镜盾反射…');
     await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
@@ -1651,21 +1683,10 @@ async function loadPlayer() {
         enemyView.warmRupture(()=>renderer.render(scene,camera));
       }finally{terrace.clearFaults();terrace.update(0);}
       await cpuBudget.checkpoint(true);
-      showStartupProgress(85,'正在预热休息处…');
-      arenaView.setMode('practice');
-      enemyView.group.visible=false;
-      mirrorReflections.update(camera);
-      restSite.group.visible=true;
-      try{
-        restSite.update(camera,0);
-        await compileSceneInBatches(renderer,scene,camera,undefined,{visibleOnly:true});
-        renderer.render(scene,camera);
-      }finally{restSite.group.visible=false;}
-
       showStartupProgress(86,'正在预热锅炉房画面…');
       placeWarmupPlayer('cinderWarden');
       arenaView.boiler.update(battle,player.position,settings.values.bindings,camera);
-      const unusedInFoundry=new Set([arenaView.group,arenaView.stonePlatform,restSite.group,ground,grid,
+      const unusedInFoundry=new Set([arenaView.group,arenaView.stonePlatform,ground,grid,
         ...enemyViews.slice(1).map(view=>view.group)]);
       for(const entry of Object.values(enemyView.monsterVisuals.entries)){
         if(!entry.root.visible)unusedInFoundry.add(entry.root);
@@ -1761,14 +1782,11 @@ renderer.setAnimationLoop(time => {
     professionAppearance.set(journey.state.ultimate??battle.professionId);
     const moving=journey.update(step,camera.aspect);
     if(!journey.state)return;
-    switchAction(moving?'Walk':'Idle');bodyBlend.update(Math.min(step,.1));mixer.update(Math.min(step,.1));
+    if(!journey.state.seated)switchAction(moving?'Walk':'Idle');
+    bodyBlend.update(Math.min(step,.1));mixer.update(Math.min(step,.1));
     renderer.render(journey.scene,journey.camera);return;
   }
   professionAppearance?.set(battle.professionId);
-  if(restSite.opened){
-    previousTime=time;nextFrameAt=time;
-    restSite.update(camera,time/1000);renderer.render(scene,camera);return;
-  }
   if(!inPractice){
     previousTime=time;nextFrameAt=time;
     return;
@@ -1900,6 +1918,8 @@ renderer.setAnimationLoop(time => {
 
   const waterStart = profile && performance.now();
   profile?.beginPass('gpuWaterMs');
+  mirrorPrompt.hidden=!(inPractice&&arenaView.court.root.visible&&nearestMirror(battle.enemy,player.position)&&!settings.opened&&!equipmentMenu.opened);
+  if(arenaView.court.root.visible)arenaView.court.update(battle.enemy,battle.enemyTime);
   if(arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.update(battle.enemyTime);
   arenaView.reedField.update(battle.enemyTime,arenaView.reedField.root.visible?battlePose():null,battle.enemy);
   const waterSteps = arenaView.boiler.update(battle,player.position,settings.values.bindings,camera);

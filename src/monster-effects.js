@@ -1,5 +1,5 @@
 import {resonance} from './resonance-fx.js';
-import {arcRibbon} from './arc-effects.js';
+import {arcRibbon,skyStrike} from './arc-effects.js';
 import {createFlames,updateWaterClip,waterClipGLSL,waterClipUniforms} from './flame-view.js';
 import {ATTACK_PREVIEW_LEAD,attackWarningActive,attackWarningColor,attackWarningPulse,attackWarningStart,recoveryStrikeTime} from './attack-warning.js';
 import {samuraiStrikeActive} from './samurai.js';
@@ -293,13 +293,36 @@ function samurai(root){
  };
 }
 function scythemoth(root){
+ const bolt=skyStrike(root,'#77caff');
  const left=weaponTrail(root,'mantis_left_trail','#b4b898'),right=weaponTrail(root,'mantis_right_trail','#b4b898');
+ const aura=arcRibbon(root,72),current=new Float32Array(432);
  const discharge=arcRibbon(root,32),segments=new Float32Array(32*6);
  const tip=new THREE.Vector3(),pt=new THREE.Vector3(),last=new THREE.Vector3();
  const charge=ring(root,'mantis_electric_charge','#a99cff');
  charge.position.set(0,1.1,.62);
  charge.material.uniforms.shape.value.set(.12,.25,0,6);
  return (e,time,prep,strike,recover,model)=>{
+  const strikeAge=time-(e.groundLightning?.at??-Infinity);
+  bolt.visible=strikeAge>=0&&strikeAge<.32;
+  if(bolt.visible){
+   root.worldToLocal(bolt.position.set(e.groundLightning.x,.025,e.groundLightning.z));
+   bolt.userData.pulse(strikeAge,time);
+  }
+  aura.visible=e.powered!==false&&e.health>0&&!['dazed','knockback'].includes(e.state);
+  if(aura.visible){
+   let k=0;
+   for(let j=0;j<4;j++){
+    let x,y,z;
+    for(let i=0;i<=18;i++){
+     const f=i/18,a=j*1.57+f*4+time*3.2+.29*Math.sin(i*17+Math.floor(time*21)*3.1+j);
+     const r=.4+.26*Math.sin(f*3.14)+.07*Math.cos(8*a);
+     const xx=r*Math.sin(a),yy=.14+f*1.78,zz=r*Math.cos(a)+f*.24;
+     if(i){current.set([x,y,z,xx,yy,zz],k);k+=6;}
+     x=xx;y=yy;z=zz;
+    }
+   }
+   aura.userData.draw(current,72,0x61caff,.024,.72);
+  }
   const winding=e.state==='windup',strikeNow=winding&&e.elapsed>=e.telegraph;
   const electric=e.move?.element==='electric';
   charge.visible=winding&&electric;
@@ -325,11 +348,11 @@ function scythemoth(root){
    charge.material.uniforms.clock.value=time;
    charge.material.opacity=.16+prep*(.52+.22*Math.sin(time*54));
   }
-  const both=['thrust','pounce'].includes(e.move?.motion);
+  const both=['thrust','pounce','fold','volley','lightning'].includes(e.move?.motion);
   const tint=electric?'#b9a5ff':'#b4b898';
   left.setColor(tint);right.setColor(tint);
   left.update(model,'scythe_L_2',.45,strikeNow&&(both||e.move?.motion==='cut-left'));
-  right.update(model,'scythe_R_2',.45,strikeNow&&(both||e.move?.motion==='cut-right'));
+  right.update(model,'scythe_R_2',.45,strikeNow&&(both||['cut-right','lift'].includes(e.move?.motion)));
  };
 }
 function spitter(root){

@@ -1,3 +1,5 @@
+import {bladeContact} from './mantis-contact.js';
+import {groundRush,groundFold} from './induction.js';
 import {MOB_RULES,MOB_AI_DEFAULTS} from './monster-rules.js';
 import {faceEnemy,steerEnemy} from './enemy-steering.js';
 import {PLAYER_STATS} from './battle-values.js';
@@ -7,7 +9,7 @@ import {moveActorMotion} from './actor-collision.js';
 import {ATTACK_PREVIEW_LEAD,recoveryStrikeTime} from './attack-warning.js';
 import {stoneFissureSpan} from './stone-terrace.js';
 const smooth=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
-function decisionRoll(enemy){
+export function decisionRoll(enemy){
  enemy.decisionSeed=(Math.imul(enemy.decisionSeed??(enemy.seed^Math.imul((enemy.id??0)+1,0x9e3779b9)),1664525)+1013904223)>>>0;
  return enemy.decisionSeed/4294967296;
 }
@@ -17,24 +19,34 @@ function moveAvailable(battle,index,distance,thresholdTriggered=false){
  return Boolean(move&&(!move.requiresMeleeBeat||enemy.hasMeleeBeat)
   &&(!battle.canEnemyAttack||battle.canEnemyAttack(enemy,move,distance)));
 }
-function beginMove(battle,index,repeated=false,thresholdTriggered=false){
+function beginMove(battle,index,repeated=false,thresholdTriggered=false,pose=null){
  const e=battle.enemy,move=battle.enemyStats.moves[index];
  if(!moveAvailable(battle,index,undefined,thresholdTriggered)){e.state='idle';e.elapsed=0;e.move=null;e.linkRecovery=false;e.repeatQueued=null;e.counterPending=null;e.plannedMove=null;return;}
  if(move.requiresMeleeBeat)e.hasMeleeBeat=false;
  if(move.kind==='aura')e.auraCasting=move;
  if(move.kind==='parry')e.activeParryStance=move;
  e.moveIndex=index;e.move=move;
+ if(move.kind==='ground'){
+  const target=pose??e;
+  e.move=Object.assign(Object.create(move),{
+   groundTarget:{x:target.x,z:target.z,height:0,heading:e.heading}
+  });
+ }
+ e.bladeFrame=0;e.bladeDone=false;
  e.recoveryStrikeResolved=false;e.recoveryTarget=null;e.repeatQueued=null;e.repeatRemaining=!repeated&&e.move.repeatBelowRatio&&e.health<=e.maxHealth*e.move.repeatBelowRatio?1:0;
- e.swingDuration=move.swing;
- const contactOffset=move.kind==='channel'?0:e.swingDuration*(move.leap?.contact??MOB_RULES.hitProgress);
+ const tempo=e.powered===false?1.5:1;
+ e.swingDuration=move.swing*tempo;
+ const contactOffset=move.kind==='channel'||move.kind==='ground'?0:e.swingDuration*(move.bladeSweep ? .4 : move.leap?.contact??MOB_RULES.hitProgress);
  const needsWarning=!move.skipWarning&&(move.dealsDamage||move.kind==='aura');
- e.telegraph=needsWarning?Math.max(move.prepare,ATTACK_PREVIEW_LEAD-contactOffset):move.prepare;
+ e.telegraph=needsWarning?Math.max(move.prepare,(battle.enemyStats.ai?.previewLead??ATTACK_PREVIEW_LEAD)-contactOffset):move.prepare;
+ e.telegraph*=tempo;
  e.hitAt=e.telegraph+contactOffset;
  e.nextChannelHit=e.hitAt;
  e.windup=e.telegraph+e.swingDuration;
  e.retreatHeading=e.heading;
  e.leapDistance=0;
  e.state='windup';e.elapsed=0;e.hitResolved=false;e.lungeDone=0;e.retreatDone=0;e.superArmor=e.move.startupResilience>=3;e.moving=false;
+
  battle.emit('monsterMove',{label:e.move.label});
 }
 function selectMove(battle,distance){
@@ -93,7 +105,8 @@ export function updateMonster(battle,dt,pose){
   const moveRate=battle.enemyMovementRate?.(e)??1;
   const trackingEnd=Math.max(0,e.telegraph-e.move.lockLead),trackDt=Math.max(0,Math.min(dt,trackingEnd-(e.elapsed-dt)));
   const startsLunge=e.move.lunge>0&&e.elapsed>=e.telegraph&&e.elapsed-dt<e.telegraph;
-  if(startsLunge){
+  if(e.move.groundTarget)e.turnVelocity=0;
+  else if(startsLunge){
    if(stats.snapLungeHeading!==false)faceEnemy(e,pose);
    else {steerEnemy(e,pose,trackDt,e.windupTurnRate);e.turnVelocity=0;}
    if(e.move.leap)e.leapDistance=Math.min(e.move.lunge,Math.max(0,Math.hypot(pose.x-e.x,pose.z-e.z)-e.move.leap.landingGap));
@@ -114,10 +127,21 @@ export function updateMonster(battle,dt,pose){
   const dx=pose.x-e.x,dz=pose.z-e.z,along=dx*fx+dz*fz,side=dx*fz-dz*fx,clearance=e.radius+PLAYER_STATS.radius;
   let step=Math.max(0,travel-e.lungeDone)*moveRate;
   if(along>0&&Math.abs(side)<clearance)step=Math.min(step,Math.max(0,along-Math.sqrt(clearance*clearance-side*side)));
+  const startX=e.x,startZ=e.z;
   e.x+=fx*step;e.z+=fz*step;e.lungeDone=travel;
+  if(e.move.conductive&&step>0&&groundRush(battle,e,startX,startZ))return;
   if(e.move.kind==='channel'&&e.elapsed>=e.nextChannelHit-1e-9&&e.elapsed<e.windup-1e-9){
    e.nextChannelHit+=e.move.hitInterval;
    if(!battle.canEnemyAttack||battle.canEnemyAttack(e,e.move))battle.strikePlayer(pose,e.move);
+  }
+  if(e.move.motion==='fold'&&!e.hitResolved&&e.elapsed>=e.hitAt-1e-9&&groundFold(battle,e))return;
+  if(e.move.bladeSweep&&!e.bladeDone&&e.elapsed>=e.hitAt-1e-9){
+   const at=bladeContact(battle,e,pose,dt,startX,startZ);
+   if(at!==null){
+    e.bladeDone=true;
+    battle.strikePlayer(pose,e.move,(e.elapsed-at)/(battle.worldTimeScale||1),e,true);
+    if(e.state!=='windup')return;
+   }
   }
   const hitAt=e.hitAt??e.telegraph+e.swingDuration*MOB_RULES.hitProgress;
   if(e.move.kind!=='channel'&&!e.hitResolved&&e.elapsed>=hitAt-1e-9){
@@ -130,10 +154,14 @@ export function updateMonster(battle,dt,pose){
    }else if(e.move.kind==='buff'){
     battle.applyEffect(e.move.effect);
     if(e.move.cooldownKey)e[e.move.cooldownKey]=battle.enemyTime+e.move.effect.duration;
+   }else if(e.move.groundTarget){
+    const lag=Math.max(0,e.elapsed-hitAt);
+    e.groundLightning={...e.move.groundTarget,at:battle.enemyTime-lag};
+    battle.strikePlayer(pose,e.move,lag/(battle.worldTimeScale||1),e.move.groundTarget);
    }else if(e.move.kind==='projectile'){
     if(canRelease)launchEnemyProjectiles(battle,e.move,pose);
    }
-   else if(!['parry','movement'].includes(e.move.kind))battle.strikePlayer(pose,e.move,Math.max(0,(e.elapsed-hitAt)/(battle.worldTimeScale||1)));
+   else if(!e.move.bladeSweep&&!['parry','movement'].includes(e.move.kind))battle.strikePlayer(pose,e.move,Math.max(0,(e.elapsed-hitAt)/(battle.worldTimeScale||1)));
    if(e.state!=='windup')return;
   }
   if(e.elapsed>=e.windup-1e-9){
@@ -159,7 +187,8 @@ export function updateMonster(battle,dt,pose){
   return;
  }
  if(e.state==='recover'){
-  e.turnVelocity=0;e.superArmor=false;
+  if(e.elapsed<=dt)e.turnVelocity=0;
+  e.superArmor=false;
   const release=e.move?.recoveryStrike;
   const releaseAt=release?recoveryStrikeTime(release):Infinity;
   const waterAt=release?.water?releaseAt+release.waterDelay:Infinity;
@@ -168,6 +197,7 @@ export function updateMonster(battle,dt,pose){
    e.recoveryStrikeResolved=true;
    const forward=release.forward??0,side=release.side??0;
    const origin=e.recoveryTarget??{...e,x:e.x+Math.sin(e.heading)*forward+Math.cos(e.heading)*side,z:e.z+Math.cos(e.heading)*forward-Math.sin(e.heading)*side};
+   if(release.upheaval)battle.emit('stoneUpheaval',{x:origin.x,z:origin.z,radius:release.attack.reach,at:battle.enemyTime-Math.max(0,e.elapsed-releaseAt)});
    if(release.terrainFissure&&e.recoveryTarget)
     battle.emit('terrainFissure',{...e.recoveryTarget,at:battle.enemyTime-Math.max(0,e.elapsed-releaseAt)});
    battle.emit('monsterSwing',{label:release.attack.label,x:origin.x,z:origin.z});
@@ -213,7 +243,7 @@ export function updateMonster(battle,dt,pose){
  if(battle.enemyTime<(e.freeMoveUntil??0)-1e-9){
   if(adjustSpacing(battle,pose,dt,spacingTarget))return;
   const radial=canChase&&distance>stats.stopDistance+MOB_RULES.approachTolerance?Math.min(stats.speed,(distance-stats.stopDistance)/Math.max(dt,1e-6)):0;
-  const side=(e.id%2?1:-1)*stats.speed*.35;
+  const side=(e.stepSide??(e.id%2?1:-1))*stats.speed*.35;
   if(distance>1e-5){const result=moveActorMotion(e,{x:e.x+(dx/distance*radial-dz/distance*side)*dt,z:e.z+(dz/distance*radial+dx/distance*side)*dt},[{...pose,radius:PLAYER_STATS.radius,health:1},...battle.enemies.filter(other=>other!==e)],e.radius);e.moving=Math.hypot(result.x-e.x,result.z-e.z)>1e-6;e.x=result.x;e.z=result.z;}
   e.state=radial?'chase':'circle';return;
  }
@@ -230,7 +260,7 @@ export function updateMonster(battle,dt,pose){
   e.state='circle';const step=stats.orbitSpeed*dt/Math.max(.1,distance);e.x-=dz*step;e.z+=dx*step;e.moving=true;return;
  }
  e.plannedMove=null;if(choice.sequence)e.comboQueue=choice.sequence;
- beginMove(battle,choice.index);
+ beginMove(battle,choice.index,false,false,pose);
 }
 
 export function reactToPressure(battle,enemy,source){

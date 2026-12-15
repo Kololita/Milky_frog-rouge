@@ -125,7 +125,10 @@
       </dialog>
       <section id="victory-hud" hidden aria-label="战斗胜利">
         <strong>战斗胜利</strong>
-        <span class="victory-map-hint"><kbd>M</kbd> 查看地图</span>
+        <div id="victory-minimap" role="button" tabindex="0" aria-label="查看地图" hidden>
+          <div class="run-screen" inert></div>
+          <span class="victory-map-hint"><kbd>M</kbd> 查看地图</span>
+        </div>
         <div id="victory-interaction" hidden><kbd>E</kbd><span></span></div>
       </section>
       <dialog id="loot-dialog" class="run-room-dialog" aria-labelledby="loot-title">

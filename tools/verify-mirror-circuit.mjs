@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {Battle} from '../src/battle.js';
+import {routes,layout,shuffled,trace,nearestMirror,turnMirror} from '../src/mirror-circuit.js';
+import {groundFold} from '../src/induction.js';
+import {intersection,surgeContact} from '../src/stone-surge.js';
+import {faultCenter} from '../src/stone-fissure-effects.js';
+
+assert.equal(routes.length,25);
+assert.equal(new Set(routes.map(JSON.stringify.bind(JSON))).size,25);
+for(let i=0;i<25;i++){
+ const solution=layout(i);
+ assert(solution.length<=8);
+ assert(trace(solution).solved);
+ for(let j=0;j<3;j++){
+  const f=shuffled(()=> (i+(j+.5)/3)/25);
+  assert.equal(f.index,i);assert(!f.solved);
+  assert(f.mirrors.every((m,k)=>m.turn!==solution[k].turn));
+ }
+}
+const pose={x:0,z:0,height:0,heading:0,invulnerable:true};
+for(const fps of [30,60,144]){
+ const b=new Battle();b.reset('scythemoth');
+ const e=b.enemy;
+ Object.assign(e,{x:0,z:5.8,heading:0,move:e.stats.moves[5],state:'windup'});
+ assert(groundFold(b,e));assert.equal(e.state,'dazed');
+ const step=()=>b.update(1/fps,pose);
+ step();assert.equal(e.powered,false);
+ assert.equal(e.circuit.nextAttempt,30);
+ assert.equal(e.circuit.dischargeHealth*.5,e.health/2);
+ const threshold=e.circuit.dischargeHealth*.5;
+ Object.assign(e,{state:'idle',decisionSeed:1,health:threshold+1});
+ b.enemyTime=30;step();assert(!e.field);
+ b.stunEnemy(e,1);assert.equal(e.circuit.dischargeHealth*.5,threshold);assert.equal(e.circuit.nextAttempt,30);
+ b.enemyTime=29;e.health=threshold;e.state='idle';step();assert(!e.field);
+ Object.assign(e,{state:'idle',decisionSeed:1,health:threshold});
+ b.enemyTime=e.circuit.nextAttempt;step();
+ assert(e.field);assert.equal(e.state,'charging');
+ for(let k=0;k<2*fps;k++)step();
+ assert(e.height>5&&Math.abs(e.health-threshold-e.maxHealth*.007*(2+1/fps))<1e-6);
+ const push=b.separation(pose);assert(Number.isFinite(push.x)&&Math.hypot(push.x,push.z)>1);
+ b.waves.push({x:0,z:-2,heading:0,range:8,travel:0});
+ b.updateWaves(1/fps);
+ assert.equal(b.waves.length,0);assert.equal(b.enemyProjectiles.length,1);
+ assert.equal(b.enemyProjectiles[0].heading,Math.PI);
+ b.stunEnemy(e,3);assert.equal(e.state,'charging');
+ const solution=layout(e.field.index);
+ for(const [i,m] of e.field.mirrors.entries()){
+  assert.equal(nearestMirror(e,m),m);
+  while(m.turn!==solution[i].turn)turnMirror(e,m);
+ }
+ assert(e.field.solved);
+ for(let k=0;k<2*fps+1;k++)step();
+ assert.equal(e.state,'dazed');assert(!e.field);
+ for(let k=0;k<6*fps;k++)step();
+ assert(e.powered);
+ e.health=312;
+ const now=b.enemyTime;
+ assert(b.impactEnemy(3,{x:0,z:0,ignoreImpactResistance:true}));
+ assert.equal(e.state,'knockback');
+ assert.equal(e.circuit.dischargeHealth,312);
+ assert.equal(e.circuit.nextAttempt,now+30);
+ e.health=250;
+ for(let k=0;k<fps*3;k++)step();
+ assert(!e.powered);
+ assert.equal(e.circuit.dischargeHealth,312);
+ assert.equal(e.circuit.nextAttempt,now+30);
+}
+const times=[true,false].map(powered=>{
+ const b=new Battle();b.reset('scythemoth');
+ if(!powered)b.enemy.circuit.onStun(0,b.enemy.health);
+ Object.assign(b.enemy,{x:0,z:1.6,heading:Math.PI});
+ b.update(1/60,pose);
+ assert.equal(b.enemy.state,'windup');
+ return b.enemy.hitAt;
+});
+assert(Math.abs(times[1]-1.5*times[0])<1e-8);
+const f={x:0,y:0,z:0,w:1},wet=()=>true;
+for(const event of [{x:0,z:0,radius:3.2,at:4},{x:0,z:0,length:20,impactOffset:0,heading:Math.PI/2,at:4}]){
+ const hit=intersection(f,10,event,wet);
+ assert(hit&&Math.abs(hit.origin)<1);
+ assert(!intersection(f,10,event,()=>false));
+ for(const z of [-4,4]){
+  let hits=0;
+  const battle={strikePlayer:(_,m)=>{assert.equal(m.element,'water');hits++;}};
+  const pulse={x:hit.origin,y:hit.at};
+  for(let t=4;t<=6;t+=1/60)surgeContact(f,10,pulse,t,{x:faultCenter(z,10),z},battle,wet);
+  assert.equal(hits,1);
+ }
+}
+assert(!intersection(f,10,{x:9,z:0,radius:3.2,at:0},wet));
+console.log('25 mirror routes, reboot, grounding and surge tests passed');
