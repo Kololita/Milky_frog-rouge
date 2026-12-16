@@ -149,6 +149,12 @@ try {
   if(fixedFoundry){
     await send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   }
+  if(process.argv.includes('--native-arenas')){
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+      localStorage.setItem('milk-heroes-settings',JSON.stringify({adaptiveArena:false,resolution:'native'}));
+    `});
+  }
   const navigation=await send('Page.navigate',{url});
   if(navigation.errorText)throw Error(navigation.errorText);
   await until(async()=>{
@@ -196,9 +202,12 @@ try {
       await evaluate('window.naiwaProfile.reset()');
       await wait(6000);
       const result=await evaluate('window.naiwaProfile.snapshot(true)');
+      if(process.argv.includes('--native-arenas')){
+       assert.equal(result.width,1280);assert.equal(result.height,720);
+      }
       const state=await evaluate('window.naiwaProfile.encounterState()');
       rows[mode]={...result,state};
-      console.log(mode,result.renderer,result.width,result.height,result.count,result.summary.frameMs,result.summary.calls?.p50,result.summary.triangles?.p50);
+      console.log(mode,result.renderer,result.width,result.height,result.count,result.summary.frameMs,result.summary.draws?.p50,result.summary.triangles?.p50);
       await writeFile(output,JSON.stringify({startupMs,rows,errors},null,2));
     }
     assert.deepEqual(errors,[]);

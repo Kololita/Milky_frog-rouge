@@ -126,8 +126,13 @@ export function createReedField(scene){
   }
  }
  stones.receiveShadow=true;field.add(stones,wakes);
- const card=new THREE.PlaneGeometry(1.12,1.65,1,5).translate(.18,.825,0);
- const reed=mergeGeometries([card,card.clone().rotateY(Math.PI*.5)]);
+ // The main view retains curved blades. Reflections only need the silhouette.
+ function crossed(segments){
+  const card=new THREE.PlaneGeometry(1.12,1.65,1,segments).translate(.18,.825,0);
+  return mergeGeometries([card,card.clone().rotateY(Math.PI*.5)]);
+ }
+ const reed=crossed(4),reflectionReed=crossed(1);
+ const reflected=[];
  const blades=new THREE.TextureLoader().load('./textures/reed-field/susuki.webp');
  blades.colorSpace=THREE.SRGBColorSpace;
  blades.anisotropy=4;
@@ -159,7 +164,7 @@ export function createReedField(scene){
    float stalkHeight=1.65*length(instanceMatrix[1].xyz);
    for(int i=0;i<2;i++){
     vec4 body=reedBodies[i];
-    if(body.w<=0.)continue;
+    if(body.w<=0.||any(greaterThan(abs(anchor-body.xy),vec2(body.w+2.))))continue;
     vec2 path=body.xy-reedTrails[i];
     float along=clamp(dot(anchor-reedTrails[i],path)/max(dot(path,path),.0001),0.,1.);
     vec2 away=anchor-(reedTrails[i]+along*path);
@@ -216,8 +221,12 @@ export function createReedField(scene){
   reeds.boundingSphere=sphere;
   reeds.matrixAutoUpdate=false;
   reeds.userData.cameraOcclusion=false;
-  field.add(reeds);
+  field.add(reeds);reflected.push(reeds);
  }
+ const river=field.getObjectByName('清水浅溪');
+ river.userData.reflectBlades=low=>{
+  for(const patch of reflected)patch.geometry=low?reflectionReed:reed;
+ };
  return {root:field,boundaryRadius:reedFieldRadius,update(time,hero,foe){
   if(field.visible)clock.value=time;
   trackContact(0,hero,.72,time);

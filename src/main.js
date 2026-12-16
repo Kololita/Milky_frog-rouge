@@ -11,7 +11,6 @@ import {createEquipmentReforge} from './equipment-reforge.js';
 import {createHingeWorkshop} from './hinge-workshop.js';
 import {createImpactRing} from './impact-ring.js';
 import {useGpuBillboard} from './gpu-billboard.js';
-import {createFoundryPost} from './foundry-post.js';
 import {createPlayerEffects} from './player-effects.js';
 import {createDeveloperEquipment} from './developer-equipment.js';
 import {warmScene,compileSceneInBatches,waitForStartupGpu} from './startup-warmup.js';
@@ -82,7 +81,6 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 110);
-const foundryPost=createFoundryPost(renderer,scene,camera);
 scene.add(new THREE.HemisphereLight('#f4fbff', '#839480', 2));
 const sun = new THREE.DirectionalLight('#fff0d4', 2.8);
 sun.position.set(0, 16, 0);
@@ -133,9 +131,7 @@ if(profile) {
   window.naiwaProfile = {
     reset: profile.reset,
     snapshot: profile.snapshot,
-    bakeFoundryReflection:lighting=>arenaView.boiler.bakeReflection(renderer,lighting),
-    foundryReflection:()=>arenaView.boiler.reflectionInfo(),
-    readFoundryReflection:()=>arenaView.boiler.readReflection(renderer),
+    foundryReflection:()=>({source:'matte'}),
     grantCounter() {
       battle.player.counterReady=true;
       battle.player.counterUntil=battle.time+5;
@@ -179,12 +175,10 @@ if(profile) {
         playerAction:currentAction?.getClip().name,hitDuration:hit?hit.getClip().duration/hit.getEffectiveTimeScale():null};
     },
     isolate(feature) {
-      arenaView.boiler.setRefraction(feature!=='refraction'&&settings.values.waterQuality==='high');
+      arenaView.boiler.setWaterDetail(feature!=='refraction'&&settings.values.waterQuality==='high');
       renderer.shadowMap.autoUpdate=feature!=='shadow';
-      foundryPost.setBloomEnabled?.(feature!=='bloom');
       mirrorReflections.setFrozen(feature==='mirror');
       const room=arenaView.boiler.root;
-      for(const name of ['foundry-steam','foundry-light-shaft'])room.getObjectByName(name).visible=feature!=='fog';
       for(const name of ['low-molten-reservoir','continuous-molten-inflow'])room.getObjectByName(name).visible=feature!=='lava';
     },
     breakValves(count) {
@@ -315,11 +309,9 @@ const settings=createSettings(document,window,{
       light.shadow.map?.dispose();light.shadow.map=null;
       light.shadow.mapSize.set(size,size);
     });
-    arenaView.boiler.setQuality(values.lightingQuality,values.reflectionQuality);
+    arenaView.boiler.setQuality(values);
     mirrorReflections.setQuality(values.reflectionQuality);
     arenaPixels.reset();
-    foundryPost.setQuality(values.postQuality);
-    arenaView.boiler.setRefraction(values.waterQuality==='high');
     const mode=values.ui??'simple';
     const panel=document.getElementById?.('battle-hud');panel?.classList.toggle('detailed',mode==='detailed');
     if(panel)panel.style.display=mode==='none'?'none':'';
@@ -1631,7 +1623,7 @@ async function loadPlayer() {
     const [asset] = await Promise.all([
       trackResource(loadAnimatedModel('/models/characters/frog.glb?v=welded-lip-2',FROG_HIT_ANIMATION_URL)),
       trackResource(loadEnemyModels()),
-      trackResource(Promise.all([arenaView.ready,victoryScene.ready,arenaView.boiler.ready,arenaView.boiler.preloadReflection()])),
+      trackResource(Promise.all([arenaView.ready,victoryScene.ready,arenaView.boiler.ready])),
     ]);
     if(profile)window.naiwaProfile.bakedHitClips=asset.bakedHitClips;
     showStartupProgress(30,'正在准备角色和动画…');
@@ -1694,9 +1686,7 @@ async function loadPlayer() {
     showStartupProgress(48,'正在生成环境反射…');
     await yieldStartup();
     updateCamera();
-    await arenaView.boiler.prepareStartup(renderer,fraction=>{
-      showStartupProgress(48+4*fraction,'正在生成环境反射…');
-    });
+    showStartupProgress(52,'正在准备场景遮挡…');
     cameraOcclusion.prepare();
     mirrorReflections.register();
     mirrorReflections.update();
@@ -1753,17 +1743,15 @@ async function loadPlayer() {
         showStartupProgress(wet?94:86,wet?'正在绘制水流预览…':'正在预热锅炉房画面…');
         await yieldStartup();
         if(!wet){
-          await foundryPost.compileWarmup(fraction=>{
+          await compileSceneInBatches(renderer,scene,camera,fraction=>{
             showStartupProgress(86+6*fraction,'正在预热锅炉房画面…');
           },{excludedRoots:unusedInFoundry,onBatch:foundryCompileBatches&& (batch=>foundryCompileBatches.push(batch))});
-          showStartupProgress(92,'正在预热后处理…');
-          await yieldStartup();
-          await foundryPost.preparePost?.();
           showStartupProgress(92.5,'正在绘制锅炉房预览…');
           await yieldStartup();
         }
-        foundryPost.render(true,foundryPreviewPasses&& (pass=>foundryPreviewPasses.push({wet,...pass})));
-      },()=>showStartupProgress(93,'正在预热 GPU 水流和折射…'));
+        renderer.render(scene,camera);
+        foundryPreviewPasses?.push({wet,pass:'direct'});
+      },()=>showStartupProgress(93,'正在预热冷却水流…'));
     }finally{
       enemyView.group.visible=false;
       mirrorReflections.update(camera);
@@ -1827,7 +1815,7 @@ renderer.setAnimationLoop(time => {
   profile?.raf(time);
   if(loaded)gameAudio.frame(battle,inPractice,runGame?.run,journey?.state?.type,settings.opened,equipmentMenu.opened);
   if(loaded&&!inPractice&&arenaPixels.scale!==1){
-    arenaPixels.reset();foundryPost.setQuality(settings.values.postQuality);resize(settings.values);
+    arenaPixels.reset();resize(settings.values);
   }
   if(!combatPointerActive()){
     if(pointerRetryTimer!==undefined)cancelPointerRetry();
@@ -1859,9 +1847,6 @@ renderer.setAnimationLoop(time => {
   if(frameLimit>0){if(time<nextFrameAt-.1)return;const interval=1000/frameLimit;nextFrameAt=Math.max(nextFrameAt+interval,time-interval*.5);}else nextFrameAt=time;
   const quality=settings.values;
   if(loaded&&!document.hidden&&arenaPixels.sample(battle.mode,time,quality,window.innerHeight*Math.min(window.devicePixelRatio||1,2))){
-    // Reducing multisampling and the bloom pyramid also saves bandwidth in the foundry.
-    const lowerPost=battle.mode==='cinderWarden'&&arenaPixels.scale<1&&quality.postQuality==='high';
-    foundryPost.setQuality(lowerPost?'medium':quality.postQuality);
     resize(quality);
   }
   const dt = Math.min(Math.max((time - previousTime) / 1000, 0), 0.05);
@@ -1999,7 +1984,6 @@ renderer.setAnimationLoop(time => {
   profile?.mark('waterSteps', waterSteps ?? 0);
   playerEffects.updateGuard(battle,battleEvents,heading,dt);
   mirrorReflections.update(camera);
-  if(arenaView.boiler.root.visible)arenaView.boiler.prepare(renderer);
   const renderStart = profile && performance.now();
   profile?.beginPass('gpuRenderMs');
   const guardKick=settings.values.shake?guardImpactFeedback.sample():null;
@@ -2008,12 +1992,12 @@ renderer.setAnimationLoop(time => {
     camera.rotateX(guardKick.pitch);
     camera.rotateZ(guardKick.roll);
     camera.updateMatrixWorld(true);
-    try{foundryPost.render(arenaView.boiler.root.visible);}
+    try{renderer.render(scene,camera);}
     finally{
       camera.quaternion.copy(cameraBeforeGuardKick);
       camera.updateMatrixWorld(true);
     }
-  }else foundryPost.render(arenaView.boiler.root.visible);
+  }else renderer.render(scene,camera);
   profile?.endPass('gpuRenderMs');
   profile?.mark('renderMs', performance.now() - renderStart);
   runGame?.tick(battle);

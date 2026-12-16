@@ -384,8 +384,7 @@ function spitter(root){
  };
 }
 function cinderWarden(root){
- const stream=createFlames(root,{count:42,radius:0,height:0});stream.root.name='boiler_flame_cone';
- for(let i=0;i<stream.root.children.length;i++){const m=stream.root.children[i],z=.55+(i%14)*.46,spread=Math.tan(Math.PI/8)*z;m.position.set(((i*7%11)/10-.5)*spread*1.8,.45+(i%4)*.23,z);m.scale.set(1+z*.55,1,1);m.rotation.y=i%2?Math.PI/2:0;}
+ const stream=createFlames(root,{count:42,radius:0,height:0,cone:true});stream.root.name='boiler_flame_cone';
  const flowGeometry=new THREE.BufferGeometry(),spread=Math.tan(Math.PI/8)*7;
  flowGeometry.setAttribute('position',new THREE.Float32BufferAttribute([0,0,.4,-spread,0,7,spread,0,7],3));flowGeometry.setAttribute('uv',new THREE.Float32BufferAttribute([.5,0,0,1,1,1],2));
  const flowMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:waterClipUniforms(),vertexShader:'varying vec3 waterWorld;varying vec2 v;void main(){v=uv;vec3 p=position+vec3(0.,.45+.35*float(gl_InstanceID),0.);waterWorld=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',fragmentShader:waterClipGLSL+'varying vec3 waterWorld;varying vec2 v;void main(){if(waterClips(waterWorld.xz,16.))discard;float edge=pow(max(0.,1.-abs(v.x*2.-1.)),.5);float wave=.55+.25*sin(v.y*36.-clock*18.+sin(v.x*22.+clock*3.));float fade=(1.-smoothstep(.65,1.,v.y));vec3 c=mix(vec3(1.,.72,.23),vec3(.95,.26,.04),v.y);gl_FragColor=vec4(c,edge*fade*wave*.25);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'});

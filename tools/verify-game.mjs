@@ -1,5 +1,11 @@
+import {mkdirSync,existsSync,copyFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+
+// Some older checks read the model and write reports under output/.
+mkdirSync(new URL('../output/animations/',import.meta.url),{recursive:true});
+const fixture=new URL('../output/frog.glb',import.meta.url);
+if(!existsSync(fixture))copyFileSync(new URL('../public/models/characters/frog.glb',import.meta.url),fixture);
 
 // Each check runs with fresh tuning, storage and model state.
 const groups={

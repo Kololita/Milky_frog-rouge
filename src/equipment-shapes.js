@@ -67,7 +67,8 @@ for(const [type,grades] of Object.entries(AUTHORED_SHAPE_POOLS)){
 const legacyPools=Object.fromEntries(Object.entries(LEGACY_SHAPE_POOLS).map(([type,list])=>
  [type,list.map(({id,rarity,shape,weight})=>({id,rarity,shape,metrics:analyzeShape(shape),multiplier:weight}))]));
 export function shapePoolFor(item){
- const fixed=fixedShapes[baseEquipmentId(item.id)];
+ // A slot/rarity query has no specific item, so it uses the shared pool.
+ const fixed=item.id&&fixedShapes[baseEquipmentId(item.id)];
  if(fixed)return [fixed];
  const type=equipmentShapeType(item),rarity=item.rarity;
  return weightedPools[type]?.[rarity]??(SHAPE_POOLS[type]?.[rarity]??[]).map(id=>fallbackShapes[id]);
@@ -77,10 +78,11 @@ export function shapeForRoll(item,id){
  if(!item||!id)return undefined;
  const active=shapePoolFor(item).find(shape=>shape.id===id);
  if(active)return active;
- if(baseEquipmentId(item.id)==='charm-empty-forge'&&id==='charm-empty-forge-fixed')return {...fixedShapes[baseEquipmentId(item.id)],id};
+ const base=item.id&&baseEquipmentId(item.id);
+ if(base==='charm-empty-forge'&&id==='charm-empty-forge-fixed')return {...fixedShapes[base],id};
  // Older lantern loot used the generic blue skill pool. Migrate only recognized footprints.
- if(baseEquipmentId(item.id)==='relic-lantern'&&(weightedPools.skill?.blue?.some(shape=>shape.id===id)||SHAPE_POOLS.skill.blue.includes(id)||legacyPools.skill?.some(shape=>shape.id===id&&shape.rarity==='blue')))return fixedShapes['relic-lantern'];
- if(fixedShapes[baseEquipmentId(item.id)])return undefined;
+ if(base==='relic-lantern'&&(weightedPools.skill?.blue?.some(shape=>shape.id===id)||SHAPE_POOLS.skill.blue.includes(id)||legacyPools.skill?.some(shape=>shape.id===id&&shape.rarity==='blue')))return fixedShapes['relic-lantern'];
+ if(fixedShapes[base])return undefined;
  const legacy=legacyPools[equipmentShapeType(item)]??[];
  const sameRarity=legacy.find(shape=>shape.id===id&&shape.rarity===item.rarity);
  if(sameRarity||!item.previousRarity)return sameRarity;

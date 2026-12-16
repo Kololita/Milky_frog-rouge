@@ -81,7 +81,7 @@ export function addWetland(field,clock,impacts,ripples) {
    diffuseColor.rgb*=mix(stones*.80,grass*(.84+.25*variation),smoothstep(.02,.85,margin+.18*variation));
   `);
  };
- const terrain=ribbon(240,58,(z,u)=>{
+ const terrain=ribbon(200,46,(z,u)=>{
   const mid=streamCenter(z), w=streamWidth(z);
   // Concentrate vertices on the two sloping banks and leave flat meadow inexpensive.
   const v=u*2-1, a=Math.abs(v);
@@ -94,7 +94,7 @@ export function addWetland(field,clock,impacts,ripples) {
  const columns=8;
  const channel=ribbon(240,columns,(z,u)=>[streamCenter(z)+(u*2-1)*streamWidth(z),0,1-(u*2-1)**2]);
  channel.rotateX(Math.PI/2);
- const river=new Reflector(channel,{textureWidth:896,textureHeight:512,clipBias:.002,multisample:0});
+ const river=new Reflector(channel,{textureWidth:672,textureHeight:384,clipBias:.002,multisample:0});
  river.rotation.x=-Math.PI/2;river.position.y=.003;
  const reflection=river.material.uniforms;
  river.material.dispose();
@@ -152,7 +152,11 @@ export function addWetland(field,clock,impacts,ripples) {
  river.onBeforeRender=function(renderer,scene,camera){
   if(camera!==lastCamera || clock.value<lastRefresh || clock.value-lastRefresh>=1/24){
    if(!inView(camera,this.matrixWorld))return;
-   reflect.call(this,renderer,scene,camera);lastRefresh=clock.value;lastCamera=camera;
+   this.userData.reflectBlades?.(true);
+   try{
+    reflect.call(this,renderer,scene,camera);
+    lastRefresh=clock.value;lastCamera=camera;
+   }finally{this.userData.reflectBlades?.(false);}
   }
  };
  river.name='清水浅溪';river.userData.cameraOcclusion=false;field.add(river);

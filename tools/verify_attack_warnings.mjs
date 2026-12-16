@@ -16,15 +16,27 @@ const bossWarning=view.group.getObjectByName('boss_attack_warning');
 const newBattle=id=>{const battle=new Battle();battle.reset(id);return battle;};
 function startMove(battle,index){
  const enemy=battle.enemy;
+ const threshold=enemy.stats.ai?.healthThresholdMove;
+ if(threshold?.index===index){
+  // Earthsplit is only legal on a crossing, never as a queued counter.
+  enemy.health=enemy.maxHealth*(threshold.ratios[0]-.01);
+  battle.update(1/60,pose);
+  assert.equal(enemy.move,enemy.stats.moves[index]);
+  assert.equal(enemy.state,'windup');
+  return enemy;
+ }
  Object.assign(enemy,{state:'recover',elapsed:0,recovery:0,counterPending:index,hasMeleeBeat:true,x:0,z:1,heading:Math.PI});
  battle.update(1/60,pose);
  assert.equal(enemy.state,'windup');
+ assert.equal(enemy.moveIndex,index);
  return enemy;
 }
 assert.equal(ATTACK_PREVIEW_LEAD,1);
 function verifyWindow(enemy,impactAt,readVisibility){
  const before=enemy.elapsed,start=attackWarningStart(impactAt);
- assert(Math.abs(impactAt-start-1)<1e-9,enemy.move.label);
+ const lead=enemy.stats.ai?.previewLead??ATTACK_PREVIEW_LEAD;
+ assert(impactAt>=lead-1e-9,enemy.move.label);
+ assert(Math.abs(impactAt-start-Math.min(impactAt,ATTACK_PREVIEW_LEAD))<1e-9,enemy.move.label);
  for(const [elapsed,visible] of [[start-.001,false],[start,true],[impactAt-.001,true],[impactAt,false]]){
   enemy.elapsed=elapsed;
   assert.equal(readVisibility(),visible,`${enemy.move.label} at ${elapsed}`);
@@ -43,6 +55,10 @@ for(const [id,stats] of Object.entries(MONSTER_STATS)){
  for(const [index,move] of stats.moves.entries()){
   const battle=newBattle(id),enemy=startMove(battle,index);
   view.update(battle,camera,0);
+  if(id==='scythemoth'&&move.dealsDamage){
+   const offset=move.kind==='ground'?0:move.swing*(move.bladeSweep ? .4 : .7);
+   assert(Math.abs(enemy.hitAt-Math.max(.32,move.prepare+offset))<1e-9,move.label);
+  }
   const hasSector=move.dealsDamage&&!move.skipWarning;
   if(!hasSector)assert(!view.warning.visible,move.label);
   if(['aura','channel'].includes(move.kind)){

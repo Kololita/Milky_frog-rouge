@@ -11,9 +11,13 @@ b.player.invulnerableUntil=5;b.breakLaugh={start:0,duration:6};assert(!ids().inc
 b.time=30;assert(!ids().includes('longarm'));
 b.applyEquipment({armor:'armor-heavy',skill:'drain'});b.player.health=100;assert(b.beginSkill());assert(!ids().includes('shield'));assert(ids().includes('drain'));assert(!ids().includes('health'));
 b.player.rageUntil=b.time+9;assert(ids().includes('rage'));assert(ids().includes('haste'));assert(ids().includes('lifesteal'));
-class Element{constructor(){this.children=[];this.attributes={};}append(...elements){this.children.push(...elements);}replaceChildren(){this.children=[];}setAttribute(k,v){this.attributes[k]=v;}}
+class Element{constructor(){this.children=[];this.attributes={};this.style={};this.classList=new Set();}append(...elements){this.children.push(...elements);}replaceChildren(){this.children=[];}setAttribute(k,v){this.attributes[k]=v;}}
 const root=new Element(),doc={getElementById:()=>root,createElement:()=>new Element()};const view=createBuffStatus(doc);
-view.update(b);assert.equal(root.children.length,activeBuffs(b).length);const first=root.children[0];view.update(b);assert.equal(root.children[0],first,'Unchanged buffs rebuild every frame');
+view.update(b);assert.equal(root.children.length,activeBuffs(b).length);const first=root.children[0];
+const glyph=first.children[0];
+assert(glyph.classList.has('status-glyph'));
+assert.match(glyph.style.backgroundPosition,/^[\d.]+% [\d.]+%$/);
+view.update(b);assert.equal(root.children[0],first,'Unchanged buffs rebuild every frame');
 assert(root.children.some(node=>node.children[1].textContent==='9'));
 b.player.health=0;view.update(b);assert(root.hidden);assert.equal(root.children.length,0);
 b.reset();view.update(b);assert(!ids().includes('shield'));assert(!ids().includes('drain'));assert(!ids().includes('rage'));

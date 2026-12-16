@@ -31,28 +31,58 @@ export function createFoundryColliders(mode){
  return colliders;
 }
 export const COOLING={radius:4,duration:5,cooldown:30,health:20,tick:.2,damage:.6};
-export function createCoolingState(mode){return mode==='cinderWarden'?BOILER_VALVES.map(v=>({...v,until:0,readyAt:0,nextTick:0,health:COOLING.health,maxHealth:COOLING.health,radius:.4,bodyHeight:1.3,brokenAt:-Infinity})):[];}
-export function watered(zones,point,time){return zones.some(z=>time<z.until-1e-9&&Math.hypot(point.x-z.x,point.z-z.z)<=COOLING.radius);}
+export function createCoolingState(mode){
+ if(mode!=='cinderWarden')return [];
+ return BOILER_VALVES.map(({x,z})=>({x,z,radius:.4,bodyHeight:1.3,maxHealth:COOLING.health,
+  health:COOLING.health,until:0,brokenAt:-Infinity,readyAt:0,nextTick:0}));
+}
+function touches(zone,point,radius){
+ const dx=point.x-zone.x,dz=point.z-zone.z;
+ return dx*dx+dz*dz<=radius*radius;
+}
+function activeZone(zones,point,time){
+ for(const zone of zones)if(time<zone.until-1e-9&&touches(zone,point,COOLING.radius))return zone;
+}
+export const watered=(zones,point,time)=>Boolean(activeZone(zones,point,time));
+
 export function damageCoolingValve(battle,valve,damage){
- if(valve.health<=0||damage<=0)return false;
+ if(!valve.health||!(damage>0))return false;
+ const now=battle.enemyTime;
+ valve.health=Math.max(0,valve.health-damage);
+ valve.flashUntil=now+.15;
  battle.emit('valveHit');
- valve.health=Math.max(0,valve.health-damage);valve.flashUntil=battle.enemyTime+.15;
- if(valve.health===0){valve.brokenAt=battle.enemyTime;valve.until=battle.enemyTime+COOLING.duration;valve.readyAt=Infinity;battle.emit('coolingActivated',{x:valve.x,z:valve.z});}
+ if(valve.health===0){
+  valve.brokenAt=now;valve.until=now+COOLING.duration;valve.readyAt=Infinity;
+  battle.emit('coolingActivated',{x:valve.x,z:valve.z});
+ }
  return true;
 }
-export function updateCooling(battle,pose){
- const zones=battle.coolingValves;
 
- if(watered(zones,pose,battle.enemyTime)&&battle.player.effects.has('burn')){battle.player.effects.remove('burn');battle.emit('statusRemoved',{status:'burn'});}
+// Combat uses the valve clocks, never the number or lifetime of rendered drops.
+export function updateCooling(battle,pose){
+ const {coolingValves:zones,enemyTime:now,player}=battle;
+ if(!zones.length)return;
+ if(player.effects.has('burn')&&watered(zones,pose,now)){
+  player.effects.remove('burn');battle.emit('statusRemoved',{status:'burn'});
+ }
  for(const enemy of battle.enemies){
-  if(enemy.activeAura&&zones.some(z=>battle.enemyTime<z.until&&Math.hypot(enemy.x-z.x,enemy.z-z.z)<=COOLING.radius+enemy.activeAura.outerRadius)){enemy.nextAuraAt=battle.enemyTime+enemy.activeAura.cooldown;enemy.activeAura=null;}
-  enemy.waterZones=zones;const zone=zones.find(z=>watered([z],enemy,battle.enemyTime));if(!zone||!enemy.alive)continue;
-  enemy.effects.remove('burn');enemy.effects.apply({type:'cooling',amount:1,duration:.3},battle.enemyTime);
-  if(enemy.activeAura){enemy.nextAuraAt=battle.enemyTime+enemy.activeAura.cooldown;enemy.activeAura=null;}
-  if(battle.enemyTime>=(enemy.nextCoolingTick??0)-1e-9){
-   enemy.nextCoolingTick=battle.enemyTime+COOLING.tick;
-   battle.damageEnemy(enemy,COOLING.damage,{...COMBAT_DAMAGE_TYPES.cooling,label:'冷却水',impactLevel:1,origin:{x:zone.x,z:zone.z,heading:0,ignoreImpactResistance:true},source:'environment',credited:false});
-   if(enemy.state==='hurt')enemy.stun=Math.max(enemy.stun,.3);
+  enemy.waterZones=zones;
+  const aura=enemy.activeAura;
+  if(aura){
+   for(const zone of zones){
+    if(now>=zone.until||!touches(zone,enemy,COOLING.radius+aura.outerRadius))continue;
+    enemy.nextAuraAt=now+aura.cooldown;enemy.activeAura=null;break;
+   }
   }
+  const water=activeZone(zones,enemy,now);
+  if(!water||!enemy.alive)continue;
+  enemy.effects.remove('burn');
+  enemy.effects.apply({type:'cooling',amount:1,duration:.3},now);
+  if(now<(enemy.nextCoolingTick??0)-1e-9)continue;
+  enemy.nextCoolingTick=now+COOLING.tick;
+  const origin={x:water.x,z:water.z,heading:0,ignoreImpactResistance:true};
+  battle.damageEnemy(enemy,COOLING.damage,{...COMBAT_DAMAGE_TYPES.cooling,
+   label:'冷却水',impactLevel:1,origin,source:'environment',credited:false});
+  if(enemy.state==='hurt')enemy.stun=Math.max(enemy.stun,.3);
  }
 }
