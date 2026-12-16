@@ -1,10 +1,10 @@
 import * as T from 'three';
 import {createGpuHealthBar} from './gpu-health-bar.js';
-import {buildRoom,buildValve} from './warden-room.js';
+import {buildRoom} from './warden-room.js';
 import {createCoolingWater} from './warden-water.js';
 import {BOILER_VALVES} from './cooling.js';
 
-function valveView(room,{x,z}){
+function valveView(room,{x,z},buildValve){
  const mount=new T.Group();
  mount.name='Cooling valve';mount.position.set(x,0,z);room.add(mount);
  const {intact,broken}=buildValve(mount);
@@ -28,11 +28,14 @@ function valveView(room,{x,z}){
   bar.fill.color.set(now<v.flashUntil?'#ffe6aa':'#75b7bb');
  }};
 }
-export function createBoilerRoom(scene){
+export function createBoilerRoom(scene,load){
  const root=new T.Group(),clock={value:0};
  root.name='锅炉房';root.visible=false;scene.add(root);
- const room=buildRoom(root,clock),water=createCoolingWater(root);
- const valves=BOILER_VALVES.map(v=>valveView(root,v));
+ const water=createCoolingWater(root),room=buildRoom(root,clock,water,load);
+ const valves=[];
+ const ready=room.ready.then(buildValve=>{
+  for(const v of BOILER_VALVES)valves.push(valveView(root,v,buildValve));
+ });
  const lights=new Map();
  function setMode(on){
   if(on){
@@ -65,7 +68,7 @@ export function createBoilerRoom(scene){
    for(const valve of valves)valve.showCap(true);
   }
  }
- return {root,ready:room.ready,setMode,hide,warmup,
+ return {root,ready,setMode,hide,warmup,
   setQuality(values){
    water.detail(values.waterQuality==='high');
    room.glow.intensity=({low:10,medium:14,high:17})[values.lightingQuality]??17;

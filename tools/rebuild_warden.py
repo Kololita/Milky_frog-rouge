@@ -62,60 +62,32 @@ assert np.all(np.hypot(recess[:,0]-.06,(recess[:,1]-.777)/1.08)<.158)
 assert np.all((recess[:,2]>.074)&(recess[:,2]<.281))
 points[valid]=low_vertices[mapping[valid]]
 attrs['POSITION']=points
-# A rigid door and its surround share the chassis joint and a single batch.
+# Group only the pieces that share a skin, material and bind frame.
 meshes=[]
 def mesh(name,material,arrays,triangles):
     slots={}
     for kind,a in arrays.items():
-        dtype={'COLOR_0':5121,'JOINTS_0':5121}.get(kind,5126)
+        dtype={'COLOR_0':5123,'JOINTS_0':5121}.get(kind,5126)
         slots[kind]=write(a,'VEC'+str(a.shape[1]),dtype,kind=='POSITION',kind=='COLOR_0')
     assert np.max(triangles)<len(arrays['POSITION'])<65536
     meshes.append(dict(name=name,primitives=[dict(material=material,attributes=slots,
         indices=write(triangles,'SCALAR',5123))]))
-attrs['COLOR_0']=np.rint(attrs['COLOR_0']/257)
+# Preserve 16-bit vertex paint and the original positions at UV seams.
+assert np.max(np.abs(points-old.array(p['attributes']['POSITION'])))<.0001
+attrs['POSITION']=old.array(p['attributes']['POSITION'])
 mesh('Olive chassis',3,attrs,old.array(p['indices']))
-
-def detail(name,material,vertices,normals,uv,indices):
-    weight=np.zeros((len(vertices),4));weight[:,0]=1
-    mesh(name,material,dict(POSITION=np.asarray(vertices),NORMAL=np.asarray(normals),
-        TEXCOORD_0=np.asarray(uv),JOINTS_0=np.zeros_like(weight),WEIGHTS_0=weight),indices)
-
-def grate():
-    xyz,normals,uv,ids=[],[],[],[]
-    # Shorten the bars towards the rim of the circular door.
-    for axis in (0,1):
-        for row in (-1,0,1):
-            center=np.array([.060,.777,.274+.008*axis])
-            center[1-axis]+=.081*row
-            size=np.array([.006,.006,.007])
-            size[axis]=np.sqrt(.15**2-(.081*row)**2)
-            for d in range(3):
-                for sign in (-1,1):
-                    k=len(xyz)
-                    for x,y in [(-1,-1),(1,-1),(1,1),(-1,1)]:
-                        xyz.append(center+size*np.roll([sign,x*sign,y],d))
-                        normals.append(np.roll([sign,0,0],d));uv.append([0,0])
-                    ids.extend([k,k+1,k+2,k,k+2,k+3])
-    detail('Six iron bars',4,xyz,normals,uv,ids)
-grate()
-rng=np.random.default_rng(72)
-for heat in range(3):
-    xyz,normals,uv,ids=[],[],[],[]
-    for row in range(3):
-        for col in range(6):
-            if (row+col)%3!=heat:continue
-            center=np.array([-.061+.049*col,.685+.057*row,.202-.016*row])+rng.uniform(-.007,.007,3)
-            base=len(xyz)
-            for j in range(5):
-                phi=j*np.pi/4
-                for i in range(9):
-                    a=i*np.pi/4+row*.46+col
-                    n=np.array([np.cos(a)*np.sin(phi),np.cos(phi),np.sin(a)*np.sin(phi)])
-                    xyz.append(center+n*[.048,.046,.041]*(1+.1*np.sin(a*3+phi*2)))
-                    normals.append(n);uv.append([i/8,j/4])
-                    k=base+j*9+i
-                    if j<4 and i<8:ids.extend([k,k+1,k+9,k+9,k+1,k+10])
-    detail('Charcoal '+str(heat),heat,xyz,normals,uv,ids)
+for mat in (0,1,2,4):
+    pieces=[m['primitives'][0] for m in g['meshes'] if m['primitives'][0]['material']==mat]
+    keys=pieces[0]['attributes'].keys()
+    assert all(p['attributes'].keys()==keys for p in pieces)
+    arrays={k:np.concatenate([old.array(p['attributes'][k]) for p in pieces]) for k in keys}
+    triangles=[]
+    offset=0
+    for piece in pieces:
+        triangles.extend(old.array(piece['indices']).astype(int)+offset)
+        offset+=len(old.array(piece['attributes']['POSITION']))
+    mesh('Firebox '+str(mat),mat,arrays,triangles)
+assert sum(accessors[m['primitives'][0]['indices']]['count'] for m in meshes)==25935*3
 
 # Keep precisely the original joint curves and sample times. Deduplicate
 # identical accessors across all eleven clips, including identity scales.

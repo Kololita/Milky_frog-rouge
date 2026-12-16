@@ -7,7 +7,7 @@ import * as THREE from 'three';
 export const BOSS_ARENA_RADIUS=11;
 /** Shared runtime geometry; no browser-only asset URLs or native packaging hooks. */
 export function createArenaView(scene,ground,grid,doc=globalThis.document){
-  const boiler=createBoilerRoom(scene,doc);
+  const boiler=createBoilerRoom(scene);
   const stonePlatform=createStonePlatform(scene);
   const reedField=createReedField(scene);
   const {group,columnParts,ready}=createObservatory(scene);

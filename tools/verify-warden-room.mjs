@@ -1,3 +1,5 @@
+import {readFile} from 'node:fs/promises';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createBoilerRoom} from '../src/boiler-room.js';
@@ -14,12 +16,27 @@ const load=T.TextureLoader.prototype.loadAsync;
 let room;
 try{
  T.TextureLoader.prototype.loadAsync=async()=>new T.Texture();
- room=createBoilerRoom(scene);await room.ready;
+ room=createBoilerRoom(scene,async url=>{
+  const bytes=await readFile(new URL('../public'+url,import.meta.url));
+  return new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+ });await room.ready;
 }finally{T.TextureLoader.prototype.loadAsync=load;}
 const valves=room.root.children.filter(x=>x.name==='Cooling valve');
 assert.equal(valves.length,4);
 assert.equal(b.sceneryColliders.length,19);
 room.setMode(true);assert(!sun.castShadow&&room.root.visible);
+room.root.updateMatrixWorld(true);
+const wall=room.root.getObjectByName('Wall');
+for(let i=0;i<24;i++){
+ const angle=Math.PI*i/12;
+ const ray=new T.Raycaster(new T.Vector3(0,3.7,0),new T.Vector3(Math.sin(angle),0,Math.cos(angle)));
+ assert.equal(ray.intersectObject(wall).length>0,i%3!==0,'Blocked window or gap in bay '+i);
+}
+const floorShader={fragmentShader:T.ShaderLib.phong.fragmentShader,uniforms:{}};
+room.root.getObjectByName('Deck').material.onBeforeCompile(floorShader);
+const {wetZones,wetCount,wetRadius}=floorShader.uniforms;
+assert.equal(wetRadius.value,COOLING.radius);
+assert.equal(wetCount.value,0);
 const p={x:-6,z:-2,heading:0,height:0,invulnerable:true};
 assert.equal(room.update(b,p),0);
 function budget(){
@@ -29,7 +46,7 @@ function budget(){
   assert(!o.material.transmission);
   draws++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
  });
- assert(draws<=40&&triangles<50000,JSON.stringify({draws,triangles}));
+ assert(draws<=40&&triangles>135000&&triangles<170000,JSON.stringify({draws,triangles}));
  return {draws,triangles};
 }
 const dry=budget(),valve=b.coolingValves[0];
@@ -43,6 +60,11 @@ const events=b.takeEvents();
 assert.equal(events.filter(x=>x.type==='valveHit').length,5);
 assert.equal(events.filter(x=>x.type==='coolingActivated').length,4);
 assert.equal(room.update(b,p),4);
+assert.equal(wetCount.value,4);
+for(const [i,{x,z}] of b.coolingValves.entries()){
+ const zone=wetZones.value[i];
+ assert(zone.x===x&&zone.y===z&&zone.w>0);
+}
 for(const v of valves){
  assert(!v.getObjectByName('ValveIntact').visible);
  assert(v.getObjectByName('ValveBroken').visible);
@@ -52,6 +74,9 @@ const wet=budget();
 assert(watered([valve],{x:valve.x+4,z:valve.z},4.99));
 assert(!watered([valve],{x:valve.x+4.01,z:valve.z},4.99));
 assert(!watered([valve],p,5));
+b.enemyTime=5;room.update(b,p);
+assert(wetZones.value.every(field=>field.w===0));
+b.enemyTime=0;
 const fire=e.stats.moves[2],fx=createMonsterEffects('cinderWarden');
 e.move=fire;e.state='windup';e.telegraph=2;e.elapsed=2.4;
 fx.animate(e,2.4,1,.2,0);
