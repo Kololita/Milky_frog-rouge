@@ -8,7 +8,7 @@ export function phaseMask(mode,e){
     case 'cinderWarden':return e.activeAura?1:0;
     case 'scythemoth':{
       const charge=e.circuit?.phase;
-      if(charge==='charging')return 3;
+      if(charge==='charging')return 4;
       const fast=e.health<=e.maxHealth*e.stats.lowHealthThreshold;
       return (charge==='powered'?1:0)|(fast?2:0);
     }
@@ -37,12 +37,12 @@ const elements={metal:'perfect',wood:'heal',water:'water',rage:'fire',earth:'roc
 // displacement of the deck are two separate animation events.
 export const stoneSounds={
   smash:['stoneTap',.31,.96], 'leaping-hammer':['stoneLeap',.39],
-  earthsplit:['stoneTap',.32,.87], quake:['stoneKnuckle',.36],
+  earthsplit:['stoneTap',.51,.8], quake:['stoneKnuckle',.36],
   sweep:['stoneSweep',.32], 'shoulder-rush':['stoneShoulder',.3],
   stomp:['stoneStomp',.29], uppercut:['stoneUppercut',.3],
   stoneUpheaval:['stoneWave',.68,1,.25], terrainFissure:['stoneRift',.79,1,.3],
   stoneSurge:['stoneTide',.145,1,.95], fissureSpray:['stoneJet',.19,1,.48],
-  draw:['stoneDraw',.22],
+  draw:['stoneDraw',.22], lift:['stoneDraw',.39,.88],
 };
 // Ordinary swings are silent. Contacts arrive separately through playerHit
 // and blocked. Only distinctive releases and large displacements play on miss.
@@ -82,9 +82,13 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
       if(name==='home')mix.silence();
       stepDistance=0;
     }else if(stage!==mask){
-      if(name==='scythemoth')sound(mask&1?'charge':'shatter',.48);
+      if(name==='scythemoth'&&mask!==4&&stage!==4&&((stage^mask)&1))sound(mask&1?'charge':'shatter',.48);
     }
     if(name!==scene||stage!==mask)mix.score(name,mask);
+    // Release a cancelled lift without forcing a new downbeat.
+    if(name==='stonekeeper'&&!(battle.enemy.state==='windup'&&battle.enemy.move?.motion==='earthsplit'&&!battle.enemy.hitResolved)){
+      mix.hammer('cancel');
+    }
     scene=name;stage=mask;
     if(mix.voiceKey===1&&(!inArena||!battle.breakLaugh||battle.breakLaugh.active||run?.aftermath))mix.silence();
   }
@@ -154,9 +158,10 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         case 'bossLightning':sound('thunder',.85);break;
         case 'bossSwing':if(samuraiSwings.has(e.motion))sound('slash',.66,.87+Math.random()*.23);break;
         case 'monsterMove':
-          if(e.motion==='earthsplit')sound(...stoneSounds.draw);
+          if(e.motion==='earthsplit'){mix.hammer('lift');sound(...stoneSounds.lift);}
           break;
         case 'monsterSwing':{
+          if(e.motion==='earthsplit'&&!e.recoveryStrike)mix.hammer('strike');
           const cue=monsterSwings.get(e.motion);
           if(cue&&!e.recoveryStrike)sound(...cue);
           break;

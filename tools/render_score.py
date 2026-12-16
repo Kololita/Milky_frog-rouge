@@ -164,40 +164,43 @@ def render_guardian():
             play(layer,pos,note(kind,midi,round(beat*dur,4)),level,pan)
         fill=bar%8==7
         bridge=16<=bar<20
-        accents=[0,2.5] if bridge else [0,1.5,3] if bar%2==0 else [0,1,1.75,2.5,3.5]
-        if fill:accents=[0,1.5,2,2.75,3,3.5,3.75]
+        # First break: keep the sparse falls arrangement's long pedal. Occasional
+        # pickups on beat four give the approach a little more weight.
+        accents=[0] if bridge else [0,2] if bar%2 else [0,1.5,3]
         for j,pos in enumerate(accents):
-            pitch=key+(7 if j==2 and bar%2 and not fill else 0)
-            dur=1.25 if bridge else .58 if j==0 else .24
+            pitch=key+(7 if j==1 and bar%2 else 0)
+            dur=2.5 if bridge else 1.24 if len(accents)==2 else .86
             for side in [-1,1]:
-                play(0,pos+.009*side,chug(pitch,side,dur),.37,side*.76)
-            line(0,pos,'bass',pitch-12,dur+.19,.67)
-            hit(0,pos,'war' if j%2==0 else 'taiko',1 if j==0 else .7,.16*(-1)**j)
-            hit(0,pos,'low',.51)
-            hit(1,pos+.25,'skin',.53,.48)
-        for pos in [2] if bar<24 else [1,3]:
-            hit(0,pos,'skin',.78)
-            drum('rim')  # Preserve the seeded noise sequence, but omit the crack-like rim hit.
-            hit(1,pos-.125,'taiko',.51,-.55)
-            hit(1,pos,'wash',.28,.29)
-        if bar%4==0 or fill:hit(0,0,'wash',.46,.26)
-        if fill:
-            for j in range(7):hit(0,2.25+j*.25,'skin' if j<4 else 'drum',.28+.057*j,.63-j*.21)
-        for j in range(8):
-            hit(1,j*.5,'hat',.28 if j%2 else .16,-.37)
-            if not bridge:
-                step=[0,7,12,7,0,12,7,12][j]
-                line(0,j*.5,'bow',key+12+step,.23,.32 if j%3 else .45,-.42)
-        # Keep the low horn motif identical through both breaks.
+                play(0,pos+.009*side,chug(pitch,side,dur),.32,side*.76)
+            line(0,pos,'bass',pitch-12,dur+.19,.63)
+        if not bridge or bar%2==0:
+            hit(0,0,'war',1)
+            hit(0,0,'low',.43)
+        if not bridge:
+            if bar%2:hit(0,3,'taiko',.43,.16)
+            for j in range(4):
+                line(0,j,'bow',key+12+[0,7,12,7][j],.69,.35,-.42)
         motif=[(0,0,1.05),(1.5,7,.65),(3,12,.7)] if bar%2==0 else [(0,7,1.6),(2.5,0,.6)]
         if bridge:motif=[(0,12,2.5),(3,7,.8)]
         for pos,interval,duration in motif:
             line(0,pos,'brass',key+interval,duration,.73,.19)
             line(0,pos,'brass',key+12+interval,duration,.42,-.18)
-        for j in range(4):
-            hit(1,j+.5,'taiko',.62 if j%2 else .42,-.35)
-        # Second quake: a single answering voice, leaving the drum fills clear.
-        # Alternate open fifth and octave. The horn replaces the strings at cadences.
+        # First quake: two complementary drum strokes. No repeated hats, wash
+        # or rolls until the last break. Keep the bridge open for the waterfall.
+        line(1,0,'brass',key+7,2.52,.29,-.18)
+        if not bridge:
+            hit(1,1.5 if bar%2==0 else 1,'taiko',.67,-.26)
+            hit(1,2,'skin',.65,.18)
+            if bar%4==2:hit(1,3.5,'taiko',.42,.26)
+        # Final quake: move the fast percussion here. Keep the single high
+        # answering line from the previous version.
+        if not bridge:
+            for j in range(4):
+                hit(2,j+.5,'hat',.13,-.31)
+            for j in ([.75,2.75,3.5] if bar%2==0 else [.5,2.5]):
+                hit(2,j,'taiko',.43,.28)
+            if fill:
+                for j in range(3):hit(2,3.25+.25*j,'drum',.31+.085*j,.4-.4*j)
         if bar%4==3:
             line(2,0,'brass',key+19,1.85 if fill else 2.55,.48,-.14)
         elif bridge:
@@ -207,7 +210,40 @@ def render_guardian():
             line(2,0,'bow',key+first,1.78,.57,.16)
             line(2,2,'bow',key+last,1.45,.5,.16)
     for i,buf in enumerate(stems):
-        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,.145),[.151,.068,.049][i])
+        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,.128),[.143,.057,.061][i])
+    # A continuous stereo bed, outside the rhythmic stems. Restrict the spray
+    # and cut sub-bass so it doesn't mask the hammer or fill every pause with hiss.
+    n=len(stems[0])
+    phase=TAU*np.arange(n)/n
+    falls=np.zeros_like(stems[0])
+    tide=.86+.105*np.sin(phase*5)+.074*np.cos(phase*11)
+    pool=noise(n,175,490)*.45
+    for ch in range(2):
+        mist=noise(n,1150,3800)*(.18+.04*np.sin(phase*13+ch*2))
+        falls[:,ch]=(pool+noise(n,310,1020)*.62+mist)*tide
+    save('stonekeeper-3',falls,.018)
+
+def render_charge(n,beat,key,scale,roots):
+    # Same 24 bars as the combat score. The implied tempo halves to 74 BPM.
+    buf=np.zeros((n,2),dtype='f')
+    for bar in range(24):
+        i=bar%8
+        r=roots[i]
+        root=r if r<3 else r-5
+        def voice(kind,degree,pos,dur,level,pan):
+            octave,step=divmod(root+degree,5)
+            sample=note(kind,key+12*octave+scale[step],round(dur*beat,3))
+            add(buf,sample,(bar*4+pos)*beat,level,pan)
+        voice('pad',0,0,3.65,.31,-.32)
+        voice('pad',3,0,3.45,.24,.39)
+        # A high suspended ninth, a slow double pulse and fragments of the bell theme.
+        if i in (1,3,5,7):voice('bow',6,.5,2.55,.084,.22)
+        voice('bass',-5,0,1.48,.21,0)
+        for pos,level in [(0,.27),(2,.15)]:
+            add(buf,drum('low'),(bar*4+pos)*beat,level,0)
+        if i!=6:voice('bell',[5,8,7,6,5,6,8,5][i],.5 if i%2 else 0,1.9,.105,-.24)
+        if i in (2,5,7):voice('silk',3,2.5,.83,.1,.34)
+    save('scythemoth-3',space(buf,.41),.099)
 
 def render(name,score):
     global rng
@@ -363,6 +399,8 @@ def render(name,score):
     for l,buf in enumerate(stems):
         save(name+('' if not l else '-'+str(l)),space(buf,.21 if hot else .34),
              (.132 if hot else .108) if l==0 else (.071 if l==1 else .061))
+
+    if name=='scythemoth':render_charge(N,beat,key,scale,roots)
 
 if __name__=='__main__':
     for name in sys.argv[2:] or scores:
