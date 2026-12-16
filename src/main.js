@@ -326,15 +326,14 @@ const settings=createSettings(document,window,{
     resize(values);
   },
   onOpen(){
-    const rank=runGame?.run?.ascension??(inPractice?battle.ascension:settings.values.ascension);
-    document.getElementById('settings-rank').textContent='进阶 '+rank;
+    ranks.showPreference(runGame?.run?.ascension??(inPractice?battle.ascension:null));
     exitActiveLaugh();clearInput();menuOpenedAt=performance.now()/1000;},
   onClose(){
     resumeMenuTimers();
   },
 });
 let runGame;
-createRankControls(document,settings,rank=>{
+const ranks=createRankControls(document,settings,rank=>{
   battle.ascension=rank;
   battle.player.potions=battle.potionCapacity;
   equipmentMenu.refresh();
@@ -544,17 +543,17 @@ const runStart=createRunStartUI(document,{
     if(!loaded||runSave.read()){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
     runGame.start(seed,{...setup,ascension:settings.values.ascension});
   },
-  back(){
-    homeScreen.hidden=false;
-    if(runSave.read()){updateHomeRunButtons();homeContinue.focus();return;}
-    newGameDialog.showModal();
-  },
+  back:seed=>openRunStart(seed),
 });
 function openRunStart(seed){
   if(!runStart)return;
   newGameDialog.close();
   homeScreen.hidden=true;
-  runStart.open(seed);
+  ranks.chooseForRun(()=>runStart.open(seed),()=>{
+    homeScreen.hidden=false;
+    if(runSave.read()){updateHomeRunButtons();homeContinue.focus();return;}
+    newGameDialog.showModal();
+  });
 }
 function updateHomeRunButtons(){
   const hasSave=Boolean(runSave.read());

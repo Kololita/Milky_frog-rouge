@@ -101,6 +101,7 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
   win.addEventListener('keydown',event=>{
     const modal=event.target?.closest?.('dialog[open]')??doc.querySelector?.('dialog[open]');
     if(modal?.open&&modal!==panel)return;
+    if(!modal&&event.target?.closest?.('#run-class-screen'))return;
     if(capture)return rebind(event.code,event);
     if(event.target?.id==='player-nickname'){
       if(event.isComposing)return;

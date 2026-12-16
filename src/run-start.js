@@ -134,7 +134,7 @@ export function createRunStartUI(doc,{start,back,offer,customize=(id,done)=>done
  }
  function leave(){
   classScreen.hidden=true;
-  back();
+  back(seed);
  }
  get('run-class-back').addEventListener('click',leave);
  classScreen.addEventListener('keydown',event=>{

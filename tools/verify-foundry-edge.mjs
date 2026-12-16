@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5177/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5178/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -397,18 +397,39 @@ try {
       await writeFile(output+'-'+name+'.jpg',Buffer.from(image.data,'base64'));
     };
     await click('#home-new-game');await click('#home-random-game');
-    await click('.run-class-card button');
-    assert(await evaluate("document.querySelector('#class-rank .rank-prev').disabled"));
-    for(let i=0;i<5;i++)await click('#class-rank .rank-next');
-    assert(await evaluate("JSON.parse(localStorage.getItem('milk-heroes-settings')).ascension===5"));
-    await shot('class');
-    await click('#class-rank .rank-info');
+    const rank=()=>evaluate("document.querySelector('#rank-number').textContent");
+    assert(await evaluate("document.querySelector('#rank-dialog').open && document.querySelector('#run-class-screen').hidden"));
+    assert.equal(await rank(),'0');
+    await shot('zero');
     assert.equal(await evaluate("document.querySelectorAll('#rank-list li').length"),6);
-    await shot('rules');await click('#rank-close');
-    await click('#run-class-detail-close');await click('#run-class-back');await click('#new-game-cancel');
+    assert(!await evaluate("document.querySelector('#rank-list').textContent.includes('休息')"));
+    for(let i=1;i<=5;i++){
+      await click('#rank-dialog .rank-next');
+      assert.equal(await rank(),String(i));
+      assert.equal(await evaluate("document.querySelector('#rank-health').textContent"),'+'+i*20+'%');
+    }
+    await shot('rules');
+    await click('#rank-confirm');
+    assert(await evaluate("JSON.parse(localStorage.getItem('milk-heroes-settings')).ascension===5"));
+    await click('.run-class-card button');
+    await shot('class');
+    await click('#run-class-detail-close');
+    await evaluate("document.querySelector('#run-class-back').focus()");
+    const escape=async()=>{
+      for(const type of ['rawKeyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    };
+    await escape();
+    assert(await evaluate("document.querySelector('#rank-dialog').open && !document.querySelector('#settings-dialog').open"));
+    await click('#rank-close');await click('#new-game-cancel');
+    await click('#home-new-game');await click('#home-custom-game');
+    await evaluate("document.querySelector('#custom-game-seed').value='012345678';document.querySelector('#custom-game-form').requestSubmit()");
+    assert(await evaluate("document.querySelector('#rank-dialog').open"));
+    await click('#rank-close');await click('#new-game-cancel');
     await click('#home-arena');await click('#home-samurai');
     assert(await evaluate("!document.querySelector('#arena-rank').hidden&&document.querySelector('#arena-rank .rank-next').disabled"));
     await click('#arena-rank .rank-prev');await shot('arena');
+    assert(await evaluate("document.querySelector('.assembly-surface').getBoundingClientRect().bottom<=document.querySelector('.equipment-layout').getBoundingClientRect().bottom+1"));
+    assert.equal(await evaluate("document.querySelector('#arena-rank .rank-rule').innerText"),'商店涨价，事件变差，战利品更差');
     for(let i=0;i<4;i++)await click('#arena-rank .rank-prev');
     assert(await evaluate("document.querySelector('#equipment-effects').textContent.includes('8 / 8')"));
     for(let i=0;i<4;i++)await click('#arena-rank .rank-next');
@@ -416,11 +437,21 @@ try {
     await click('#equipment-start');
     await wait(950);await click('#settings-open');
     assert.equal(await evaluate("document.querySelector('#settings-rank').textContent"),'进阶 4');
+    await click('#settings-rank');await shot('settings');
+    await click('#rank-list li:nth-child(2) button');await escape();
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('dialog[open]'),d=>d.id)"),['settings-dialog']);
+    await click('#settings-rank');assert.equal(await rank(),'4');
+    await click('#rank-list li:nth-child(3) button');await click('#rank-confirm');
+    assert(await evaluate("document.querySelector('#settings-rank').textContent.includes('下局 2')"));
     await click('#return-home');
+    await click('#home-settings');await click('#settings-rank');
+    assert.equal(await rank(),'2');
+    await click('#rank-list li:nth-child(5) button');await click('#rank-confirm');
+    await click('#settings-close');
     await send('Page.reload');
     await until(()=>evaluate("document.querySelector('#home-practice')?.disabled===false"),150000);
-    await click('#home-new-game');await click('#home-random-game');await click('.run-class-card button');
-    assert(await evaluate("document.querySelector('#class-rank .rank-name').textContent.includes('进阶 4')"));
+    await click('#home-new-game');await click('#home-random-game');
+    assert.equal(await rank(),'4');
     assert.deepEqual(errors,[]);
     await writeFile(output,JSON.stringify({startupMs,errors,ascension:true},null,2));
   }else if(process.argv.includes('--check-rooms')){
@@ -530,7 +561,7 @@ try {
     assert.equal((await ui()).eye,'0');
     await click('#face-reset');
     await click('#wardrobe-cancel');
-    await click('#home-new-game');await click('#home-random-game');
+    await click('#home-new-game');await click('#home-random-game');await click('#rank-confirm');
     await click('.run-class-card button');
     await shot('class');
     await click('#run-class-detail-confirm');
@@ -538,7 +569,7 @@ try {
     assert(await evaluate("document.querySelector('#wardrobe-cancel').hidden && document.querySelector('#wardrobe-save').textContent==='开始战斗'"));
     await evaluate("document.querySelector('#wardrobe').close()");
     assert(await evaluate("document.getElementById('run-class-detail').open"));
-    await click('#run-class-detail-close');await click('#run-class-back');await click('#new-game-cancel');
+    await click('#run-class-detail-close');await click('#run-class-back');await click('#rank-close');await click('#new-game-cancel');
     await click('#home-arena');
     await evaluate("[...document.querySelectorAll('#arena-encounters button')].find(el=>el.textContent==='镰足螳').click()");
     await click('#arena-customize');assert.deepEqual(await ui(),saved);
@@ -575,7 +606,7 @@ try {
     };
     await send('Input.dispatchKeyEvent',{type:'rawKeyDown',code:'Space',key:' ',windowsVirtualKeyCode:32});
     await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Space',key:' ',windowsVirtualKeyCode:32});
-    await click('#home-new-game');await click('#home-random-game');
+    await click('#home-new-game');await click('#home-random-game');await click('#rank-confirm');
     const ids=await evaluate("Array.from(document.querySelectorAll('.run-class-card'),e=>e.dataset.class)");
     assert.equal(ids.length,9);
     for(const id of ids){
@@ -619,7 +650,7 @@ try {
       assert(await evaluate("document.querySelector('#app').classList.contains('on-journey')"));
       await click('.journey-hud button');
     }
-    await click('#run-class-back');await click('#new-game-cancel');
+    await click('#run-class-back');await click('#rank-close');await click('#new-game-cancel');
     await click('#home-wardrobe');await click('#edit-clothes');await click('#wardrobe-items [data-id="plum"]');
     await click('#wardrobe-save');
     assert(await opened());

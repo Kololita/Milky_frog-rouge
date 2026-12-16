@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220">
+ <defs>
+  <linearGradient id="gold" x2="0" y2="1">
+   <stop stop-color="#fff1ac"/><stop offset=".5" stop-color="#ac804a"/><stop offset="1" stop-color="#ffdf9c"/>
+  </linearGradient>
+  <path id="leaf" d="M0 0Q-13-1-19-23Q-6-20 0 0M0 0Q-3-14 10-21Q10-6 0 0"/>
+  <g id="laurel" fill="url(#gold)">
+   <path fill="none" stroke="#caa267" stroke-width="1.6" d="M123 203C30 190 11 85 77 33"/>
+   <use href="#leaf" transform="translate(98 195) rotate(-55)"/>
+   <use href="#leaf" transform="translate(76 183) rotate(-42)"/>
+   <use href="#leaf" transform="translate(58 165) rotate(-28)"/>
+   <use href="#leaf" transform="translate(45 143) rotate(-12)"/>
+   <use href="#leaf" transform="translate(39 119) rotate(3) scale(.96)"/>
+   <use href="#leaf" transform="translate(40 94) rotate(18) scale(.88)"/>
+   <use href="#leaf" transform="translate(46 74) rotate(31) scale(.76)"/>
+   <use href="#leaf" transform="translate(55 57) rotate(45) scale(.65)"/>
+   <path d="M63 47Q67 32 88 26Q78 40 63 47"/>
+  </g>
+ </defs>
+ <g fill="none" stroke="#e4c88c">
+  <circle cx="130" cy="110" r="76" opacity=".7"/>
+  <circle cx="130" cy="110" r="81" stroke-width="2.5" stroke-dasharray="1 6.95"/>
+  <path d="M55 110a75 75 0 0 1 150 0" stroke-width="2.5" stroke="url(#gold)"/>
+  <path d="m66 147 21-18 10 9 15-8 33 28 25-23 23 13M81 167l25-23 24 17 18-12 24 17" opacity=".23"/>
+ </g>
+ <use href="#laurel"/><use href="#laurel" transform="translate(260) scale(-1 1)"/>
+ <path fill="url(#gold)" d="M130 1l6 18 18-3-12 13-12-5-12 5-12-13 18 3zM123 29l7-5 7 5-7 12zM130 175l8 15-8 21-8-21zM118 188l8 17-18-8-7-10zM142 188l-8 17 18-8 7-10z"/>
+</svg>
