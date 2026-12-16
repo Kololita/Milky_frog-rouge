@@ -19,12 +19,21 @@ async function verifyRenderer(win,version,errors){
   :await require('./verify-interactions.cjs').verifyInteractions(win);
  await evaluate('document.getElementById("home-practice").click()');
  await until('document.getElementById("home-screen").hidden');
- await wait(900);
- const frame=await win.webContents.capturePage(),pixels=frame.toBitmap(),colors=new Set();
- for(let i=0;i<pixels.length;i+=4096)colors.add(pixels.readUInt32LE(i));
- assert(colors.size>20,'Practice rendered a blank frame');
+ // The hidden window may still be compositing its first WebGL frame.
  const reportArg=process.argv.find(x=>x.startsWith('--report='));
+ const colors=new Set(),deadline=Date.now()+15000;
+ let frame;
+ await wait(900);
+ do{
+  frame=await win.webContents.capturePage();
+  const pixels=frame.toBitmap();
+  colors.clear();
+  for(let i=0;i+4<=pixels.length;i+=4096)colors.add(pixels.readUInt32LE(i));
+  if(colors.size>20)break;
+  await wait(250);
+ }while(Date.now()<deadline);
  if(reportArg)await fs.writeFile(path.join(path.dirname(reportArg.slice(9)),`desktop-${version}-practice.png`),frame.toPNG());
+ assert(colors.size>20,'Practice rendered a blank frame');
  await evaluate('document.getElementById("settings-open").click();document.getElementById("return-home").click()');
  await until('!document.getElementById("home-screen").hidden');
  await evaluate('document.getElementById("home-arena").click();document.getElementById("home-samurai").click()');
