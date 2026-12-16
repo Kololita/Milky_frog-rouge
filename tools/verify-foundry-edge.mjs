@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5175/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5176/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -584,6 +584,8 @@ try {
       await click('#run-class-detail-confirm');
       assert(await evaluate("document.querySelector('#wardrobe').open && document.querySelector('#profession-outfit').ariaPressed==='true'"));
       if(id===ids[0]){
+        assert.equal(await evaluate("document.querySelector('#look-nickname').value"),'奶蛙');
+        await evaluate("document.querySelector('#look-nickname').value='雷池小蛙'");
         await snap('edit');
         await click('#edit-clothes');
         await click('#wardrobe-items [data-id="plum"]');
@@ -600,6 +602,7 @@ try {
       })()`);
       await click('#wardrobe-save');
       assert(await evaluate("JSON.parse(localStorage.getItem('milk-heroes-looks-v1')).profiles[0].clothes===null"));
+      assert.equal(await evaluate("document.querySelector('#home-nickname').textContent"),'雷池小蛙');
       assert(await opened(),id+' did not open');
       await until(()=>evaluate("document.querySelector('#character-reveal strong').style.opacity==='1'"),5000);
       assert(await evaluate("document.querySelector('#character-reveal strong').textContent===document.querySelector('#run-class-detail-title').textContent"));
@@ -610,7 +613,6 @@ try {
         await wait(250);await click('#character-reveal button');
       }else{
         await wait(1150);await snap(id);
-
       }
       await until(async()=>!(await opened()),5000);
       if(id!=='rage')assert(await until(()=>evaluate('window.revealDuration'),2000)>=1490,id+' ended early');

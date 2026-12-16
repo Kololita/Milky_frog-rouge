@@ -6,9 +6,9 @@
 <p>点选场景开始播放。同一场战斗内切换阶段，旋律会继续，配器随之变化。Esc 压低或恢复音乐。</p>
 <aside><strong id="now">选一首开始试听</strong><label>音量 <input type="range" id="vol" value="48" min="0" max="100"></label><button type="button" id="stop">停止</button></aside>
 <h2>石槌守卫 ·《断层》对比 <small style="display:inline">v%GAME_VERSION%　156 BPM</small></h2>
-<p>点版本开始播放，切换时保持同一拍。新版只去掉了鼓边的脆响，试试从 36 秒开始对比密集段。</p>
+<p>点版本开始播放，切换时保持同一拍。默认试听再次震地。新版只简化这一段的和声，点「单听新增声部」可以单独比较。</p>
 <section id="versions"></section>
-<article><section id="stages"></section><button id="fill">跳到 36 秒</button></article>
+<article><section id="stages"></section><button id="solo" aria-pressed="false">单听新增声部</button><button id="fill">跳到 36 秒</button></article>
 <section style="align-items:center;margin-top:10px">
  <input type="range" id="seek" min="0" max="49.23" step=".01" value="0" aria-label="播放进度" style="max-width:none;flex:1;accent-color:#216254">
  <output id="sec">0:00 / 0:49</output><button id="crack">叠加实战裂地声</button>
@@ -27,15 +27,17 @@ import {createGameAudio,stoneSounds} from '/src/game-audio.js';
 import {createMixer} from '/src/audio-mixer.js';
 const get=id=>document.getElementById(id),mix=createMixer(window,document);
 let last,playing=false,stopLaugh,paused=false;
-let ctx,master,tracks=[],start=0,length=49.231,version=-1,stage=0,ticket=0,frame;
-const names=['新版 · 只去鼓边击','原版 · 完整编曲','精简版 · 瀑布'];
+let ctx,master,tracks=[],start=0,length=49.231,version=-1,stage=2,solo=false,ticket=0,frame;
+const names=['新版 · 简洁和声','上版 · 只去鼓边击','原版 · 完整编曲','精简版 · 瀑布'];
 const roots=['/audio/music/','/output/compare/public/audio/music/','/output/compare/'];
+// Each row chooses a source folder for the three synchronized layers.
+const arrangements=[[0,0,0],[0,0,1],[1,0,1],[2,2,2]];
 const gain=()=>Number(get('vol').value)/100*(paused?.065:1);
 function setLevels(){
  if(!master)return;
  master.gain.setTargetAtTime(gain(),ctx.currentTime,.025);
  for(const {v,i,node} of tracks){
-  const enabled=(v===version || (i>0&&version===1&&v===0))&&i<=stage;
+  const enabled=arrangements[version]?.[i]===v && (solo?i===2:i<=stage);
   node.gain.setTargetAtTime(enabled?1:0,ctx.currentTime,.018);
  }
 }
@@ -74,8 +76,8 @@ async function compare(v){
  ctx??=new AudioContext();
  await ctx.resume();
  try{
-  // Both full arrangements use the very same two upper layers.
-  const parts=await Promise.all(roots.flatMap((root,v)=>(v===1?[0]:[0,1,2]).map(async i=>{
+  // Only decode each unique layer once, so switching never doubles a shared stem.
+  const parts=await Promise.all(roots.flatMap((root,v)=>(v===1?[0,2]:[0,1,2]).map(async i=>{
    const res=await fetch(root+'stonekeeper'+(i?'-'+i:'')+'.ogg');
    const buf=await ctx.decodeAudioData(await res.arrayBuffer());
    return {v,i,buf};
@@ -96,12 +98,24 @@ names.forEach((name,v)=>button(get('versions'),name,()=>compare(v)));
 ['开场','首次震地','再次震地'].forEach((name,i)=>{
  const b=button(get('stages'),name,()=>{
   stage=i;
+  if(solo)get('solo').click();
   [...get('stages').children].forEach((b,j)=>b.classList.toggle('on',j===i));
   setLevels();
  });
- b.classList.toggle('on',i===0);
+ b.classList.toggle('on',i===stage);
 });
 get('seek').oninput=e=>cue(Number(e.target.value));
+get('solo').onclick=()=>{
+ solo=!solo;
+ get('solo').classList.toggle('on',solo);
+ get('solo').setAttribute('aria-pressed',String(solo));
+ if(solo){
+  stage=2;
+  [...get('stages').children].forEach((b,j)=>b.classList.toggle('on',j===2));
+ }
+ if(version<0&&solo)compare(0);
+ else setLevels();
+};
 get('fill').onclick=()=>{get('seek').value=36;if(version<0)compare(0);else cue(36);};
 get('crack').onclick=()=>mix.sound(...stoneSounds.terrainFissure);
 document.addEventListener('visibilitychange',()=>{if(ctx&&version>=0)document.hidden?ctx.suspend():ctx.resume();});

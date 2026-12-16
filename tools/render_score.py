@@ -188,19 +188,26 @@ def render_guardian():
             if not bridge:
                 step=[0,7,12,7,0,12,7,12][j]
                 line(0,j*.5,'bow',key+12+step,.23,.32 if j%3 else .45,-.42)
-            line(2,j*.5,'bow',key+19+[0,5,0,12][j%4],.36,.37,.53)
-        # Antiphonal low horns; the answering high line enters on the second break.
+        # Keep the low horn motif identical through both breaks.
         motif=[(0,0,1.05),(1.5,7,.65),(3,12,.7)] if bar%2==0 else [(0,7,1.6),(2.5,0,.6)]
         if bridge:motif=[(0,12,2.5),(3,7,.8)]
         for pos,interval,duration in motif:
             line(0,pos,'brass',key+interval,duration,.73,.19)
             line(0,pos,'brass',key+12+interval,duration,.42,-.18)
-            line(2,pos+.25,'brass',key+19+interval,duration,.54,-.28)
         for j in range(4):
             hit(1,j+.5,'taiko',.62 if j%2 else .42,-.35)
-            line(2,j,'bow',key+24+[7,5,0,7][j],.67,.43,.21)
+        # Second quake: a single answering voice, leaving the drum fills clear.
+        # Alternate open fifth and octave. The horn replaces the strings at cadences.
+        if bar%4==3:
+            line(2,0,'brass',key+19,1.85 if fill else 2.55,.48,-.14)
+        elif bridge:
+            line(2,0,'bow',key+24,3.35,.54,.16)
+        else:
+            first,last=(19,24) if bar%2==0 else (24,19)
+            line(2,0,'bow',key+first,1.78,.57,.16)
+            line(2,2,'bow',key+last,1.45,.5,.16)
     for i,buf in enumerate(stems):
-        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,.145),[.151,.068,.059][i])
+        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,.145),[.151,.068,.049][i])
 
 def render(name,score):
     global rng
