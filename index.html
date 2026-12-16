@@ -26,7 +26,7 @@
             <button id="home-practice" type="button" disabled>正在加载角色…</button>
             <button id="home-tutorial" type="button" disabled>新手教程</button>
             <button id="home-arena" type="button">竞技场 <small>Boss挑战</small></button>
-            <button id="home-wardrobe" type="button" aria-haspopup="dialog" disabled>捏人 <small>衣橱与形象</small></button>
+            <button id="home-wardrobe" type="button" aria-haspopup="dialog" disabled>更改形象 <small>衣橱与形象</small></button>
             <button id="home-settings" type="button">设置</button>
           </nav>
           <div class="home-version"><b id="home-nickname"></b><b>%GAME_VERSION%</b><span id="audio-hint">点击或按键开启声音</span></div>
@@ -47,6 +47,7 @@
               <button id="edit-clothes" type="button">穿搭</button>
             </div>
             <section id="face-tools" aria-label="调整脸部">
+              <label class="look-nickname">名字<input id="look-nickname" type="text" maxlength="24" placeholder="奶蛙" autocomplete="off" aria-describedby="look-name-tip"><small id="look-name-tip">最多 12 字</small></label>
               <div id="face-ranges"></div>
               <div class="palette"><span>肤色</span><div id="skin-colors"></div></div>
               <div class="palette"><span>腮红</span><div id="blush-colors"></div></div>
@@ -124,7 +125,7 @@
               <div class="class-assembly-select"><select id="run-class-assembly-attribute"></select></div>
             </div>
             <div class="class-buttons">
-              <button id="class-customize" type="button" aria-haspopup="dialog">捏人</button>
+              <button id="class-customize" type="button" aria-haspopup="dialog">更改形象</button>
               <button id="run-class-detail-confirm" class="run-start-primary" type="button">确认职业</button>
             </div>
           </footer>
@@ -244,7 +245,7 @@
       <section id="boss-hud" class="boss-hud" hidden aria-label="Boss战斗状态"><span id="boss-name"></span><div class="boss-health"><i id="boss-health-fill"></i></div></section>
       <img id="skill-activation-icon" class="skill-activation-icon" alt="" hidden>
       <dialog id="equipment-dialog" aria-labelledby="equipment-title">
-        <div class="settings-heading"><h2 id="equipment-title">装备</h2><button id="arena-customize" type="button" aria-haspopup="dialog">捏人</button><button id="equipment-close" type="button">关闭 · Esc</button></div>
+        <div class="settings-heading"><h2 id="equipment-title">装备</h2><button id="arena-customize" type="button" aria-haspopup="dialog">更改形象</button><button id="equipment-close" type="button">关闭 · Esc</button></div>
         <div id="equipment-slots"></div>
         <div class="equipment-layout">
           <div class="assembly-workspace"><div class="assembly-surface"><div id="assembly-board" aria-label="装配台"></div><div id="assembly-pieces"></div></div><div id="assembly-status" role="status" aria-live="polite"></div></div>

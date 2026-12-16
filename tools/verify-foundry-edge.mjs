@@ -396,6 +396,24 @@ try {
       const picture=await send('Page.captureScreenshot',{format:'png',fromSurface:true});
       await writeFile(output+'-'+suffix+'.png',Buffer.from(picture.data,'base64'));
     };
+    await click('#home-wardrobe');
+    const draftName=()=>evaluate("document.getElementById('look-nickname').value");
+    assert.equal(await draftName(),'奶蛙');
+    await shot('nickname');
+    await evaluate("document.getElementById('look-nickname').value='取消改名'");
+    await click('#wardrobe-cancel');
+    await click('#home-wardrobe');
+    assert.equal(await draftName(),'奶蛙');
+    await evaluate("document.getElementById('look-nickname').value='  试衣蛙  '");
+    await click('#wardrobe-save');
+    await click('#character-reveal button');
+    assert(await evaluate("['home-nickname','run-nickname'].every(id=>document.getElementById(id).textContent==='试衣蛙')&&document.getElementById('player-nickname').value==='试衣蛙'"));
+    await click('#home-wardrobe');
+    assert.equal(await draftName(),'试衣蛙');
+    await evaluate("document.getElementById('look-nickname').value='  '");
+    await click('#wardrobe-save');
+    await click('#character-reveal button');
+    assert.equal(await evaluate("JSON.parse(localStorage.getItem('milk-heroes-settings')).nickname"),'奶蛙');
     await click('#home-wardrobe');await click('#edit-clothes');
     for(const [i,name] of ['plum','water','rage'].entries()){
       await click('#wardrobe-items [data-id="'+name+'"]');

@@ -1021,6 +1021,7 @@ export class Battle {
     const current=distance(this.groupAggressor),next=distance(nearest);
     if(nearest!==this.groupAggressor&&this.enemyTime-this.groupAggroChangedAt>=1&&current-next>=1.5&&next<current*.65){this.groupAggressor=nearest;this.groupAggroChangedAt=this.enemyTime;}
   }
+  get mirrorMoveScale(){return this.enemy?.field?2:1;}
   get movementObstacles(){
     if(this.enemy?.field)return this.enemy.field.brokenAt==null&&this.enemy.elapsed>.68?this.enemy.field.mirrors:[];
     return this.enemies.concat(this.sceneryColliders??[]);

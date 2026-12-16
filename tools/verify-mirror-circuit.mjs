@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {TargetLock} from '../src/world-camera.js';
 import {Battle} from '../src/battle.js';
 import {routes,layout,shuffled,trace,nearestMirror,turnMirror} from '../src/mirror-circuit.js';
 import {groundFold} from '../src/induction.js';
@@ -20,7 +21,9 @@ for(let i=0;i<25;i++){
 const pose={x:0,z:0,height:0,heading:0,invulnerable:true};
 for(const fps of [30,60,144]){
  const b=new Battle();b.reset('scythemoth');
- const e=b.enemy;
+ const e=b.enemy,lock=new TargetLock();
+ assert.equal(b.mirrorMoveScale,1);
+ assert(lock.toggle(e));
  Object.assign(e,{x:0,z:5.8,heading:0,move:e.stats.moves[5],state:'windup'});
  assert(groundFold(b,e));assert.equal(e.state,'dazed');
  const step=()=>b.update(1/fps,pose);
@@ -35,6 +38,10 @@ for(const fps of [30,60,144]){
  Object.assign(e,{state:'idle',decisionSeed:1,health:threshold});
  b.enemyTime=e.circuit.nextAttempt;step();
  assert(e.field);assert.equal(e.state,'charging');
+ assert.equal(b.mirrorMoveScale,2);
+ lock.update({},pose,1/fps);
+ assert.equal(lock.target,null);
+ assert.equal(lock.toggle(e),false);
  for(let k=0;k<2*fps;k++)step();
  assert(e.height>5&&Math.abs(e.health-threshold-e.maxHealth*.007*(2+1/fps))<1e-6);
  const push=b.separation(pose);assert(Number.isFinite(push.x)&&Math.hypot(push.x,push.z)>1);
@@ -49,7 +56,11 @@ for(const fps of [30,60,144]){
   while(m.turn!==solution[i].turn)turnMirror(e,m);
  }
  assert(e.field.solved);
+ assert.equal(b.mirrorMoveScale,2);
+ assert.equal(lock.toggle(e),false);
  for(let k=0;k<2*fps+1;k++)step();
+ assert.equal(b.mirrorMoveScale,1);
+ assert(lock.toggle(e));
  assert.equal(e.state,'dazed');assert(!e.field);
  for(let k=0;k<6*fps;k++)step();
  assert(e.powered);

@@ -2,6 +2,12 @@ import {AttackMove} from './enemy-move.js';
 import {PLAYER_STATS} from './battle-values.js';
 export const plates=Array.from({length:4},(_,i)=>({x:Math.sin(i*Math.PI/2)*8,z:Math.cos(i*Math.PI/2)*8}));
 export const plateRadius=1.38, recharge=14;
+function ground(battle,e,i){
+ e.plateReady[i]=battle.enemyTime+recharge;
+ battle.emit('groundDischarge');
+ battle.stunEnemy(e,2.2);
+ return true;
+}
 export function groundFold(battle,e){
  const cooldown=e.plateReady??=[0,0,0,0];
  for(const [i,p] of plates.entries()){
@@ -10,7 +16,7 @@ export function groundFold(battle,e){
   const angle=Math.max(0,Math.acos(Math.min(1,Math.max(-1,(dx*Math.sin(e.heading)+dz*Math.cos(e.heading))/(d||1))))-e.move.halfAngle);
   const near=Math.max(0,Math.min(e.move.reach,d*Math.cos(angle)));
   if(Math.hypot(d*Math.cos(angle)-near,d*Math.sin(angle))<=plateRadius){
-   cooldown[i]=battle.enemyTime+recharge;battle.stunEnemy(e,2.2);return true;
+   return ground(battle,e,i);
   }
  }
  return false;
@@ -24,9 +30,7 @@ export function groundRush(battle,e,x,z){
   const t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.z-z)*dz)/(dx*dx+dz*dz)));
   if(Math.hypot(x+t*dx-p.x,z+t*dz-p.z)>plateRadius)continue;
   e.x=x+t*dx;e.z=z+t*dz;
-  cooldown[i]=battle.enemyTime+recharge;
-  battle.stunEnemy(e,2.2);
-  return true;
+  return ground(battle,e,i);
  }
  return false;
 }

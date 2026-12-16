@@ -725,7 +725,16 @@ function dispatchBinding(event,down,physical) {
   if(settings.opened||equipmentMenu.opened||!inPractice)return;
   if(physical==='KeyE'&&down){
     const mirror=nearestMirror(battle.enemy,player.position);
-    if(mirror){if(!event.repeat){turnMirror(battle.enemy,mirror);gameAudio.sound('loot',.4,1.15);}event.preventDefault();return;}
+    if(mirror){
+      if(!event.repeat){
+        turnMirror(battle.enemy,mirror);
+        if(battle.enemy.field.solved){
+          gameAudio.sound('thunder',.55,1.24);
+          gameAudio.sound('shatter',.56,1.35);
+        }else gameAudio.sound('loot',.4,1.15);
+      }
+      event.preventDefault();return;
+    }
   }
   const aftermath=runGame?.run?.aftermath;
   if(aftermath){
@@ -1333,7 +1342,7 @@ function updateLocomotion(input,dt) {
   const stonePlatform=arenaView.stonePlatform;
   const wading=!activeJump&&stonePlatform.visible&&
     stonePlatform.userData.hasWaterAt(player.position.x,player.position.z,battle.enemyTime);
-  const moveScale=wading?MOVEMENT.waterSpeedScale:1;
+  const moveScale=wading?MOVEMENT.waterSpeedScale:battle.mirrorMoveScale;
   const obstacle=victoryScene.obstacle;
   const obstacles=obstacle?[...battle.movementObstacles,obstacle]:battle.movementObstacles;
   const travel=moveActorMotion(player.position,{x:player.position.x+step.dx*moveScale,z:player.position.z+step.dz*moveScale},obstacles,PLAYER_STATS.radius);
@@ -1356,7 +1365,7 @@ function updateLocomotion(input,dt) {
       const changed=currentAction!==actions[name];
       switchAction(name);
       if (isGait(name)) {
-        const rate=locomotionRate(name,velocity)*moveScale;
+        const rate=locomotionRate(name,velocity)*Math.min(1.36,moveScale);
         const previous=currentAction.getEffectiveTimeScale();
         currentAction.setEffectiveTimeScale(changed ? rate : rate+(previous-rate)*Math.exp(-ANIMATION.rateResponse*dt));
       }
@@ -1406,7 +1415,11 @@ function updateCamera(dt=0) {
     position.x+=(x-Math.sin(orbit.yaw)*distance-position.x)*blend;
     position.z+=(z-Math.cos(orbit.yaw)*distance-position.z)*blend;
     position.y+=(16+Math.hypot(x,z)*.86-position.y)*blend;
-    target.x+=(x-target.x)*blend;target.z+=(z-target.z)*blend;target.y+=(2.25-target.y)*blend;
+    target.x+=(x-target.x)*blend;target.z+=(z-target.z)*blend;
+    const broken=focusEnemy.field.brokenAt;
+    const age=focusEnemy.elapsed-broken;
+    const lift=broken==null?0:THREE.MathUtils.smoothstep(age,0,.23)*(1-THREE.MathUtils.smoothstep(age,.55,1.65));
+    target.y+=(2.25+lift*1.8-target.y)*blend;
   }
   const shake=settings.values.shake?impactFeedback.sample():{x:0,y:0,z:0,pitch:0,roll:0};
   camera.position.set(position.x+shake.x,position.y+shake.y,position.z+shake.z);
@@ -1747,7 +1760,7 @@ async function loadPlayer() {
     renderer.render(scene,camera);
     await waitForStartupGpu(renderer);
     showStartupProgress(100,'加载完成');
-    showCharacter=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound,applyFace);
+    showCharacter=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound,applyFace,settings);
     loaded = true;
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
     const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;

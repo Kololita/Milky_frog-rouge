@@ -139,7 +139,7 @@ scores={
 }
 
 def render_guardian():
-    """Fault Line: 32 bars in D, half-time anvil beats against a 3+3+2 pedal."""
+    """Fault Line: 32 bars in D, broad half-time accents over a stereo waterfall."""
     beat=60/156
     stems=[np.zeros((round(128*beat*SR),2),dtype='f') for _ in range(3)]
     @lru_cache(None)
@@ -162,33 +162,27 @@ def render_guardian():
             play(layer,pos,drum(kind),vol,pan)
         def line(layer,pos,kind,midi,dur,level,pan=0):
             play(layer,pos,note(kind,midi,round(beat*dur,4)),level,pan)
-        fill=bar%8==7
+        # The sustained bridge opens space for the falls.
         bridge=16<=bar<20
-        accents=[0,2.5] if bridge else [0,1.5,3] if bar%2==0 else [0,1,1.75,2.5,3.5]
-        if fill:accents=[0,1.5,2,2.75,3,3.5,3.75]
+        # Leave the attack band to the hammer, especially in the final phase.
+        accents=[0] if bridge else [0,2] if bar%2 else [0,1.5,3]
         for j,pos in enumerate(accents):
-            pitch=key+(7 if j==2 and bar%2 and not fill else 0)
-            dur=1.25 if bridge else .58 if j==0 else .24
+            pitch=key+(7 if j==1 and bar%2 else 0)
+            dur=2.5 if bridge else 1.24 if len(accents)==2 else .86
             for side in [-1,1]:
-                play(0,pos+.009*side,chug(pitch,side,dur),.37,side*.76)
-            line(0,pos,'bass',pitch-12,dur+.19,.67)
-            hit(0,pos,'war' if j%2==0 else 'taiko',1 if j==0 else .7,.16*(-1)**j)
-            hit(0,pos,'low',.51)
-            hit(1,pos+.25,'skin',.53,.48)
-        for pos in [2] if bar<24 else [1,3]:
-            hit(0,pos,'skin',.78)
-            hit(0,pos+.017,'rim',.61,-.16)
-            hit(1,pos-.125,'taiko',.51,-.55)
-            hit(1,pos,'wash',.28,.29)
-        if bar%4==0 or fill:hit(0,0,'wash',.46,.26)
-        if fill:
-            for j in range(7):hit(0,2.25+j*.25,'skin' if j<4 else 'drum',.28+.057*j,.63-j*.21)
-        for j in range(8):
-            hit(1,j*.5,'hat',.28 if j%2 else .16,-.37)
+                play(0,pos+.009*side,chug(pitch,side,dur),.30,side*.76)
+            line(0,pos,'bass',pitch-12,dur+.19,.66)
+        if not bridge or bar%2==0:
+            hit(0,0,'war',.93)
+            hit(0,0,'low',.39)
+        if not bridge:
+            hit(1,2,'taiko',.68,-.2)
+        line(1,0,'brass',key,3.4,.46,-.34)
+        line(1,2,'bow',key+7,1.78,.34,.39)
+        for j in range(4):
             if not bridge:
-                step=[0,7,12,7,0,12,7,12][j]
-                line(0,j*.5,'bow',key+12+step,.23,.32 if j%3 else .45,-.42)
-            line(2,j*.5,'bow',key+19+[0,5,0,12][j%4],.36,.37,.53)
+                line(0,j,'bow',key+12+[0,7,12,7][j],.72,.32,-.42)
+            line(2,j,'bow',key+19+[0,5,0,12][j],.78,.34,.53)
         # Antiphonal low horns; the answering high line enters on the second break.
         motif=[(0,0,1.05),(1.5,7,.65),(3,12,.7)] if bar%2==0 else [(0,7,1.6),(2.5,0,.6)]
         if bridge:motif=[(0,12,2.5),(3,7,.8)]
@@ -197,10 +191,17 @@ def render_guardian():
             line(0,pos,'brass',key+12+interval,duration,.42,-.18)
             line(2,pos+.25,'brass',key+19+interval,duration,.54,-.28)
         for j in range(4):
-            hit(1,j+.5,'taiko',.62 if j%2 else .42,-.35)
-            line(2,j,'bow',key+24+[7,5,0,7][j],.67,.43,.21)
+            line(2,j,'bow',key+24+[7,5,0,7][j],.88,.39,.21)
+    # Circular noise and integer cycles keep the falls seamless at the loop point.
+    n=len(stems[0])
+    phase=TAU*np.arange(n)/n
+    cascade=.74+.12*np.sin(phase*5)+.09*np.cos(phase*11)+.3*np.exp(5*(np.cos(phase-3.55)-1))
+    pool=noise(n,95,420)*.043
+    for ch in range(2):
+        spray=noise(n,620,4800)*(.023+.006*np.cos(phase*13+ch*1.9))
+        stems[0][:,ch]+=(pool+noise(n,240,1350)*.044+spray)*cascade
     for i,buf in enumerate(stems):
-        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,.145),[.151,.068,.059][i])
+        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,.145),[.144,.056,.052][i])
 
 def render(name,score):
     global rng

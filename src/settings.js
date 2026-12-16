@@ -57,6 +57,12 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
     return code==='ShiftRight'&&values.bindings.ShiftLeft==='ShiftLeft'&&actionsFor('ShiftLeft').length===1?'ShiftRight':null;
   };
   const api={get values(){return values;},get opened(){return opened;},resolve,
+    setNickname(value){
+      values.nickname=nickname(value);
+      const input=doc.getElementById?.('player-nickname');
+      if(input)input.value=values.nickname;
+      save(showNickname);
+    },
     open(){if(!panel||opened)return;opened=true;onOpen();panel.showModal();},
     close(){if(!opened)return;opened=false;capture=null;panel.close();onClose();},
   };
@@ -117,8 +123,7 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
     const control=event.target,field=control.dataset.setting;
     if(!field)return;
     if(field==='nickname'){
-      control.value=values.nickname=nickname(control.value);
-      save(showNickname);
+      api.setNickname(control.value);
       return;
     }
     values[field]=control.type==='checkbox'?control.checked:control.type==='range'?Number(control.value):control.value;

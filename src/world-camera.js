@@ -28,13 +28,15 @@ export function targetLockAngle(player,enemy,cameraPosition) {
   return Math.atan2(Math.abs(ax*bz-az*bx),ax*bx+az*bz);
 }
 
+const lockable=enemy=>enemy&&enemy.health>0&&!enemy.field;
+
 /** Camera-only lock with a dead zone and a latched, shortest-arc recenter. */
 export class TargetLock {
   constructor(){this.clear();}
   clear(){this.target=null;this.correcting=false;}
   toggle(enemy) {
     if(this.target){this.clear();return false;}
-    if(!enemy||enemy.health<=0)return false;
+    if(!lockable(enemy))return false;
     this.target=enemy;this.correcting=false;return true;
   }
   switchDirection(direction,enemies,player,orbit) {
@@ -42,14 +44,14 @@ export class TargetLock {
     const pose=worldCameraPose(orbit,player);
     const angle=enemy=>Math.atan2((enemy.x-pose.position.x)*Math.cos(orbit.yaw)-(enemy.z-pose.position.z)*Math.sin(orbit.yaw),(enemy.x-pose.position.x)*Math.sin(orbit.yaw)+(enemy.z-pose.position.z)*Math.cos(orbit.yaw));
     const current=angle(this.target);
-    const candidates=enemies.filter(e=>e!==this.target&&e.health>0).map(enemy=>({enemy,offset:angle(enemy)-current,angle:angle(enemy)})).filter(e=>Math.abs(e.angle)<Math.PI/2&&e.offset*direction>.025).sort((a,b)=>Math.abs(a.offset)-Math.abs(b.offset));
+    const candidates=enemies.filter(e=>e!==this.target&&lockable(e)).map(enemy=>({enemy,offset:angle(enemy)-current,angle:angle(enemy)})).filter(e=>Math.abs(e.angle)<Math.PI/2&&e.offset*direction>.025).sort((a,b)=>Math.abs(a.offset)-Math.abs(b.offset));
     if(!candidates.length)return null;
     this.target=candidates[0].enemy;this.correcting=true;return this.target;
   }
   update(orbit,player,dt,{playerAlive=true,fov=48,aspect=16/9}={}) {
     const enemy=this.target;
     if(!enemy)return;
-    if(!playerAlive||enemy.health<=0||![enemy.x,enemy.z].every(Number.isFinite)){this.clear();return;}
+    if(!playerAlive||!lockable(enemy)||![enemy.x,enemy.z].every(Number.isFinite)){this.clear();return;}
     const dx=enemy.x-player.x,dz=enemy.z-player.z;
     if(Math.hypot(dx,dz)<TARGET_LOCK.minTargetDistance)return;
     const pose=worldCameraPose(orbit,player),goal=Math.atan2(dx,dz);

@@ -104,7 +104,7 @@ export function readLooks(storage,options){
   return {profiles,active};
 }
 
-export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},applyFace=()=>{}){
+export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},applyFace=()=>{},settings){
   const el=id=>doc.getElementById(id);
   const open=el('home-wardrobe'),panel=el('wardrobe');
   if(!panel||!open)return;
@@ -274,9 +274,15 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     const b=doc.createElement('button');
     b.type='button';b.dataset.slot=id;b.textContent=title;b.onclick=()=>switchTab(id);tabs.append(b);
   }
+  const nickname=el('look-nickname');
+  nickname.addEventListener('keydown',event=>{
+    event.stopPropagation();
+    if(event.key==='Enter'&&!event.isComposing)nickname.blur();
+  });
   open.disabled=false;
   function editLook(source){
     entry=source;
+    nickname.value=settings.values.nickname;
     profession=source==='class'?el('run-class-detail').dataset.profession:null;
     drafts=[];slot=null;angle=0;editingFace=true;
     panel.showModal();chooseSlot(book.active);switchTab('set');setMode(true);
@@ -291,6 +297,7 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     next.profiles[slot]={face:{...face},clothes:trial};
     try{save(lookKey,next);}
     catch{note.textContent='未能保存，请检查本地存储权限。';return;}
+    if(nickname.value!==settings.values.nickname)settings.setNickname(nickname.value);
     book=next;restore();panel.close();
     // The profession confirmation already plays the turntable once.
     if(entry!=='class')reveal(selectedSet()??'custom',null,'形象 '+(slot+1));
