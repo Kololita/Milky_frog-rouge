@@ -63,6 +63,11 @@ sound('heal',.75,*[tone(.49,i*.088,f,.138,1.02) for i,f in enumerate((440,554,65
 sound('select',.12,tone(.7,0,676,.026),tone(.4,.014,1014,.021),n(.16,0,442,2670,.015))
 sound('loot',.76,*[tone(.43,i*.06,f,.14) for i,f in enumerate((659,880,1318,1760))])
 sound('win',1.79,*[tone(.43,i*.118,f,.28) for i,f in enumerate((294,370,440,587,880))],n(.15,.1,4300,9200,.37,.08))
+# A short upward shimmer as the character returns to face the camera.
+sound('reveal',1.14,n(.19,0,860,5900,.19,.08),
+      *[tone(.53/(1+i*.28),i*.047,f,.21+.023*i,1,.006)
+        for i,f in enumerate((587.33,880,1174.66,1479.98,1760))],
+      n(.12,.12,5200,10900,.3,.032))
 for name,data in combat_effects(sr).items():
     index[name]=[sum(map(len,samples))/sr,len(data)/sr]
     samples.extend((data,np.zeros(int(sr*.10))))

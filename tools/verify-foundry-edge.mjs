@@ -389,6 +389,47 @@ try {
     assert(Math.abs(result.spawn.enemy.heading-Math.atan2(7,-3))<1e-9);
     assert.deepEqual(errors,[]);
     await writeFile(output,JSON.stringify({startupMs,movement:result,errors},null,2));
+  }else if(process.argv.includes('--check-characters')){
+    // Isolated browser profile, fresh game only. Don't touch a real save.
+    const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+    const opened=()=>evaluate("document.querySelector('#character-reveal').open");
+    const snap=async label=>{
+      const shot=await send('Page.captureScreenshot',{format:'png',fromSurface:true});
+      await writeFile('output/character-'+label+'.png',Buffer.from(shot.data,'base64'));
+    };
+    await send('Input.dispatchKeyEvent',{type:'rawKeyDown',code:'Space',key:' ',windowsVirtualKeyCode:32});
+    await send('Input.dispatchKeyEvent',{type:'keyUp',code:'Space',key:' ',windowsVirtualKeyCode:32});
+    await click('#home-new-game');await click('#home-random-game');
+    const ids=await evaluate("Array.from(document.querySelectorAll('.run-class-card'),e=>e.dataset.class)");
+    assert.equal(ids.length,9);
+    for(const id of ids){
+      await click('[data-class="'+id+'"] button');
+      await wait(130);
+      await click('#run-class-detail-confirm');
+      assert(await opened(),id+' did not open');
+      await until(()=>evaluate("document.querySelector('#character-reveal strong').style.opacity==='1'"),5000);
+      assert(await evaluate("document.querySelector('#character-reveal strong').textContent===document.querySelector('#run-class-detail-title').textContent"));
+      if(id==='metal'){
+        await wait(240);await snap('back');
+        await wait(620);await snap('glow');
+      }else if(id==='rage'){
+        await wait(250);await click('#character-reveal button');
+      }else{
+        await wait(1150);await snap(id);
+        assert(await opened(),id+' ended early');
+      }
+      await until(async()=>!(await opened()),5000);
+      assert(await evaluate("document.querySelector('#app').classList.contains('on-journey')"));
+      await click('.journey-hud button');
+    }
+    await click('#run-class-back');await click('#new-game-cancel');
+    await click('#home-wardrobe');await click('#wardrobe-items [data-id="plum"]');
+    await click('#wardrobe-save');
+    assert(await opened());
+    await wait(1640);await snap('wardrobe');
+    await until(async()=>!(await opened()),5000);
+    assert.deepEqual(errors,[]);
+    await writeFile(output,JSON.stringify({ids,errors},null,2));
   }else if(checkBattleEscape){
     await evaluate(`(()=>{
       window.scoreEvents=[];

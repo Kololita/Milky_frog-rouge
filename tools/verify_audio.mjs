@@ -9,7 +9,7 @@ import {DEFAULT_SETTINGS} from '../src/settings.js';
 
 const file=path=>readFileSync(new URL('../public/audio/'+path,import.meta.url));
 const cues=JSON.parse(file('effects.json'));
-assert.equal(Object.keys(cues).length,40);
+assert.equal(Object.keys(cues).length,41);
 let end=0;
 for(const [start,duration] of Object.values(cues)){
   assert(start>=end&&duration>0);
@@ -171,4 +171,4 @@ await mix.say(1);assert.equal(mix.voiceKey,1);
 mix.pause(true);assert.equal(nodes.at(-1).output.gain.value,0);
 mix.pause(false);assert(nodes.at(-2).output.gain.value>0);
 mix.configure({...DEFAULT_SETTINGS,muted:true});assert.equal(mix.voiceKey,0);
-console.log('Audio OK: 13 themes, 40 cues, swing timing, stone recovery events, pause and resume, stage changes, break laugh, synchronized stems and cancellation.');
+console.log('Audio OK: 13 themes, 41 cues, swing timing, stone recovery events, pause and resume, stage changes, break laugh, synchronized stems and cancellation.');

@@ -338,7 +338,8 @@ for(const item of runClasses())for(const boon of RUN_BOON_POOLS.flat()){
 
  const electric=makeBattle('electric');
  const chain=[electric.enemy,...[1,2,3].map(id=>electric.createEnemy(electric.enemy.encounter,id))];
- chain.forEach((enemy,i)=>Object.assign(enemy,{x:[4.7,8.8,13.8,19][i],z:0,health:1000,act(){}}));
+ // Disable idle footwork as well as AI. The second hop is exactly at the 5m limit.
+ chain.forEach((enemy,i)=>Object.assign(enemy,{x:[4.7,8.8,13.8,19][i],z:0,health:1000,state:'chase',act(){}}));
  electric.enemies=chain;
  electric.player.energy=1;
  assert(electric.beginUltimate(pose));
@@ -437,8 +438,10 @@ function element(){
 }
 const ids=['class-screen','class-roster','class-scroll','class-detail','class-back','class-detail-title','class-ultimate-name','class-ultimate-description','class-element','class-detail-portrait','class-stat-list','class-detail-close','class-detail-confirm','class-ultimate-icon'];
 const elements=Object.fromEntries(ids.map(name=>[`run-${name}`,element()]));
-const starts=[];let exits=0,offering,stage;
+const starts=[],characterEvents=[];let exits=0,offering,stage;
 const ui=createRunStartUI({getElementById:id=>elements[id],createElement:element},{
+ onPreview:id=>characterEvents.push(['preview',id]),
+ onConfirm:id=>characterEvents.push(['confirm',id]),
  offer:options=>{offering=options;},start:(...args)=>starts.push(args),back:()=>exits++,
 });
 const [classes,roster,slider,detail,classBack,title,,description,elementLabel,detailPortrait,statList,closeDetail,confirmClass,ultimateIcon]=Object.values(elements);
@@ -471,10 +474,12 @@ for(const mapSeed of [undefined,seed]){
  assert.equal(statList.children.at(-1).children[1].children[1].textContent,'20%');
  closeDetail.click();assert(!detail.open&&!classes.hidden);
  portrait.click();confirmClass.click();
+ assert.deepEqual(characterEvents.splice(0),[['preview','rage'],['preview','fistwind'],['preview','fistwind'],['confirm','fistwind']]);
  assert(classes.hidden);
  assert.deepEqual(offering.options,rollRunBoons(offering.seed));
  offering.back();assert(!classes.hidden);
  portrait.click();confirmClass.click();
+ assert.deepEqual(characterEvents.splice(0),[['preview','fistwind'],['confirm','fistwind']]);
  const before=starts.length;
  offering.choose(offering.options[2]);
  assert.equal(starts.length,before+1);
@@ -513,6 +518,15 @@ const roomDoc={body,querySelector:()=>null,createElement:roomElement,getElementB
  return roomNodes.get(id);
 }};
 const room=id=>roomDoc.getElementById(id);
+// Match the real minimap host. At the first gate the map is reparented
+// before the victory HUD, then returned to its original container.
+const mini=room('victory-minimap');
+room('victory-hud').append(mini);
+mini.hidden=true;
+const miniBody=roomElement('div'),miniHint=roomElement('span');
+miniHint.offsetHeight=24;
+mini.append(miniBody,miniHint);
+Object.assign(mini,{clientWidth:240,clientHeight:270,firstElementChild:miniBody,lastElementChild:miniHint});
 let launch,awarded,potionPurchases=0;
 const runUI=createRunUI(roomDoc,{stage:options=>{stage=options;},prepare(node,start){launch=start;},
  enterRest(){room('rest-screen').hidden=false;},

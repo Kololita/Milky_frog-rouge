@@ -104,7 +104,7 @@ scene.add(grid);
 const player = new THREE.Group();
 player.userData.cameraOcclusion=false;
 scene.add(player);
-let professionAppearance,journey;
+let professionAppearance,journey,showCharacter;
 function closeStage(){
  if(!journey?.state)return;
  journey.close();
@@ -364,7 +364,7 @@ function showHome(){
   orbit.yaw=Math.PI;orbit.distance=5.5;updateCamera();
   document.getElementById('home-practice').focus();
 }
-function enterArena(mode='practice',{run=false,floor=0,resumed=false}={}){
+function enterArena(mode='practice',{run=false,floor=0}={}){
   if(!loaded)return;
   closeStage();if(!run)runGame?.abandon();restSite.close();document.getElementById?.('app')?.classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
@@ -374,7 +374,6 @@ function enterArena(mode='practice',{run=false,floor=0,resumed=false}={}){
   if(mapRun)for(const enemy of battle.enemies)enemy.seed=deriveSeed(mapRun.seedFor('enemy-ai'),enemy.id);
   blinkRandom=mapRun?seededRandom(mapRun.seedFor('blink')):Math.random;
   blinkCountdown=nextBlinkDelay(blinkRandom);
-  if(!resumed)gameAudio.entrance();
   arenaView.setMode(mode);inPractice=true;if(homeScreen)homeScreen.hidden=true;document.getElementById?.('app')?.classList.remove('on-home');
   returnToOrigin();orbit.yaw=heading;updateCamera();
 }
@@ -454,7 +453,7 @@ runGame=createRunUI(document,{
   showAftermath(node,state,resumed){
    if(resumed){
     const health=battle.player.health,potions=battle.player.potions;
-    enterArena(node.encounter,{run:true,floor:node.layer+1,resumed:true});
+    enterArena(node.encounter,{run:true,floor:node.layer+1});
     battle.player.health=health;battle.player.potions=potions;
     for(const enemy of battle.enemies){enemy.state='dead';enemy.health=0;enemy.elapsed=1;}
    }
@@ -516,10 +515,12 @@ const customGameForm=document.getElementById('custom-game-form');
 const customGameSeed=document.getElementById('custom-game-seed');
 const customGameError=document.getElementById('custom-game-error');
 const runStart=createRunStartUI(document,{
-  onPreview:()=>gameAudio.say(3),
-  onConfirm:()=>gameAudio.say(4),
+  onPreview:gameAudio.entrance,
+  onConfirm:gameAudio.entrance,
   offer({back,...options}){
-   showStage({...options,type:'boon',back:()=>{closeStage();document.getElementById('app').classList.add('on-home');back();}});
+   const next=()=>showStage({...options,type:'boon',back:()=>{closeStage();document.getElementById('app').classList.add('on-home');back();}});
+   if(showCharacter)showCharacter(options.ultimate,next,document.getElementById('run-class-detail-title').textContent);
+   else next();
   },
   start(seed,setup){
     if(!loaded||runSave.read()){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
@@ -1743,7 +1744,7 @@ async function loadPlayer() {
     renderer.render(scene,camera);
     await waitForStartupGpu(renderer);
     showStartupProgress(100,'加载完成');
-    createWardrobe(document,window,renderer,asset.model,professionAppearance);
+    showCharacter=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound);
     loaded = true;
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
     const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;
