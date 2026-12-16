@@ -25,25 +25,29 @@ export function createMixer(win,doc){
     fade(music,values.musicVolume);
     fade(sfx,values.effectVolume);
   }
-  function duckMusic(){
-    if(ctx)fade(duck,paused?0:(equipment ? .48:1)*(voiceKey ? .52:1),paused ? .005:voiceKey ? .045:.065);
+  let previewTimer;
+  function previewMusic(){
+    if(!ctx||!paused)return;
+    win.clearTimeout(previewTimer);
+    previewTimer=win.setTimeout(()=>{
+      previewTimer=undefined;
+      duckMusic();
+    },1500);
+    duckMusic();
   }
+  function duckMusic(){
+    const level=previewTimer!==undefined?1:(paused ? .065:equipment ? .48:1)*(voiceKey ? .52:1);
+    if(ctx)fade(duck,level,paused||voiceKey ? .045:.1);
+  }
+  // Keep all music layers running through the menu, including late decodes.
   function pause(value,inventory=false){
     if(paused===value&&equipment===inventory)return;
+    if(!value&&previewTimer!==undefined){
+      win.clearTimeout(previewTimer);
+      previewTimer=undefined;
+    }
     equipment=inventory;
     paused=value;
-    // Freeze the score, including its silent stems. The effects bus stays live
-    // for menu clicks. Decodes that finish in the menu remain parked at zero.
-    if(playing){
-      if(paused&&playing.at!=null){
-        const stop=ctx.currentTime+.02;
-        playing.offset=(playing.offset+Math.max(0,stop-playing.at))%playing.length;
-        for(const track of playing.tracks){track.src.stop(stop);track.src=null;}
-        playing.at=null;
-      }else if(!paused&&playing.at==null&&playing.name===wanted){
-        startTracks(playing,ctx.currentTime+.02);
-      }
-    }
     if(speaker&&voiceKey===1)fade(speaker.gain,paused||equipment?0:.63);
     duckMusic();
   }
@@ -103,21 +107,12 @@ export function createMixer(win,doc){
     if(playing?.name!==wanted)return;
     playing.tracks.forEach(({gain},i)=>fade(gain,i===0?1:stage&(1<<(i-1))?1:0,.21));
   }
-  function startTracks(score,at){
-    score.at=at;
-    for(const track of score.tracks){
-      const src=ctx.createBufferSource();
-      src.buffer=track.buffer;src.loop=true;src.loopEnd=score.length;
-      src.connect(track.gain);src.start(at,score.offset);
-      track.src=src;
-    }
-  }
   function stopScore(){
     revision++;
     wanted='';
     if(!playing)return;
     fade(playing.volume,0,.06);
-    for(const track of playing.tracks)track.src?.stop(ctx.currentTime+.42);
+    for(const track of playing.tracks)track.src.stop(ctx.currentTime+.42);
     playing=null;
   }
   async function loadScore(name,ticket){
@@ -128,13 +123,17 @@ export function createMixer(win,doc){
       const at=ctx.currentTime+.04;
       if(playing){
         fade(playing.volume,0,.16);
-        for(const track of playing.tracks)track.src?.stop(at+1);
+        for(const track of playing.tracks)track.src.stop(at+1);
       }
       const volume=bus(duck,0);
       const length=Math.min(...buffers.map(b=>b.duration));
-      const tracks=buffers.map((buffer,i)=>({buffer,gain:bus(volume,i?0:1),src:null}));
-      playing={name,volume,tracks,length,offset:0,at:null};
-      if(!paused)startTracks(playing,at);
+      const tracks=buffers.map((buffer,i)=>{
+        const src=ctx.createBufferSource(),gain=bus(volume,i?0:1);
+        src.buffer=buffer;src.loop=true;src.loopEnd=length;
+        src.connect(gain);src.start(at);
+        return {src,gain};
+      });
+      playing={name,volume,tracks};
       arrange();
       fade(volume,1,.19);
     }catch(error){if(ticket===revision)report(error);}
@@ -145,7 +144,6 @@ export function createMixer(win,doc){
     if(wanted!==name){
       wanted=name;revision++;
       if(ctx&&playing?.name!==name)loadScore(name,revision);
-      else if(playing&&!paused&&playing.at==null)startTracks(playing,ctx.currentTime+.02);
     }
     arrange();
   }
@@ -204,5 +202,5 @@ export function createMixer(win,doc){
     src.onended=()=>{if(ticket===voiceTicket){speaker=null;voiceKey=0;duckMusic();}};
     src.start();
   }
-  return {configure,pause,score,stopScore,sound,say,silence,get voiceKey(){return voiceKey;}};
+  return {configure,previewMusic,pause,score,stopScore,sound,say,silence,get voiceKey(){return voiceKey;}};
 }

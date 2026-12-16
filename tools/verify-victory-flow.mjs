@@ -67,7 +67,8 @@ assert(!final.aftermath);
 
 const prompt={hidden:true,lastElementChild:{}};
 const hud={hidden:true,classList:{toggle(){}}};
-const scene=new Scene(),view=createVictoryScene(scene,prompt,hud);
+let clinks=0;
+const scene=new Scene(),view=createVictoryScene(scene,prompt,hud,()=>clinks++);
 const branches=[{id:'a',type:'shop'},{id:'b',type:'elite'},{id:'c',type:'event'}];
 view.show(chest.aftermath,0,9.75,Math.PI/2,branches,i=>({x:5*(i-1),z:9.75,scale:1.54}));
 assert.equal(scene.getObjectByName('双凤星匣').rotation.y,Math.PI/2);
@@ -84,7 +85,17 @@ assert.equal(view.nearest({x:0,z:0}),'chest');
 assert.equal(view.nearest({x:0,z:9.75}),branches[1]);
 view.update({x:0,z:0});
 assert.equal(prompt.lastElementChild.textContent,'开启宝箱');
-view.animate('opened',12);
+const clock=performance.now;
+try{
+ let time=clock.call(performance);
+ performance.now=()=>time;
+ for(const gold of [0,12]){
+  view.animate('opened',gold);
+  time+=300;view.update({x:0,z:0});assert.equal(clinks,0);
+  time+=60;view.update({x:0,z:0});view.update({x:0,z:0});
+  assert.equal(clinks,Number(gold>0));
+ }
+}finally{performance.now=clock;}
 assert.deepEqual(view.focusPosition.toArray(),[0,0,0]);
 assert.equal(view.nearest({x:0,z:0}),null);
 view.animate('claimed');

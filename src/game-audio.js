@@ -44,23 +44,17 @@ export const stoneSounds={
   stoneSurge:['stoneTide',.145,1,.95], fissureSpray:['stoneJet',.19,1,.48],
   draw:['stoneDraw',.22],
 };
-const playerSwings={
-  Attack1:['fistAir',.14,1.12], Attack2:['fistAir',.16,.91],
-  Attack3:['fistAir',.125,1.17], Attack4:['palmAir',.24,.86],
-  RunAttack:['palmAir',.19,1.15], AirAttack:['dive',.31],
-  CounterWave:['palmAir',.15,1],
-};
-const monsterSwings={
-  jab:['fistAir',.17],hook:['palmAir',.21],charge:['palmAir',.26,.72],
-  spikes:['bladeAir',.31,1.34],pulse:['fire',.25,1.66],
-  'tail-sweep':['palmAir',.26,.81],'boiler-headbutt':['palmAir',.28,.68],
-  'tongs-slam':['bladeAir',.34,.61], 'tongs-sweep':['bladeAir',.36,.78],
-  'tongs-thrust':['bladeAir',.3,1.09], 'shield-thrust':['bladeAir',.26,.92],
-  riposte:['slash',.34,1.22],lightning:['thunder',.43,1.24],
-  fold:['staticArc',.32,.78], thrust:['staticArc',.29,1.25],
-  'cut-left':['bladeAir',.29,1.22],'cut-right':['bladeAir',.3,1.1],
-  lift:['bladeAir',.31,1.04],pounce:['bladeAir',.3,.95],
-};
+// Ordinary swings are silent. Contacts arrive separately through playerHit
+// and blocked. Only distinctive releases and large displacements play on miss.
+const samuraiSwings=new Set(['overhead','buried-overhead','round-sweep','long-thrust','rising']);
+const monsterSwings=new Map([
+  ...['smash','leaping-hammer','earthsplit','quake','stomp'].map(key=>[key,stoneSounds[key]]),
+  ['charge',['palmAir',.26,.72]],['spikes',['bladeAir',.31,1.34]],
+  ['pulse',['fire',.25,1.66]],['tongs-slam',['bladeAir',.34,.61]],
+  ['tongs-sweep',['bladeAir',.36,.78]],['riposte',['slash',.34,1.22]],
+  ['lightning',['thunder',.43,1.24]],['fold',['staticArc',.32,.78]],
+  ['pounce',['staticArc',.26,1.17]],
+]);
 
 export function createGameAudio(win,doc,mix=createMixer(win,doc)){
   const {sound,say}=mix;
@@ -72,7 +66,7 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
   function frame(battle,inArena,run,room,paused=false,equipment=false){
     const name=sceneMusic(battle,inArena,run,room);
     const mask=inArena&&name===battle.mode?phaseMask(name,battle.enemy):0;
-    if(paused)mix.pause(true);
+    mix.pause(paused,equipment);
     if(inArena&&!paused&&!equipment&&name==='cinderWarden'){
       const e=battle.enemy;
       if(e.state==='windup'&&e.move?.kind==='channel'&&e.elapsed>=e.hitAt)sound('fire',.52,.92,.68);
@@ -91,7 +85,6 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
       if(name==='scythemoth')sound(mask&1?'charge':'shatter',.48);
     }
     if(name!==scene||stage!==mask)mix.score(name,mask);
-    if(!paused)mix.pause(false,equipment);
     scene=name;stage=mask;
     if(mix.voiceKey===1&&(!inArena||!battle.breakLaugh||battle.breakLaugh.active||run?.aftermath))mix.silence();
   }
@@ -111,24 +104,30 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
       switch(e.type){
         case 'breakLaughStarted':say(1);break;
         case 'breakLaughEnded':if(mix.voiceKey===1)mix.silence();break;
-        case 'guardBroken':sound('shatter',.58);sound(10,.34);break;
-        case 'blocked':
-          if(e.grade==='perfect'){sound('perfect',.86);sound(8,.26);}
-          break;
         case 'playerSwing':{
-          const [key,level,rate=1]=playerSwings[e.name]??playerSwings.Attack1;
-          sound(key,level,rate-(e.index??0)*.105,.045);
+          const whiff=e.connected===false&&/^Attack[1-4]$/.test(e.name);
+          const base=e.heavy ? .25 : .18;
+          const volume=e.name==='AirAttack' ? .39:e.name==='RunAttack' ? .36:whiff?base*.48:base;
+          sound('swing',volume,e.heavy ? .78 : 1.1+Math.random()*.15,.045);
+          if(e.name==='AirAttack'&&!e.connected)sound('heavy',.34,.8,.09);
           break;
         }
-        case 'enemyHit':
+        case 'enemyHit':{
           if(e.damage<=0||e.source==='siphon')break;
-          if(e.source==='ultimate'||e.source==='fistwind')sound('bodyHit',.105,1.18,.16);
-          else if(e.strong||e.impactLevel>=2)sound('palmHit',.24,.96,.085);
-          else sound('bodyHit',.18,.98+Math.random()*.12,.083);
+          const big=e.strong||e.impactLevel>=2;
+          const volume=e.attackName==='AirAttack' ? .52:e.attackName==='RunAttack' ? .46:big ? .32 : .25;
+          sound(big?'heavy':'punch',volume,.91+Math.random()*.18,.074);
+          if(e.dazed)sound('shatter',.32,1.22,.3);
           break;
-        case 'playerHit':if(e.damage>0)sound('bodyHit',.19,.86,.12);break;
+        }
+        case 'playerHit':if(e.damage>0)sound('hurt',.78,.94+Math.random()*.12);break;
+        case 'guardBroken':sound('shatter',.74);sound('hurt',.62);sound(10,.34);break;
+        case 'enemyParry':sound('guard',.7,.78);break;
+        case 'blocked':
+          if(e.grade==='perfect'){sound('perfect',.86);sound(8,.26);}
+          else sound('guard',.19);
+          break;
         case 'valveHit':sound('stoneTap',.18,1.57,.095);break;
-        case 'enemyParry':sound('bladeAir',.29,1.3);break;
         case 'windReflect':sound('palmAir',.27,1.4);break;
         case 'inductionPulse':sound('staticArc',.2,.65);break;
         case 'backThrowStarted':sound('wind',.5,.83);break;
@@ -139,8 +138,8 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         case 'potionStarted':sound(9,.6);break;
         case 'potionUsed':sound('heal',.48);break;
         case 'skillStarted':sound('skill',.62);say(5);break;
-        case 'energyAbsorbing':sound('charge',.45);break;
-        case 'energyGained':sound('loot',.46);break;
+        case 'energyAbsorbing':sound('focus',.23);break;
+        case 'energyGained':sound('restore',.47);break;
         case 'waveReleased':sound('projectile',.67);say(6);break;
         case 'windShot':sound('wind',.36,1.55,.14);break;
         case 'rageStarted':case 'fistwindStarted':case 'elementalUltimateStarted':
@@ -151,17 +150,13 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         case 'earthRollEnded':sound('rock',.5,1.42);break;
         case 'bossTransitionStarted':sound('phase',.8);break;
         case 'bossLightning':sound('thunder',.85);break;
-        case 'bossSwing':sound('slash',.66,.87+Math.random()*.23);break;
+        case 'bossSwing':if(samuraiSwings.has(e.motion))sound('slash',.66,.87+Math.random()*.23);break;
         case 'monsterMove':
           if(e.motion==='earthsplit')sound(...stoneSounds.draw);
           break;
         case 'monsterSwing':{
-          // Recovery already emitted the exact ground event. Projectile volleys
-          // likewise have a single release event even when firing three shots.
-          if(e.recoveryStrike||['shoot','firebolt','volley','shield-throw'].includes(e.motion))break;
-          const cue=stoneSounds[e.motion]??monsterSwings[e.motion];
-          if(cue)sound(...cue);
-          else sound('bladeAir',.26,.98,.12);
+          const cue=monsterSwings.get(e.motion);
+          if(cue&&!e.recoveryStrike)sound(...cue);
           break;
         }
         case 'enemyProjectileReleased':sound('projectile',.31,1.33,.15);break;
@@ -180,5 +175,5 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
     lastEntrance=pool[Math.floor(Math.random()*pool.length)];
     say(lastEntrance,true);
   }
-  return {configure:mix.configure,frame,walk,combat,sound,say,entrance};
+  return {configure:mix.configure,previewMusic:mix.previewMusic,frame,walk,combat,sound,say,entrance};
 }

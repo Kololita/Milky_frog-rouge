@@ -36,11 +36,36 @@ export function createDeveloperSettings(doc,win,{onApply=()=>{}}={}){
       row.append(caption,input,output);details.append(row);update();rows.push({row,details,input,update,field,text:`${title} ${label} ${field.id}`.toLowerCase()});
     }
   }
-  toggle.addEventListener('change',()=>{doc.getElementById('developer-panel').hidden=!toggle.checked;});
-  search.addEventListener('input',()=>{
-    const q=search.value.trim().toLowerCase();for(const r of rows)r.row.hidden=!r.text.includes(q);
-    for(const details of root.children){details.hidden=!rows.some(r=>r.details===details&&!r.row.hidden);if(q)details.open=true;}
+  const panel=doc.getElementById('developer-panel'),menu=doc.getElementById('developer-mode');
+  function filter(){
+    const q=search.value.trim().toLowerCase(),matches=new Set();
+    for(const r of rows){
+      r.row.hidden=!r.text.includes(q);
+      if(!r.row.hidden)matches.add(r.details);
+    }
+    for(const details of root.children){
+      details.hidden=!matches.has(details);
+      details.open=Boolean(q)&&!details.hidden;
+    }
+  }
+  function collapse(){
+    toggle.checked=false;panel.hidden=true;
+    const jump=doc.getElementById('developer-jump');
+    if(jump)jump.open=false;
+    search.value='';filter();
+  }
+  function resetMenus(){
+    if(menu)menu.open=false;
+    collapse();
+  }
+  resetMenus();
+  doc.getElementById('settings-dialog')?.addEventListener('close',resetMenus);
+  menu?.addEventListener('toggle',()=>{if(!menu.open)collapse();});
+  toggle.addEventListener('change',()=>{
+    panel.hidden=!toggle.checked;
+    if(panel.hidden){search.value='';filter();}
   });
+  search.addEventListener('input',filter);
   function commit(patch){
     try{applyTuning(patch);saved={...patch};draft={...patch};
       try{storage?.setItem(key,JSON.stringify(saved));}catch{}

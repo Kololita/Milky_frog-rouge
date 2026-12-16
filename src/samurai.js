@@ -149,7 +149,7 @@ export function updateSamurai(battle,dt,pose){
       if(target){
         e.groundLightning={...target,at:battle.enemyTime-(e.elapsed-e.hitAt),radius:e.move.reach};
         battle.emit('bossLightning',{enemy:e,x:target.x,z:target.z,radius:e.move.reach});
-      }else battle.emit('bossSwing',{label:e.move.label,x:e.x,z:e.z});
+      }else battle.emit('bossSwing',{motion:e.move.motion,label:e.move.label,x:e.x,z:e.z});
       battle.strikePlayer(pose,e.move,impactLag,target??e);
     }
     if(e.state==='windup'&&e.elapsed>=e.windup-1e-9){

@@ -13,7 +13,7 @@ const trophyFootprint={x:0,z:0,radius:.98,health:1};
 
 const footprint=kind=>kind==='trophy'?trophyFootprint:chestFootprint;
 
-export function createVictoryScene(scene,prompt,hud){
+export function createVictoryScene(scene,prompt,hud,onCoins=()=>{}){
  const root=new T.Group();root.name='胜利场景';root.visible=false;scene.add(root);
  const chest=new T.Group(),lid=new T.Group(),trophy=new T.Group();
  root.add(chest,trophy);
@@ -86,7 +86,9 @@ export function createVictoryScene(scene,prompt,hud){
    lid.rotation.x=stage==='claimed'?-1.23*(1-ease((now-closedAt)/420)):
     stage==='opened'?-1.23*(Number.isFinite(t)?ease(t/.44):1):0;
    animateChest(age,stage==='claimed');
-   coins.visible=droppedGold>0&&t>=.33&&t<1.32;
+   const spraying=droppedGold>0&&t>=.33&&t<1.32;
+   if(spraying&&!coins.visible)onCoins();
+   coins.visible=spraying;
    if(coins.visible){
     const amount=Math.min(coinCount,droppedGold);
     coins.count=amount;

@@ -53,3 +53,61 @@
 #character-reveal button{position:absolute;right:3%;bottom:4%;color:inherit;font:inherit;font-size:14px;background:#10232ccc;border:1px solid #e6c98188;border-radius:24px;padding:8px 20px;cursor:pointer}
 #character-reveal button:focus:not(:focus-visible){outline:none}
 #character-reveal button:hover{background:#345750}
+
+#wardrobe [hidden],#equipment-dialog:not(.prebattle) #arena-customize{display:none!important}
+#equipment-dialog #arena-customize{background:#284e48;color:#ffecba;padding:7px 22px}
+.class-buttons{display:flex;align-items:center;justify-content:center;gap:12px}
+#class-customize{background:#11252966;border:1px solid #e8ca8080;color:#f9dfaa;font:inherit;border-radius:9px;padding:10px 22px;cursor:pointer}
+#class-customize:hover{background:#e8ca8026}
+#wardrobe .wardrobe-body{min-width:0}
+#wardrobe #wardrobe-zoom{border:1px solid #d8be817a;color:#ffe1a4;margin-left:6px}
+#wardrobe #look-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 20px}
+#wardrobe #look-slots button{font-size:13px;padding:10px 0;border:1px dashed #cabb9a;color:#53645a}
+#wardrobe #look-slots [aria-pressed=true]{background:#24584f;border:1px solid #24584f;color:#fff5d6}
+#wardrobe .look-modes{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #d7c9a8}
+#wardrobe .look-modes button{font-size:16px;letter-spacing:.14em;border-radius:8px 8px 0 0}
+#wardrobe .look-modes [aria-pressed=true]{background:#eee1bd;box-shadow:inset 0 -3px #24584f;font-weight:700}
+#face-tools{padding-top:14px}
+#face-ranges label,.palette{display:grid;grid-template-columns:5em 1fr;align-items:center;min-height:42px;gap:8px;font-size:14px}
+#face-ranges label{grid-template-columns:5em 1fr 2.6em}
+#face-ranges input{min-width:0;width:100%;accent-color:#246357;cursor:pointer}
+#face-ranges output{text-align:right;font-variant-numeric:tabular-nums;color:#356459}
+#wardrobe .palette div{display:flex;gap:clamp(5px,1vw,12px);flex-wrap:wrap;padding:6px 0}
+#wardrobe .palette button{font-size:12px;padding:0;border-radius:50%;width:26px;height:26px;box-shadow:inset 0 0 0 1px #58452433}
+#wardrobe .palette button:hover{transform:scale(1.08)}
+#wardrobe .palette [aria-pressed=true]{outline:2px solid #23594e;outline-offset:2px}
+#wardrobe #face-reset{margin-right:auto;font-size:14px;padding-inline:4px;color:#526358}
+#wardrobe-note{margin:12px 0}
+#wardrobe footer{padding-top:10px;border-top:1px solid #d7c9a8}
+@media(max-width:720px){
+ #wardrobe #look-slots{margin:8px 0}
+ #wardrobe footer{gap:5px}
+ #wardrobe #wardrobe-save{padding-inline:14px}
+ #wardrobe figure{position:sticky;top:0;z-index:1}
+ #wardrobe figcaption{font-size:12px}
+ #wardrobe #wardrobe-zoom,#wardrobe #wardrobe-turn{padding:6px 9px}
+ #face-ranges label,.palette{min-height:37px}
+}
+@media(max-height:540px){#wardrobe figure{position:static}}
+
+#outfit-library{margin-top:12px}
+#outfit-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#outfit-slots>div{display:flex;overflow:hidden;border:1px solid #cfbf99;border-radius:8px;background:#fff9ea}
+#wardrobe #outfit-slots button{padding:8px 2px;font-size:13px;flex:1;white-space:nowrap;border-radius:0}
+#wardrobe #outfit-slots button:last-child{border-left:1px solid #d9cda9;color:#435947;background:#efe4c4;flex:0 0 38%}
+#wardrobe #outfit-slots button:disabled{color:#938d7e;cursor:default}
+#wardrobe #outfit-slots [aria-pressed=true]{color:#fff1c2;background:#24584f}
+#outfit-status{font-size:12px;color:#46675d;margin:7px 0 0}
+#outfit-library:not([hidden])+#wardrobe-note{margin:4px 0 8px}
+@media(max-width:400px){#outfit-slots>div{flex-direction:column}}
+
+@media(min-width:721px) and (max-height:800px){
+ #wardrobe .wardrobe-body{padding:17px 24px}
+ #wardrobe #look-slots{margin:8px 0 12px}
+ #wardrobe #wardrobe-items{padding:10px 0 14px;gap:6px}
+ #wardrobe #wardrobe-items button{padding:8px 2px}
+ #wardrobe #wardrobe-slots button{padding:7px 2px}
+}
+@media(min-width:721px) and (max-height:670px){
+ #wardrobe footer{position:sticky;bottom:0;background:#fbf4df;padding-block:6px}
+}

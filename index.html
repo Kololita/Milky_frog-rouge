@@ -26,25 +26,39 @@
             <button id="home-practice" type="button" disabled>正在加载角色…</button>
             <button id="home-tutorial" type="button" disabled>新手教程</button>
             <button id="home-arena" type="button">竞技场 <small>Boss挑战</small></button>
-            <button id="home-wardrobe" type="button" aria-haspopup="dialog" disabled>衣橱 <small>自由搭配</small></button>
+            <button id="home-wardrobe" type="button" aria-haspopup="dialog" disabled>捏人 <small>衣橱与形象</small></button>
             <button id="home-settings" type="button">设置</button>
           </nav>
-          <div class="home-version"><b>%GAME_VERSION%</b><span id="audio-hint">点击或按键开启声音</span></div>
+          <div class="home-version"><b id="home-nickname"></b><b>%GAME_VERSION%</b><span id="audio-hint">点击或按键开启声音</span></div>
         </div>
       </section>
       <dialog id="wardrobe" aria-labelledby="wardrobe-title">
         <div class="wardrobe-layout">
           <figure>
             <strong id="wardrobe-name"></strong>
-            <canvas width="768" height="768" id="wardrobe-preview" tabindex="0" aria-label="角色试穿预览，左右拖动或按方向键旋转"></canvas>
-            <figcaption>左右拖动旋转<button id="wardrobe-turn" type="button">正反面切换</button></figcaption>
+            <canvas width="768" height="768" id="wardrobe-preview" tabindex="0" aria-label="角色形象预览，左右拖动或按方向键旋转"></canvas>
+            <figcaption>左右拖动旋转<button id="wardrobe-turn" type="button">正反面切换</button><button id="wardrobe-zoom" type="button">全身</button></figcaption>
           </figure>
           <section class="wardrobe-body">
-            <h2 id="wardrobe-title">衣橱</h2>
+            <h2 id="wardrobe-title">我的形象</h2>
+            <div id="look-slots" role="group" aria-label="本机形象存档"></div>
+            <div class="look-modes" role="group" aria-label="编辑形象">
+              <button id="edit-face" type="button">捏脸</button>
+              <button id="edit-clothes" type="button">穿搭</button>
+            </div>
+            <section id="face-tools" aria-label="调整脸部">
+              <div id="face-ranges"></div>
+              <div class="palette"><span>肤色</span><div id="skin-colors"></div></div>
+              <div class="palette"><span>腮红</span><div id="blush-colors"></div></div>
+            </section>
+            <section id="outfit-library" hidden aria-label="独立穿搭存档">
+              <div id="outfit-slots"></div>
+              <p id="outfit-status" role="status"></p>
+            </section>
             <p id="wardrobe-note" aria-live="polite"></p>
             <div role="group" aria-label="穿搭部位" id="wardrobe-slots"></div>
             <div role="group" aria-label="可选款式" id="wardrobe-items"></div>
-            <footer><button type="button" id="wardrobe-cancel">取消</button><button type="button" id="wardrobe-save">保存穿搭</button></footer>
+            <footer><button type="button" id="face-reset">重置脸部</button><button type="button" id="wardrobe-cancel">取消</button><button type="button" id="wardrobe-save">保存并使用</button></footer>
           </section>
         </div>
       </dialog>
@@ -109,14 +123,17 @@
               </div>
               <div class="class-assembly-select"><select id="run-class-assembly-attribute"></select></div>
             </div>
-            <button id="run-class-detail-confirm" class="run-start-primary" type="button">确认职业</button>
+            <div class="class-buttons">
+              <button id="class-customize" type="button" aria-haspopup="dialog">捏人</button>
+              <button id="run-class-detail-confirm" class="run-start-primary" type="button">确认职业</button>
+            </div>
           </footer>
         </dialog>
       </section>
       <dialog id="tutorial-directory" aria-labelledby="tutorial-directory-title"><div class="settings-heading"><h2 id="tutorial-directory-title">新手教程</h2><button id="tutorial-directory-close" type="button">返回</button></div><nav aria-label="教程分类"><button id="tutorial-basics" type="button">基础操作与机制</button><button id="tutorial-equipment" type="button">装备与装配</button><button id="tutorial-moves" type="button">招式大全</button></nav></dialog>
       <aside id="tutorial-panel" hidden aria-live="polite"><h2></h2><p></p><progress max="11" value="0"></progress><small>N 跳过此步 · Esc 返回主菜单</small></aside>
       <header id="run-toolbar" class="run-toolbar" aria-label="远征状态" hidden>
-        <div class="run-toolbar-stats"><span id="run-floor"></span><span id="run-gold"></span></div>
+        <div class="run-toolbar-stats"><span id="run-nickname"></span><span id="run-floor"></span><span id="run-gold"></span></div>
         <nav class="run-toolbar-actions" aria-label="远征操作">
           <button id="run-view-map" type="button">查看地图</button>
           <button id="run-view-inventory" type="button" aria-haspopup="dialog">查看背包</button>
@@ -193,6 +210,8 @@
             <button id="settings-fullscreen" type="button">切换全屏</button>
           </fieldset>
           <fieldset><legend>镜头与界面</legend>
+            <label>玩家昵称<input type="text" id="player-nickname" data-setting="nickname" placeholder="奶蛙" autocomplete="off" maxlength="24" aria-describedby="nickname-tip"></label>
+            <p id="nickname-tip" class="settings-note">最多 12 个字符，自动保存在本机。留空恢复默认昵称。</p>
             <label>镜头距离<select data-setting="camera"><option value="near">近</option><option value="medium">中</option><option value="far">远</option></select></label>
             <label>鼠标灵敏度<input type="range" data-setting="sensitivity" min="0.25" max="2.5" step="0.05"></label>
             <label>反转水平视角<input type="checkbox" data-setting="invert"></label>
@@ -206,7 +225,7 @@
             <label>全部静音<input type="checkbox" data-setting="muted"></label>
           </fieldset>
           <fieldset class="bindings-field"><legend>键位调整</legend><p id="binding-message" class="settings-note">点击按键后输入新键；鼠标按键也可调整。</p><div id="key-bindings"></div></fieldset>
-          <fieldset class="developer-field"><legend>开发者模式</legend>
+          <details class="developer-field" id="developer-mode"><summary>开发者模式</summary>
             <label>启用参数面板<input id="developer-enabled" type="checkbox"></label>
             <label>显示hitbox<input type="checkbox" data-setting="hitboxes"></label>
             <button id="developer-equipment-get" type="button" disabled>获得装备</button>
@@ -218,14 +237,14 @@
               <div class="developer-actions"><button id="developer-apply" type="button">应用参数并重置训练场</button><button id="developer-reset" type="button">恢复全部开发参数</button></div>
               <p id="developer-message" class="settings-note" role="status">未调整的参数使用游戏默认值。</p>
             </section>
-          </fieldset>
+          </details>
         </form>
         <div class="settings-bottom"><span>设置自动保存在本机 · v%GAME_VERSION%</span><button id="return-home" type="button">保存并退出</button><button id="settings-reset" type="button">恢复默认</button></div>
       </dialog>
       <section id="boss-hud" class="boss-hud" hidden aria-label="Boss战斗状态"><span id="boss-name"></span><div class="boss-health"><i id="boss-health-fill"></i></div></section>
       <img id="skill-activation-icon" class="skill-activation-icon" alt="" hidden>
       <dialog id="equipment-dialog" aria-labelledby="equipment-title">
-        <div class="settings-heading"><h2 id="equipment-title">装备</h2><button id="equipment-close" type="button">关闭 · Esc</button></div>
+        <div class="settings-heading"><h2 id="equipment-title">装备</h2><button id="arena-customize" type="button" aria-haspopup="dialog">捏人</button><button id="equipment-close" type="button">关闭 · Esc</button></div>
         <div id="equipment-slots"></div>
         <div class="equipment-layout">
           <div class="assembly-workspace"><div class="assembly-surface"><div id="assembly-board" aria-label="装配台"></div><div id="assembly-pieces"></div></div><div id="assembly-status" role="status" aria-live="polite"></div></div>

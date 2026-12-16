@@ -1,39 +1,21 @@
 import {createInductionRim} from './induction-rim.js';
 import {mirrorField} from './mirror-field-view.js';
 import * as T from 'three';
-import {modelParts,surface,atlas} from './celestial-model.js';
-import {mountainSky} from './observatory.js';
+import {modelParts,surface} from './celestial-model.js';
+
 import {plates,plateRadius,recharge,pulseSpec} from './induction.js';
 export function inductionCourt(scene){
- const root=new T.Group(),textures=atlas(),parts=modelParts();
+ const root=new T.Group();
  root.visible=false;scene.add(root);
  const rim=createInductionRim(root);
- const sky=mountainSky(textures.load('peaks'));
- sky.userData.cameraOcclusion=false;
- sky.material.uniforms.tint.value.setHex(0x6076ac);root.add(sky);
- const dial=textures.load('dial'),floor=surface(0x607288,.36,.48,{map:dial,bumpMap:dial,bumpScale:.04});
- const jade=surface(0x143746,.56,.42),brass=surface(0xb38453,.53,.37);
- const light=new T.MeshBasicMaterial({color:0x83fbff});
- parts.part(floor,new T.CircleGeometry(11.6,128).rotateX(-Math.PI/2));
- const circle=(b,m,r,y,w)=>b.part(m,new T.RingGeometry(r-w,r+w,r>2?96:48).rotateX(-Math.PI/2),0,y,0);
- circle(parts,light,11,.01,.027);circle(parts,brass,10.87,.008,.047);
- for(let i=0;i<32;i++){
-  const a=i*Math.PI/16;
-  const place=(m,g,r,y)=>parts.part(m,g.translate(0,y,r).rotateY(a));
-  for(let k=0;k<3;k++)place(brass,new T.PlaneGeometry(.07,.45).rotateX(-Math.PI/2),10.45-k*.6,.01);
- }
- for(let i=0;i<4;i++)for(const x of [-.12,.12])
-  parts.part(brass,new T.PlaneGeometry(.04,4.6).rotateX(-Math.PI/2).translate(x,.007,8.57).rotateY(i*Math.PI/2));
+ const jade=surface(0xb3cad7,.22,.25,{transparent:true,opacity:.36,depthWrite:false});
+ const light=new T.MeshBasicMaterial({color:0x83fbff,transparent:true,opacity:.82});
  const shell=new T.Group();shell.userData.cameraOcclusion=false;shell.scale.set(1.4,1,1.4);root.add(shell);
  const field=mirrorField(root),pulses=createGroundPulses(root);
- parts.build(shell,'引雷柱阵');
- for(const mesh of shell.children){
-  mesh.castShadow=false;mesh.receiveShadow=mesh.material===floor;
- }
  // One shared dynamic line buffer for the discharge between the perimeter coils.
- const geometry=new T.BufferGeometry(),arcs=new T.BufferAttribute(new Float32Array(16*12*6),3).setUsage(T.DynamicDrawUsage);
+ const geometry=new T.BufferGeometry(),arcs=new T.BufferAttribute(new Float32Array(16*24*6),3).setUsage(T.DynamicDrawUsage);
  geometry.setAttribute('position',arcs);
- const corona=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0xa6dcff,transparent:true,opacity:.18,depthWrite:false}));
+ const corona=new T.LineSegments(geometry,new T.LineBasicMaterial({color:0xe2b6ff,transparent:true,opacity:.18,depthWrite:false}));
  corona.name='雷阙 · 沿柱电弧';corona.frustumCulled=false;shell.add(corona);
  let lastFrame=-1,previous=0,charge=0;
  function spark(time,charging){
@@ -41,9 +23,9 @@ export function inductionCourt(scene){
   if(dt<0)charge=0;
   else charge+=(Number(charging)-charge)*(1-Math.exp(-dt*4));
   previous=time;
-  rim(time,charge);
+  rim.update(time,charge);
   // Keep the arc continuous and ease into windups instead of a full-ring flash.
-  corona.material.opacity=.16+.055*Math.sin(time*1.7)+.27*charge;
+  corona.material.opacity=.22+.055*Math.sin(time*1.7)+.22*charge;
   const frame=Math.floor(time*18);
   if(lastFrame===frame)return;
   lastFrame=frame;
@@ -51,29 +33,27 @@ export function inductionCourt(scene){
   for(let i=0;i<16;i++){
    const a=i*2*Math.PI/16;
    let x=12.7*Math.sin(a),z=12.7*Math.cos(a),y=4.79;
-   for(let j=1;j<=12;j++){
+   for(let j=1;j<=24;j++){
     arcs.setXYZ(k++,x,y,z);
-    const f=j/12,arc=Math.sin(f*Math.PI);
-    const noise=arc*(.23*Math.sin(i*3+time*3+j*47)+.32*Math.sin(i*31+j*3.1));
+    const f=j/24,arc=Math.sin(f*Math.PI);
+    const phase=i*71+j*37;
+    const noise=arc*(.17*Math.sin(phase*phase+time*3)+.22*Math.cos(phase*7.43+j*j)+.14*Math.sin(j*.91+time));
     x=(12.7+noise*.19)*Math.sin(a+f*Math.PI/8);
     z=(12.7+noise*.19)*Math.cos(a+f*Math.PI/8);
-    y=4.79+arc*(.73+.31*Math.cos(2*i+time))+noise*.51;
+    y=4.79-arc*(1.22+.31*Math.cos(2*i+time))+noise*.63;
     arcs.setXYZ(k++,x,y,z);
    }
   }
   arcs.needsUpdate=true;
  }
  const staticPlates=modelParts();
- const pulseGeometry=new T.RingGeometry(.97,1.03,48);
+ const pulseGeometry=new T.RingGeometry(.986,1.014,48);
  const seals=plates.map(({x,z})=>{
   const b=modelParts(),group=new T.Group(),m=light.clone();
   group.userData.cameraOcclusion=false;
   root.add(group);group.position.set(x,.018,z);
   staticPlates.part(jade,new T.CircleGeometry(plateRadius,64).rotateX(-Math.PI/2),x,.018,z);
-  circle(b,m,plateRadius,.02,.032);staticPlates.part(brass,new T.RingGeometry(1.186,1.234,48).rotateX(-Math.PI/2),x,.033,z);
-  for(let i=0;i<16;i++)b.part(m,new T.BoxGeometry(.045,.014,.14).translate(0,.018,1.06).rotateY(i*Math.PI/8));
-  for(const [w,z] of [[1.2,0],[.8,.26],[.38,.52]])b.box(m,w,.02,.08,0,.025,z);
-  b.box(m,.09,.02,.76,0,.025,-.38);
+  b.part(m,new T.RingGeometry(plateRadius-.021,plateRadius+.021,80).rotateX(-Math.PI/2),0,.018,0);
   b.build(group,'接地印');
   for(const mesh of group.children)mesh.castShadow=false;
   const pulse=new T.Mesh(pulseGeometry,new T.MeshBasicMaterial({color:0xcdffff,transparent:true,depthWrite:false}));
@@ -82,9 +62,9 @@ export function inductionCourt(scene){
  });
  const inlays=new T.Group();
  inlays.userData.cameraOcclusion=false;root.add(inlays);
- staticPlates.build(inlays,'接地印 · 铜镶边');
+ staticPlates.build(inlays,'接地印 · 雾晶');
  for(const m of inlays.children)m.castShadow=false;
- return {root,ready:textures.ready(),update(e,time){
+ return {root,ready:rim.ready,update(e,time){
   field(e,time);
   pulses(e?.groundPulses,time);
   spark(time,!e?.field&&e?.state==='windup'&&e.move?.element==='electric');
@@ -94,7 +74,7 @@ export function inductionCourt(scene){
    const t=left>0?(recharge-left)*1.65:(time*.7)%1;
    pulse.visible=t<1;
    pulse.scale.setScalar(left>0?1+2*t:.72+t*.61);
-   pulse.material.opacity=1-t;
+   pulse.material.opacity=left>0?1-t:.13*Math.sin(t*Math.PI);
   });
  }};
 }

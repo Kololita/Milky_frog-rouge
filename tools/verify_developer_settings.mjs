@@ -25,6 +25,9 @@ nodes['developer-apply'].listeners.click();assert.equal(PLAYER_STATS.attackPower
 assert.equal(new Battle().player.attackPower,15);assert.equal(JSON.parse(stored)['PLAYER_STATS.attackPower'],15);
 assert.equal(applies,2);
 nodes['developer-search'].value='攻击力';nodes['developer-search'].listeners.input();assert(!row.hidden);assert(allRows.some(r=>r.hidden));
+assert(nodes['developer-controls'].children.some(details=>details.open));
+nodes['developer-search'].value='';nodes['developer-search'].listeners.input();
+assert(nodes['developer-controls'].children.every(details=>!details.open));
 nodes['developer-enabled'].checked=true;nodes['developer-enabled'].listeners.change();assert.equal(nodes['developer-panel'].hidden,false);
 createDeveloperSettings(doc,win);assert.equal(PLAYER_STATS.attackPower,15,'Saved settings survive menu recreation');
 assert.throws(()=>applyTuning({'BACK_THROW.slamApex':2}));assert.equal(PLAYER_STATS.attackPower,15,'Invalid patch must be atomic');

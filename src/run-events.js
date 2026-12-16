@@ -139,15 +139,16 @@ export function rollWorkshopOffers(node,inventory,protection){
   return {slot,label:slot==='armor'?'护甲':label,offers};
  });
 }
-export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolbar,saveProgress=()=>{},awardTalent=()=>{},openWorkshop=()=>false,reforge,startAmbush=()=>{}}){
+export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolbar,updateRoute=()=>{},saveProgress=()=>{},awardTalent=()=>{},openWorkshop=()=>false,reforge,startAmbush=()=>{}}){
  const dialog=doc.createElement('dialog');dialog.id='run-event-dialog';dialog.className='run-room-dialog';doc.body.append(dialog);
  const scroll=doc.createElement('div'),panel=doc.createElement('div');
  scroll.className='run-room-scroll';panel.className='run-event-panel';
- scroll.append(panel);dialog.append(scroll);
+ const layout=doc.createElement('div');layout.className='event-layout';
+ layout.append(panel);scroll.append(layout);dialog.append(scroll);
  dialog.setAttribute('aria-labelledby','run-event-title');
  dialog.addEventListener('cancel',e=>e.preventDefault());
  let refresh=()=>{};
- return {close(){reforge?.close();dialog.close();refresh=()=>{};},refresh(){if(dialog.open)refresh();},open(node,run,leave){
+ return {get mapHost(){return dialog.open?layout:null;},close(){reforge?.close();dialog.close();refresh=()=>{};},refresh(){if(dialog.open)refresh();},open(node,run,leave){
   const event=eventForNode(node);panel.replaceChildren();
   const heading=doc.createElement('h2');
   const resources=doc.createElement('p'),story=doc.createElement('p'),options=doc.createElement('div');
@@ -296,7 +297,7 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
      if(effect.talent){run.talents[effect.talent]=(run.talents[effect.talent]??0)+1;awardTalent(run.talents);}
      for(const reward of effect.rewards)grant(reward);
      run.eventResult={rewards:effect.rewards,choices:effect.choices,talent:effect.talent,message:description};
-     showOutcome(run.eventResult);updateToolbar?.();saveProgress();
+     showOutcome(run.eventResult);updateToolbar?.();updateRoute();saveProgress();
     };
     if(effect.work){openWorkshop(effect.work,settle);return;}
     settle();

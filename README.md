@@ -2,9 +2,15 @@
 
 《奶蛙》是一款第三人称动作 Roguelike。你可以从九个职业中选择一只奶蛙，在十六层远征中探索路线、收集装备，用拳掌、闪避和专属大招挑战武士。
 
-**源码 v0.6.1** · **Windows x64 安装版 v0.6.0**
+**源码 v0.7.0** · **已发布的 Windows x64 安装版 v0.6.0**
 
 [查看当前源码](https://github.com/Kololita/Milky_frog-rouge/tree/main) · [下载安装版](https://github.com/Kololita/Milky_frog-rouge/releases/download/v0.6.0/Naiwa-0.6.0-Setup-x64.exe) · [查看更新说明](https://github.com/Kololita/Milky_frog-rouge/releases/tag/v0.6.0)
+
+## v0.7.0 更新
+
+现在可以在主菜单或选完职业后捏脸，保存三个角色形象，另存三套跨职业穿搭。远征开局会从首领一路展示到起点，遇到事件或进入传送门选路时也能查看小地图。
+
+镰足螳的战场换成了镜晶天窟，锅炉房和芦苇地的渲染也做了优化。战斗配乐会随敌人阶段变化，石槌守卫的普通落锤、裂地与涌潮各有独立音效。
 
 ## 你会玩到什么
 

@@ -131,27 +131,92 @@ scores={
  'practice':(94,50,'minor',[0,0,3,4,0,1,3,0],'wood','02.3.4.. .32.1... 3.4.5.3. 2..1.... 0..1.2.. 3.2..4.. 53.21... 0.......'),
  'combat':(128,50,'minor',[0,4,1,3,0,2,3,4],'silk','0.03.245 4.2.12.. 1.3..4.5 3..2.1.. 0.02.345 7.5.4..3 2.1.23.1 0...4.1.'),
  'samurai':(132,50,'dark',[0,0,3,1,0,4,3,0],'shaku','3..4.3.2 1.0...1. 23..5.43 2....... 3..5.67. 65..43.2 1.2..31. 0.......'),
- 'stonekeeper':(116,43,'minor',[0,0,1,-1,0,2,1,-2],'brass','0..0..3. 5...3... 1..1.23. 4...3.1. 0..0..3. 2.5..4.3 1..2..1. 0...3.4.'),
+ 'stonekeeper':None,  # Dedicated arrangement below.
  'cinderWarden':(126,46,'dark',[0,1,0,4,0,1,3,4],'wire','00.3.01. 41..31.. 00.3.05. 4.31.31. 0.0.12.3 5.41.3.. 3..21.21 0...1.4.'),
  'scythemoth':(148,48,'minor',[0,2,4,3,1,4,3,2],'bell','0.24.5.7 .5.24..2 41.42..1 3..2.... 1.34.6.5 4..5.4.. 3.2.12.1 0...2.4.'),
  'victory':(100,50,'major',[0,2,3,4,0,1,4,0],'silk','0.24.5.. 7...6.5. 3..5.7.. 6..4.... 5.7..9.. 8..7.5.. 4.2.1.4. 5.......'),
  'defeat':(64,48,'minor',[0,4,3,1,0,1,4,0],'reed','5...4... 3..2.... 1....... ........ 3...2... 1..2.... 1....... 0.......'),
 }
 
+def render_guardian():
+    """Fault Line: 32 bars in D, half-time anvil beats against a 3+3+2 pedal."""
+    beat=60/156
+    stems=[np.zeros((round(128*beat*SR),2),dtype='f') for _ in range(3)]
+    @lru_cache(None)
+    def chug(midi,side,length):
+        t=timebase(length*beat+.18)
+        phase=TAU*440*2**((midi-69)/12)*(1+.003*side)*(t+.0008*(1-np.exp(-t*24)))
+        pick=noise(len(t),430,3800)*np.exp(-t*64)
+        body=sum(np.sin(phase*f)*a for f,a in [(1,1),(1.5,.64),(2,.38),(3,.2)])
+        grain=np.tanh((body+.28*pick)*2.6)*env(t,.003,length*beat,.046)
+        # Roll off fizz above the speaker cabinet's upper range.
+        freqs=np.fft.rfftfreq(len(t),1/SR)
+        response=(1-np.exp(-(freqs/86)**2))/(1+(freqs/2850)**6)
+        return np.fft.irfft(np.fft.rfft(grain)*response,len(t)).astype('f')
+    roots=[38,38,39,38,34,36,39,33,38,41,36,38,34,36,39,38,
+           34,34,36,36,38,38,39,33,38,38,39,41,43,41,39,33]
+    for bar,key in enumerate(roots):
+        def play(layer,pos,sound,level,pan=0):
+            add(stems[layer],sound,(bar*4+pos)*beat,level,pan)
+        def hit(layer,pos,kind,vol,pan=0):
+            play(layer,pos,drum(kind),vol,pan)
+        def line(layer,pos,kind,midi,dur,level,pan=0):
+            play(layer,pos,note(kind,midi,round(beat*dur,4)),level,pan)
+        fill=bar%8==7
+        bridge=16<=bar<20
+        accents=[0,2.5] if bridge else [0,1.5,3] if bar%2==0 else [0,1,1.75,2.5,3.5]
+        if fill:accents=[0,1.5,2,2.75,3,3.5,3.75]
+        for j,pos in enumerate(accents):
+            pitch=key+(7 if j==2 and bar%2 and not fill else 0)
+            dur=1.25 if bridge else .58 if j==0 else .24
+            for side in [-1,1]:
+                play(0,pos+.009*side,chug(pitch,side,dur),.37,side*.76)
+            line(0,pos,'bass',pitch-12,dur+.19,.67)
+            hit(0,pos,'war' if j%2==0 else 'taiko',1 if j==0 else .7,.16*(-1)**j)
+            hit(0,pos,'low',.51)
+            hit(1,pos+.25,'skin',.53,.48)
+        for pos in [2] if bar<24 else [1,3]:
+            hit(0,pos,'skin',.78)
+            hit(0,pos+.017,'rim',.61,-.16)
+            hit(1,pos-.125,'taiko',.51,-.55)
+            hit(1,pos,'wash',.28,.29)
+        if bar%4==0 or fill:hit(0,0,'wash',.46,.26)
+        if fill:
+            for j in range(7):hit(0,2.25+j*.25,'skin' if j<4 else 'drum',.28+.057*j,.63-j*.21)
+        for j in range(8):
+            hit(1,j*.5,'hat',.28 if j%2 else .16,-.37)
+            if not bridge:
+                step=[0,7,12,7,0,12,7,12][j]
+                line(0,j*.5,'bow',key+12+step,.23,.32 if j%3 else .45,-.42)
+            line(2,j*.5,'bow',key+19+[0,5,0,12][j%4],.36,.37,.53)
+        # Antiphonal low horns; the answering high line enters on the second break.
+        motif=[(0,0,1.05),(1.5,7,.65),(3,12,.7)] if bar%2==0 else [(0,7,1.6),(2.5,0,.6)]
+        if bridge:motif=[(0,12,2.5),(3,7,.8)]
+        for pos,interval,duration in motif:
+            line(0,pos,'brass',key+interval,duration,.73,.19)
+            line(0,pos,'brass',key+12+interval,duration,.42,-.18)
+            line(2,pos+.25,'brass',key+19+interval,duration,.54,-.28)
+        for j in range(4):
+            hit(1,j+.5,'taiko',.62 if j%2 else .42,-.35)
+            line(2,j,'bow',key+24+[7,5,0,7][j],.67,.43,.21)
+    for i,buf in enumerate(stems):
+        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,.145),[.151,.068,.059][i])
+
 def render(name,score):
     global rng
     rng=np.random.default_rng(713+list(scores).index(name))
     note.cache_clear()
     drum.cache_clear()
+    if name=="stonekeeper":return render_guardian()
     bpm,key,mode,roots,lead,mel=score
     scale={'major':[0,2,4,7,9],'minor':[0,3,5,7,10],'dark':[0,1,5,7,8]}[mode]
     beat=60/bpm
-    hot=name in ('samurai','stonekeeper','cinderWarden','scythemoth','combat')
+    hot=name in ('samurai','cinderWarden','scythemoth','combat')
     soft=name in ('rest','defeat','event')
     bars=24 if hot else (8 if name in ('victory','defeat') else 16)
     N=round(4*beat*SR)*bars
     beat=N/SR/(bars*4)
-    count=3 if name in ('samurai','stonekeeper','scythemoth') else 2 if name=='cinderWarden' else 1
+    count=3 if name in ('samurai','scythemoth') else 2 if name=='cinderWarden' else 1
     stems=[np.zeros((N,2),dtype='f') for _ in range(count)]
     def pitched(inst,deg,pos,length,vol,pan=0,layer=0):
         octv,n=divmod(deg,5)
@@ -166,7 +231,7 @@ def render(name,score):
         section=bar//8
         r=roots[i]
         root=r if r<3 else r-5
-        if name in ('samurai','stonekeeper'):
+        if name=='samurai':
             # Dedicated arrangements share only the sample grid and mixer.
             japan=name=='samurai'
             if japan:
@@ -284,7 +349,7 @@ def render(name,score):
     for ch in (0,1):
         t=np.arange(n)/n
         drift=.72+.18*np.cos(TAU*(t*5+.08*ch))+.10*np.sin(TAU*t*11)
-        if name in ('rest','samurai','journey','event','home','stonekeeper'):
+        if name in ('rest','samurai','journey','event','home'):
             stems[0][:,ch]+=(noise(n,320,1800)*.009+noise(n,2200,7100)*.004)*drift
         elif name=='cinderWarden':
             stems[0][:,ch]+=noise(n,38,420)*.026*drift

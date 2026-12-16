@@ -527,9 +527,9 @@ const miniBody=roomElement('div'),miniHint=roomElement('span');
 miniHint.offsetHeight=24;
 mini.append(miniBody,miniHint);
 Object.assign(mini,{clientWidth:240,clientHeight:270,firstElementChild:miniBody,lastElementChild:miniHint});
-let launch,awarded,potionPurchases=0;
+let launch,awarded,leaveRest,potionPurchases=0;
 const runUI=createRunUI(roomDoc,{stage:options=>{stage=options;},prepare(node,start){launch=start;},
- enterRest(){room('rest-screen').hidden=false;},
+ enterRest(leave){room('rest-screen').hidden=false;leaveRest=leave;},
  award(item){awarded=item.id;},onPotionPurchased(){potionPurchases++;},
  eventState:()=>({health:100,maxHealth:100,potions:4,capacity:4})});
 runUI.jump({type:'shop'});
@@ -559,7 +559,11 @@ assert.equal(runUI.run.selected,shopNode);
 room('run-view-map').click();
 findRoomElement(body,node=>node.textContent==='离开商店').click();
 assert.equal(stage.type,'exit');assert(stage.nodes.includes(nextNode));
+assert(!mini.hidden&&mini.parentElement===body);
+verifyMapRoundTrips('返回房间');
+assert(!mini.hidden&&mini.parentElement===body);
 stage.go(nextNode);
+assert(mini.hidden);
 assert(!preview.open);
 assert.equal(runUI.run.selected,nextNode);
 assert.equal(runUI.run.path.at(-1),shopNode.id);
@@ -583,6 +587,12 @@ function verifyMapRoundTrips(returnLabel){
   assert.equal(runUI.run.selected,selected);
  }
 }
+runUI.jump({type:'rest'});assert(!mini.hidden);
+stage.interact();assert(mini.hidden);leaveRest();
+assert.equal(stage.type,'exit');assert(!mini.hidden);
+const atExit=structuredClone(runUI.run.snapshot());
+runUI.resume({run:atExit});assert(!mini.hidden&&stage.type==='exit');
+runUI.exit();
 for(let i=0;i<4;i++){
  for(const type of ['shop','event','rest']){
   runUI.jump({type});

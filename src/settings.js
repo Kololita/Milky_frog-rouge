@@ -1,8 +1,8 @@
 export const DEFAULT_BINDINGS=Object.freeze({KeyI:'KeyI',KeyE:'Digit2',Laugh:'KeyE',KeyH:'KeyR',KeyW:'KeyW',KeyS:'KeyS',KeyA:'KeyA',KeyD:'KeyD',ShiftLeft:'ShiftLeft',Space:'Space',Mouse0:'Mouse0',Mouse2:'Mouse2',Mouse1:'Digit1',KeyQ:'KeyQ',KeyF:'Digit3',KeyB:'KeyB',KeyR:'KeyH',Home:'Home',KeyC:'KeyC',KeyX:'KeyX',KeyK:'KeyK'});
-export const DEFAULT_SETTINGS=Object.freeze({bindingRevision:3,musicVolume:.52,effectVolume:.72,muted:false,adaptiveArena:true,resolution:'native',camera:'medium',fps:'display',sensitivity:1,brightness:1.12,lightingQuality:'high',shadowQuality:'high',reflectionQuality:'high',postQuality:'high',waterQuality:'high',shake:true,ui:'simple',invert:false,hitboxes:false,bindings:DEFAULT_BINDINGS});
+export const DEFAULT_SETTINGS=Object.freeze({nickname:'奶蛙',bindingRevision:3,musicVolume:.52,effectVolume:.72,muted:false,adaptiveArena:true,resolution:'native',camera:'medium',fps:'display',sensitivity:1,brightness:1.12,lightingQuality:'high',shadowQuality:'high',reflectionQuality:'high',postQuality:'high',waterQuality:'high',shake:true,ui:'simple',invert:false,hitboxes:false,bindings:DEFAULT_BINDINGS});
 const labels={KeyW:'向前',KeyS:'向后',KeyA:'向左',KeyD:'向右',ShiftLeft:'跑步 / 点按闪避',Space:'跳跃',Mouse0:'攻击',Mouse2:'格挡',Mouse1:'金光技能',KeyQ:'锁定敌人',KeyF:'释放大招',KeyB:'眨眼',KeyR:'恢复站姿',Home:'重置练习场',KeyC:'蹲下',KeyX:'坐下',KeyK:'受击测试',KeyI:'装备面板',KeyE:'释放技能',Laugh:'主动大笑',KeyH:'使用血瓶'};
 export const keyLabel=code=>({Mouse0:'鼠标左键',Mouse1:'鼠标中键',Mouse2:'鼠标右键',Space:'空格',ShiftLeft:'Shift',ShiftRight:'右 Shift',Home:'Home'}[code]??code.replace(/^Key|^Digit/,''));
-export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},onOpen=()=>{},onClose=()=>{}}={}) {
+export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMusic=()=>{},onOpen=()=>{},onClose=()=>{}}={}) {
   let values={...DEFAULT_SETTINGS,bindings:{...DEFAULT_BINDINGS}},opened=false,capture=null;
   const storage=win.naiwaSettings??win.localStorage;
   try {const stored=JSON.parse(storage?.getItem('milk-heroes-settings')??'null');if(stored){values={...values,...stored,bindings:{...DEFAULT_BINDINGS,...stored.bindings}};
@@ -20,6 +20,15 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},onOpen=()
     values.bindingRevision=3;
     if(stored.shadowQuality==null&&stored.shadows===false)values.shadowQuality='off';
   }}catch{}
+  const nickname=value=>Array.from(typeof value==='string'?value.trim().replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,''):'').slice(0,12).join('').trim()||DEFAULT_SETTINGS.nickname;
+  values.nickname=nickname(values.nickname);
+  function showNickname(){
+    for(const id of ['home-nickname','run-nickname']){
+      const label=doc.getElementById?.(id);
+      if(label)label.textContent=label.title=values.nickname;
+    }
+  }
+  showNickname();
   delete values.voiceVolume;
   delete values.shadows;
   const volumes=['musicVolume','effectVolume'];
@@ -81,6 +90,11 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},onOpen=()
     const modal=event.target?.closest?.('dialog[open]')??doc.querySelector?.('dialog[open]');
     if(modal?.open&&modal!==panel)return;
     if(capture)return rebind(event.code,event);
+    if(event.target?.id==='player-nickname'){
+      if(event.isComposing)return;
+      if(event.code==='Enter'){event.preventDefault();event.target.blur();return;}
+      if(event.code==='Escape')event.target.blur();
+    }
     if(event.code==='Escape'){
       event.preventDefault();event.stopImmediatePropagation();
       if(!event.repeat)opened?api.close():api.open();
@@ -96,15 +110,21 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},onOpen=()
     if(volumes.includes(field)){
       values[field]=Number(event.target.value);
       applyAudio(values);
+      if(field==='musicVolume')previewMusic();
     }
   });
   form.addEventListener('change',event=>{
     const control=event.target,field=control.dataset.setting;
     if(!field)return;
+    if(field==='nickname'){
+      control.value=values.nickname=nickname(control.value);
+      save(showNickname);
+      return;
+    }
     values[field]=control.type==='checkbox'?control.checked:control.type==='range'?Number(control.value):control.value;
     save(field==='muted'||volumes.includes(field)?applyAudio:apply);
   });
-  doc.getElementById('settings-reset').addEventListener('click',()=>{values={...DEFAULT_SETTINGS,bindings:{...DEFAULT_BINDINGS}};capture=null;sync();save();message.textContent='已恢复默认设置';});
+  doc.getElementById('settings-reset').addEventListener('click',()=>{values={...DEFAULT_SETTINGS,nickname:values.nickname,bindings:{...DEFAULT_BINDINGS}};capture=null;sync();save();message.textContent='已恢复默认设置';});
   doc.getElementById('settings-fullscreen').addEventListener('click',async()=>{
     try{
       if(win.naiwaWindow){

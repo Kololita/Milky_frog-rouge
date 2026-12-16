@@ -1,6 +1,7 @@
 import {createGameAudio} from './game-audio.js';
 import {createJourneyStage} from './journey-stage.js';
 import {arenaResolution} from './arena-resolution.js';
+import {createFaceEditor} from './character-face.js';
 import {createWardrobe} from './wardrobe.js';
 import {createProfessionAppearance} from './profession-appearance.js';
 import {deriveSeed,seededRandom} from './run-random.js';
@@ -68,7 +69,7 @@ import {nearestMirror,turnMirror} from './mirror-circuit.js';
 const mirrorPrompt=document.createElement('div');
 mirrorPrompt.className='interaction-prompt';mirrorPrompt.hidden=true;
 mirrorPrompt.textContent='按 E 旋转镜子';document.getElementById('app').append(mirrorPrompt);
-const victoryScene=createVictoryScene(scene,document.getElementById('victory-interaction'),document.getElementById('victory-hud'));
+const victoryScene=createVictoryScene(scene,document.getElementById('victory-interaction'),document.getElementById('victory-hud'),()=>gameAudio.sound('coins',.53));
 scene.background = new THREE.Color('#dce8e9');
 scene.fog = new THREE.Fog('#dce8e9', 24, 70);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true,powerPreference:'high-performance' });
@@ -296,7 +297,7 @@ const practiceButton=document.getElementById?.('home-practice');
 const gameAudio=createGameAudio(window,document);
 const arenaPixels=arenaResolution();
 const settings=createSettings(document,window,{
-  applyAudio:gameAudio.configure,
+  applyAudio:gameAudio.configure,previewMusic:gameAudio.previewMusic,
   apply(values){
     gameAudio.configure(values);
     targetDistance=({near:3.5,medium:5.5,far:8})[values.camera]??5.5;
@@ -739,7 +740,7 @@ function dispatchBinding(event,down,physical) {
       if(down&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
         const target=victoryScene.nearest(player.position);
         if(target?.id!=null){clearInput();runGame.leaveAftermath(target);}
-        else if(target&&runGame.openAftermath())gameAudio.sound('loot',.64);
+        else if(target&&runGame.openAftermath())gameAudio.sound('loot',target==='chest' ? .22:.64);
       }
       return;
     }
@@ -1394,7 +1395,7 @@ function updateCamera(dt=0) {
   lockRing.visible=Boolean(targetLock.target)&&settings.values.ui!=='none';
   if(targetLock.target)lockRing.position.set(targetLock.target.x,.025,targetLock.target.z);
   const focusEnemy=targetLock.target??(inPractice?battle.enemies.filter(e=>e.health>0).reduce((best,e)=>Math.hypot(e.x-player.position.x,e.z-player.position.z)<Math.hypot((best?.x??Infinity)-player.position.x,(best?.z??Infinity)-player.position.z)?e:best,null):null);
-  const cameraPose=worldCameraPose(orbit,player.position);
+  const cameraPose=worldCameraPose(arenaView.court.root.visible?{...orbit,pitch:orbit.pitch*.62}:orbit,player.position);
 
   if(victoryScene.showingExit)cameraPose.target.y+=.15*orbit.distance;
   const {position,target} = combatCamera.update(cameraPose,orbit,player.position,focusEnemy,dt);
@@ -1633,6 +1634,8 @@ async function loadPlayer() {
       model:asset.model,pivot:modelPivot,actions,rightHand,
       clips:asset.animations??Object.values(actions).map(action=>action.getClip()),
     });
+    // Rage eyes replace the baked head material. Apply face changes to the final materials.
+    const applyFace=createFaceEditor(asset.model);
     const animationActions=[...new Set([...Object.values(actions),...Object.values(faceActions)])];
     for(let i=0;i<animationActions.length;i++){
       mixer.stopAllAction();
@@ -1744,7 +1747,7 @@ async function loadPlayer() {
     renderer.render(scene,camera);
     await waitForStartupGpu(renderer);
     showStartupProgress(100,'加载完成');
-    showCharacter=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound);
+    showCharacter=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound,applyFace);
     loaded = true;
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
     const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;

@@ -103,8 +103,9 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   else if(run.aftermath)settleAftermath();
   else {checkpoint();showResult();}
  });
- const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,saveProgress:checkpoint,awardTalent,reforge:eventReforge,
+ const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,updateRoute:showMini,saveProgress:checkpoint,awardTalent,reforge:eventReforge,
   startAmbush(node,progress){
+   detachMini();
    const eventId=node.eventId;
    progress.replaceRoom(node,{type:'monster'});
    node.eventId=eventId;
@@ -263,6 +264,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  function render(){
   const reachable=new Set(run.available().map(n=>n.id)),visited=new Set(run.path);
   const current=run.selected??run.map.nodes.find(node=>node.id===run.path.at(-1));
+  if(run.status==='event'||run.status==='rest')for(const id of current.next)reachable.add(id);
   const previewSurvey=run.status==='event'&&!run.eventResult&&!run.plans.guide&&eventForNode(current).id==='survey';
   const route=previewSurvey?[current.id,...run.surveyRoute(current)]:run.guidedRoute;
   const shownRoute=!run.selected||route.includes(run.selected.id)?route:[];
@@ -325,7 +327,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   for(const node of run.map.nodes)for(const id of node.next){
    const next=nodesById.get(id),taken=visited.has(node.id)&&(visited.has(id)||id===current?.id);
    const marked=markedEdges.get(node.id)===id;
-   paths+=`<path class="${taken?'taken':marked?'guided':''}" d="M${node.x} ${node.y} L${next.x} ${next.y}"/>`;
+   paths+=`<path class="${taken?'taken':marked?'guided':node===current?'next-route':''}" d="M${node.x} ${node.y} L${next.x} ${next.y}"/>`;
   }
   canvas.style.width=`${MAP_LAYOUT.width}px`;
   canvas.style.height=`${run.map.height}px`;
@@ -358,15 +360,17 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    checkpoint();screen.hidden=true;mountToolbar(toolbarHome);
    if(run.eventResult||run.restReforge||run.restActions?.length)return interact(node);
    stage({type:node.type,interact:()=>interact(node)});
+   approachingRoom=true;showMini();
    return;
   }
   interact(node);
  }
  function interact(node){
+    approachingRoom=false;detachMini();
     if(node.type==='shop'){showShop();return;}
     if(node.type==='event'){
 
-     checkpoint();screen.hidden=true;eventUI.open(node,run,()=>{if(run?.finishEvent())map();});return;
+     checkpoint();screen.hidden=true;eventUI.open(node,run,()=>{if(run?.finishEvent())map();});showMini();return;
     }
     if(node.type==='rest'){
 
@@ -405,7 +409,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   inventoryButton.disabled=run.status==='battle';
  }
  function map({save=true}={}){
-  closeMapPreview(false);
+  approachingRoom=false;closeMapPreview(false);detachMini();
   if(run.status==='map'&&run.pendingTalentChoice){
    run.offerGuideTalent();screen.hidden=true;showLoot();if(save)checkpoint();return;
   }
@@ -415,15 +419,15 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   screen.hidden=true;onMap();mountToolbar(toolbarHome);
   if(run.status==='map')stage({type:'exit',guideId:run.guidedRoute[1],room:run.map.nodes.find(node=>node.id===run.path.at(-1))?.type,nodes:run.available().slice().sort((a,b)=>a.x-b.x),go:travel});
   if(save)checkpoint();
-  if(atFirstGates()){
-   const play=openingPending;
+  if(atGates()){
+   const play=openingPending&&!run.path.length&&run.layer===0;
    openingPending=false;
    if(play&&win?.requestAnimationFrame&&!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)openRouteIntro();
    else showMini();
   }
  }
- function atFirstGates(){
-  return run?.status==='map'&&!run.selected&&!run.path.length&&run.layer===0;
+ function atGates(){
+  return run?.status==='map'&&!run.selected&&run.layer<run.map.rows.length;
  }
  function centerMap(){
   const row=run.map.rows[Math.min(run.layer,run.map.rows.length-1)];
@@ -463,15 +467,18 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   canvas.style.zoom=zoom;
  }
  const mini=doc.getElementById('victory-minimap'),miniHome=mini?.parentElement;
- const hasMini=()=>Boolean(run?.aftermath)||atFirstGates();
+ let approachingRoom=false;
+ const hasMini=()=>Boolean(run&&(run.aftermath||atGates()||approachingRoom||eventUI.mapHost));
  function fitMini(){
   if(!mini||mini.hidden||!hasMini())return;
   const here=run.selected??run.map.nodes.find(n=>n.id===run.path.at(-1));
   const byId=new Map(run.map.nodes.map(node=>[node.id,node]));
   let frontier=here?[here]:run.available();
   const rooms=new Set(frontier);
-  for(let step=0;step<2;step++){
-   frontier=frontier.flatMap(node=>node.next.map(id=>byId.get(id))).filter(Boolean);
+  const survey=run.status==='event'&&eventForNode(here).id==='survey'&&(!run.eventResult||run.plans.guide);
+  const depth=survey?4:2;
+  for(let step=0;step<depth;step++){
+   frontier=[...new Set(frontier.flatMap(node=>node.next.map(id=>byId.get(id))).filter(Boolean))];
    for(const node of frontier)rooms.add(node);
   }
   const xs=Array.from(rooms,node=>node.x);
@@ -488,8 +495,10 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  }
  function showMini(){
   if(!mini||!hasMini()||mapPreview.open)return;
-  // The victory panel is hidden before battle. Reuse its map without revealing the victory label.
-  if(atFirstGates())miniHome.before(mini);
+  // A modal must own its map. All other route gates share the world HUD.
+  if(eventUI.mapHost)eventUI.mapHost.append(mini);
+  else if(!run.aftermath)miniHome.before(mini);
+  else if(mini.parentElement!==miniHome)miniHome.append(mini);
   render();
   mini.firstElementChild.append(canvas);
   mini.hidden=false;
@@ -512,6 +521,13 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    {transform:'none',borderRadius:'0px'}
   ],{duration:360,easing:'cubic-bezier(.22,.75,.18,1)'});
  }
+ function toggleByKey(event){
+  if(event.code!=='KeyM'||event.ctrlKey||event.altKey||event.metaKey)return;
+  event.stopPropagation();event.preventDefault();
+  if(!event.repeat)viewMap();
+ }
+ mapPreview.addEventListener('keydown',toggleByKey);
+ doc.getElementById('run-event-dialog')?.addEventListener('keydown',toggleByKey);
  mini?.addEventListener('click',expandMini);
  mini?.addEventListener('keydown',ev=>{
   if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();ev.stopPropagation();expandMini();}
@@ -540,7 +556,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   mapPreview.before(screen);
   mountToolbar(host);
   if(hasMini())showMini();
-  if(restoreFocus)(run?.aftermath&&!loot.open&&mini?mini:mapButton).focus({preventScroll:true});
+  if(restoreFocus)(mini&&!mini.hidden&&!loot.open?mini:mapButton).focus({preventScroll:true});
  }
  const api={jump(target){
   if(!target)return false;
@@ -581,7 +597,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  viewMap,openAftermath,leaveAftermath:node=>leaveAftermath(node),
  refreshEvent(){eventUI.refresh();},
  hide(){closeMapPreview(false);detachMini();screen.hidden=true;},
- abandon(){openingPending=false;closeMapPreview(false);detachMini();leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
+ abandon(){approachingRoom=false;openingPending=false;closeMapPreview(false);detachMini();leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
  exit(){api.abandon();onExit();},
  tick(battle){
   if(run?.aftermath&&performance.now()>=rewardAt)revealRewards();

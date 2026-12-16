@@ -197,7 +197,7 @@ export class Battle {
     this.player.pose=preserve?roundDamage(Math.min(this.maxPose,this.player.pose/oldPose*this.maxPose)):this.maxPose;
     this.player.health=preserve?roundDamage(Math.min(this.maxHealth,this.player.health/oldMax*this.maxHealth)):this.maxHealth;
   }
-  emit(type,data={}) {this.events.push({type,...data});}
+  emit(type,data={}) {const event={type,...data};this.events.push(event);return event;}
   takeEvents(){return this.events.splice(0);}
   noteAttackInput(){this.attackIntent++;}
   get chargeTimeScale(){return concentrationTimeScale(this.passives?.concentration);}
@@ -634,7 +634,7 @@ export class Battle {
     const talent=element==='normal'?this.talent('physical'):this.player.shield>0?this.talent('shield'):1;
     return this.playerResistanceMultiplier(element,time)*this.playerResistanceMultiplier(delivery,time)*talent*(this.potionCapacity>0&&this.player.potions===this.potionCapacity?this.talent('fullFlasks'):1);
   }
-  damageEnemy(enemy,damage,{label,impactLevel,origin,source='attack',strong=impactLevel>=2,credited=true,ignoreReduction=false,delivery='melee',element='normal',attackStart=origin,punch=false}){
+  damageEnemy(enemy,damage,{label,impactLevel,origin,attackName,source='attack',strong=impactLevel>=2,credited=true,ignoreReduction=false,delivery='melee',element='normal',attackStart=origin,punch=false}){
     if(enemy.field)return 0;
     const before=enemy.health;
     const rain=this.rainAt(enemy),reduction=ignoreReduction?1:enemy.damageTakenMultiplier??1;
@@ -679,7 +679,7 @@ export class Battle {
     enemy.health=roundDamage(Math.max(0,enemy.health-damage));enemy.flash=.16;if(credited)this.healRageHit(damage);
     const level=origin?.ignoreImpactResistance?impactLevel:effectiveImpactLevel(enemy,impactLevel),impact=IMPACT_LEVELS[level];
     const impacted=this.impactEnemy(impactLevel,origin,source,enemy);
-    this.emit(credited?'enemyHit':'environmentDamage',{enemy,damage,source,label,delivery,element,components,impactLevel:level,dazed:impacted&&Boolean(impact.daze),dazeDuration:impact.daze??0,x:enemy.x,z:enemy.z,strong:strong&&level>=2});
+    this.emit(credited?'enemyHit':'environmentDamage',{enemy,damage,source,attackName,label,delivery,element,components,impactLevel:level,dazed:impacted&&Boolean(impact.daze),dazeDuration:impact.daze??0,x:enemy.x,z:enemy.z,strong:strong&&level>=2});
     if(before>0&&!enemy.health){
       if(!this.backThrow||enemy!==this.backThrow.target){enemy.state='dead';enemy.elapsed=0;}
       enemy.dazeUntil=0;enemy.knockX=0;enemy.knockZ=0;this.defeated++;this.emit('enemyDefeated');
@@ -777,16 +777,17 @@ export class Battle {
       const volume=attackHeight(pose,stats);
       if(this.debugHitboxes)this.emit('debugHitbox',{...volume,owner:'player',x:pose.x,z:pose.z,heading:pose.heading,range:stats.range*this.attackRangeMultiplier,halfAngle:stats.halfAngle,radial:stats.radial});
       if(stats.radial&&!pose.landed)continue;
-      this.emit('playerSwing',{name:attack.name,index:i});
+      const swing=this.emit('playerSwing',{name:attack.name,index:i,heavy:stats.impactLevel>=2,connected:false});
       const damageType=!stats.radial&&this.isRaging()?COMBAT_DAMAGE_TYPES.ragePunch:damageTypeOf(stats);
       const damage=this.playerDamage(stats.motionMultiplier*(attack.name==='Attack1'?1+.3*(this.passives?.openingStrike??0):1),damageType);
       if(!stats.radial&&this.isFistWindActive())this.windQueue.push({at:this.time+FISTWIND_STATS.delay,pose:{...pose},volume:{...volume},range:stats.range*this.attackRangeMultiplier,halfAngle:stats.halfAngle,damage:this.playerDamage(FISTWIND_STATS.multiplier,COMBAT_DAMAGE_TYPES.fistWind),hand:attack.name==='Attack1'||attack.name==='Attack3'&&i%2===0?0:1});
-      for(const valve of this.coolingValves)if(valve.health>0&&overlapsHeight(volume,valve,valve.bodyHeight)&&inAttackArea(pose,pose.heading,valve,stats.range*this.attackRangeMultiplier,stats.halfAngle,valve.radius))damageCoolingValve(this,valve,damage);
+      for(const valve of this.coolingValves)if(valve.health>0&&overlapsHeight(volume,valve,valve.bodyHeight)&&inAttackArea(pose,pose.heading,valve,stats.range*this.attackRangeMultiplier,stats.halfAngle,valve.radius)){swing.connected=true;damageCoolingValve(this,valve,damage);}
       for(const enemy of this.enemies){
         if(!enemy.damageable||!overlapsHeight(volume,enemy,enemy.bodyHeight))continue;
         if(!inAttackArea(pose,pose.heading,enemy,stats.range*this.attackRangeMultiplier,stats.halfAngle,enemy.radius))continue;
+        swing.connected=true;
         if(this.tryEnemyParry(enemy,pose,stats,{contact:true}))return;
-        this.damageEnemy(enemy,damage,{...damageType,label:stats.label,impactLevel:stats.impactLevel,origin:pose,source:stats.radial?'slam':'melee',punch:['Attack1','Attack2','Attack3'].includes(attack.name)});
+        this.damageEnemy(enemy,damage,{...damageType,attackName:attack.name,label:stats.label,impactLevel:stats.impactLevel,origin:pose,source:stats.radial?'slam':'melee',punch:['Attack1','Attack2','Attack3'].includes(attack.name)});
       }
     }
   }

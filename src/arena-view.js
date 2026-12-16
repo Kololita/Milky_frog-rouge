@@ -22,20 +22,21 @@ export function createArenaView(scene,ground,grid,doc=globalThis.document){
   const baseGround=ground.material.color.clone(),baseBackground=scene.background.clone(),baseFog=scene.fog.color.clone();
   const fogNear=scene.fog.near,fogFar=scene.fog.far,reedSky=new THREE.Color("#afb6a6");
   const arenaGround=new THREE.Color('#272c39'),arenaSky=new THREE.Color('#9ba3b6'),stoneSky=new THREE.Color('#adb8c4');
+  const moon=new THREE.Vector3(-5,13,6),silver=new THREE.Color('#e6e5ff'),mist=new THREE.Color('#625e7e');
   const court=inductionCourt(scene);
   return {ready:Promise.all([ready,court.ready]),court,group,columnParts,boiler,stonePlatform,reedField,setMode(mode){
     const practice=mode==='practice',foundry=mode==='cinderWarden',stone=mode==='stonekeeper',reeds=mode==='samurai';
     court.root.visible=mode==='scythemoth';
     const observatory=!court.root.visible&&!practice&&!foundry&&!stone&&!reeds;
     if(daylight){
-      daylight.position.copy(stone?terraceSun:observatory?dawn:defaultSun);
-      daylight.color.copy(stone?terraceSunColor:observatory?warm:defaultSunColor);
+      daylight.position.copy(court.root.visible?moon:stone?terraceSun:observatory?dawn:defaultSun);
+      daylight.color.copy(court.root.visible?silver:stone?terraceSunColor:observatory?warm:defaultSunColor);
       daylight.intensity=stone?3.6:defaultSunIntensity;
     }
     if(skylight)skylight.intensity=stone?1.85:defaultSkyIntensity;
     reedField.root.visible=reeds;
-    scene.fog.near=stone?24:reeds?20:fogNear;
-    scene.fog.far=stone?83:reeds?75:fogFar;
+    scene.fog.near=court.root.visible?19:stone?24:reeds?20:fogNear;
+    scene.fog.far=court.root.visible?66:stone?83:reeds?75:fogFar;
     boiler.setMode(foundry);
     stonePlatform.visible=stone;
     ground.visible=practice;
@@ -43,6 +44,6 @@ export function createArenaView(scene,ground,grid,doc=globalThis.document){
     grid.visible=practice;
     ground.material.color.copy(practice?baseGround:arenaGround);
     scene.background.copy(practice?baseBackground:reeds?reedSky:stone?stoneSky:arenaSky);
-    scene.fog.color.copy(practice?baseFog:reeds?reedSky:stone?stoneSky:arenaSky);
+    scene.fog.color.copy(court.root.visible?mist:practice?baseFog:reeds?reedSky:stone?stoneSky:arenaSky);
   }};
 }

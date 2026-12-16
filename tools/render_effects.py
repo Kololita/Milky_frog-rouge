@@ -42,9 +42,16 @@ def tone(vol,start,f,decay,ratio=1,attack=.002):
 def metal(base,tail=1):
     return [tone(.7/(i+1)**.52,0,base*r,tail*(.34-i*.05)) for i,r in enumerate([1,1.51,2.12,2.83,4.22,5.47])]
 
+sound('swing',.24,n(1,0,230,1190,.039,.042),n(.32,.04,1750,6000,.032,.016),tone(.24,.015,370,.044,.23,.018))
+# Advance the legacy noise seed through the removed dodge without exporting it.
+for offset in (0,.093,.24):rng.normal(size=round(.44*sr)-round(offset*sr))
 sound('jump',.23,n(.9,0,190,1920,.048,.006),tone(.32,0,237,.085,2.8,.012))
 sound('step',.19,n(.95,0,147,700,.023),n(.25,.021,1240,5700,.018),thud(.38,0,128,69,.042))
 sound('land',.29,n(.83,0,88,560,.049),n(.5,.024,840,3220,.027),thud(.85,0,211,63,.085))
+sound('punch',.29,n(1,0,640,6250,.016),thud(1.5,.003,302,82,.068),n(.95,.01,95,1200,.042),thud(.32,0,730,240,.025))
+sound('heavy',.61,n(.76,0,260,7100,.024),thud(1.5,.004,302,53,.14),n(.95,.024,80,1180,.1),n(.3,.088,2150,6000,.049),thud(.56,.035,154,82,.13))
+sound('hurt',.44,thud(1,0,225,60,.094),n(.98,0,200,1090,.076),n(.7,.006,800,6200,.022),tone(.28,0,179,.102,.37))
+sound('guard',.47,*metal(454,.37),thud(.78,.002,265,106,.046),n(1.55,0,670,7350,.032))
 sound('perfect',1.18,*metal(880),*metal(1320,.82),n(1.4,0,620,9500,.018),thud(1.5,.002,267,57,.1),n(.3,.023,5150,11200,.15,.05))
 sound('shatter',.92,n(1,0,710,11300,.077),thud(1,0,420,45,.129),*[tone(.27,rng.random()*.16,f,.075,.92) for f in (762,1083,1496,2677,3275,4164,5221,6401)])
 sound('slash',.36,n(.87,0,360,2600,.063,.022),n(.47,.035,2020,7000,.053),tone(.17,0,1435,.098,.29,.023))
@@ -68,7 +75,21 @@ sound('reveal',1.14,n(.19,0,860,5900,.19,.08),
       *[tone(.53/(1+i*.28),i*.047,f,.21+.023*i,1,.006)
         for i,f in enumerate((587.33,880,1174.66,1479.98,1760))],
       n(.12,.12,5200,10900,.3,.032))
+# A shower of short inharmonic clinks as the lid opens.
+coins=[]
+for i,(start,f) in enumerate([(0,1450),(.054,1900),(.093,1320),(.145,2250),(.235,1680),(.31,2130),(.423,1510)]):
+    gain=1-i*.099
+    coins.append(n(.48*gain,start,2200,9900,.009))
+    for ratio,level,tail in ((1,.69,.067),(1.047,.24,.043),(2.36,.31,.046),(3.23,.12,.03)):
+        coins.append(tone(level*gain,start,f*ratio,tail))
+sound('coins',.68,*coins)
+# Gold absorption has a brief pickup and a separate, clean confirmation.
+sound('focus',.155,n(.24,0,1100,5200,.025,.005),tone(.55,0,650,.032,1.43,.004),tone(.22,.019,1280,.017))
+sound('restore',.29,n(.26,0,1800,7200,.009),tone(.6,0,1174.66,.045),tone(.78,.042,1760,.064),
+      tone(.15,.042,3520,.028),tone(.25,.043,880,.049))
 for name,data in combat_effects(sr).items():
+    # Preserve the random stream of the independent creature recordings.
+    if name in ('fistAir','bodyHit','palmHit','dive'):continue
     index[name]=[sum(map(len,samples))/sr,len(data)/sr]
     samples.extend((data,np.zeros(int(sr*.10))))
 subprocess.run(['ffmpeg','-y','-v','error','-ar',str(sr),'-ac','1','-f','f32le','-i','-','-c:a','libvorbis','-q:a','6',str(dest/'effects.ogg')],input=np.concatenate(samples).astype('<f4').tobytes(),check=True)

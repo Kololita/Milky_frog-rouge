@@ -1,3 +1,4 @@
+import {skins,cheeks,features,faceValues} from './character-face.js';
 import * as T from 'three';
 
 const storageKey='milk-heroes-wardrobe-v1';
@@ -46,7 +47,7 @@ function createPortrait(renderer,model,canvas){
   const line=new T.Mesh(new T.TorusGeometry(.64,.003,5,80),trim.material);
   line.rotation.x=-Math.PI/2;line.position.y=-.003;studio.add(line);
   const ctx=canvas.getContext('2d');
-  return (angle,glow=0,target=ctx,accent='#ffe5ac')=>{
+  return (angle,glow=0,target=ctx,accent='#ffe5ac',zoom=false)=>{
     const hero=target!==ctx;
     studio.background.setHex(hero?0x09171e:0x1b3839);
     rim.color.set(hero?accent:'#aeedff');
@@ -58,9 +59,10 @@ function createPortrait(renderer,model,canvas){
     studio.add(model);
     // Centre a square crop in the existing drawing buffer, even on portrait screens.
     camera.aspect=source.width/source.height;
-    const radius=(hero?4.81-glow*.14:4.16)*source.height/side;
-    camera.position.set(Math.sin(angle)*radius,.87+radius*.14,Math.cos(angle)*radius);
-    camera.lookAt(0,hero ? .97:.87,0);camera.updateProjectionMatrix();
+    const radius=(zoom?1.43:hero?4.81-glow*.14:4.16)*source.height/side;
+    const height=zoom?1.335:hero ? .97:.87;
+    camera.position.set(Math.sin(angle)*radius,height+radius*(zoom ? .045:.14),Math.cos(angle)*radius);
+    camera.lookAt(0,height,0);camera.updateProjectionMatrix();
     key.position.set(3*Math.cos(angle)+4*Math.sin(angle),5,4*Math.cos(angle)-3*Math.sin(angle));
     rim.position.set(-key.position.x,3,-key.position.z);
     try{
@@ -73,26 +75,110 @@ function createPortrait(renderer,model,canvas){
   };
 }
 
-export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{}){
+const outfitKey='milk-heroes-outfits-v1';
+export function readOutfits(storage,options){
+  let entries;
+  try{entries=JSON.parse(storage.getItem(outfitKey));}catch{}
+  return Array.from({length:3},(_,i)=>outfit(options,entries?.[i]));
+}
+const lookKey='milk-heroes-looks-v1';
+export function readLooks(storage,options){
+  const profiles=[null,null,null];
+  let active=0;
+  try{
+    const data=JSON.parse(storage.getItem(lookKey));
+    for(let i=0;i<profiles.length;i++){
+      const entry=data?.profiles?.[i];
+      if(entry&&typeof entry==='object'&&!Array.isArray(entry)){
+        profiles[i]={face:faceValues(entry.face),clothes:outfit(options,entry.clothes)};
+      }
+    }
+    if(Number.isInteger(data?.active)&&profiles[data.active])active=data.active;
+    else active=Math.max(0,profiles.findIndex(Boolean));
+  }catch{}
+  if(!profiles[active]){
+    let clothes=null;
+    try{clothes=outfit(options,JSON.parse(storage.getItem(storageKey)));}catch{}
+    profiles[active]={face:faceValues(),clothes};
+  }
+  return {profiles,active};
+}
+
+export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},applyFace=()=>{}){
   const el=id=>doc.getElementById(id);
   const open=el('home-wardrobe'),panel=el('wardrobe');
   if(!panel||!open)return;
   const {options}=appearance;
-  let saved=null,trial,tab,angle,drag,raf=0;
-  try{saved=outfit(options,JSON.parse(win.localStorage.getItem(storageKey)));}catch{}
-  appearance.wear(saved);
+  let storage;
+  try{storage=win.localStorage;}catch{}
+  let book=readLooks(storage,options),outfits=readOutfits(storage,options);
+  let trial,face,tab,angle,drag,raf=0,zoom,editingFace,slot,drafts,profession,entry;
+  const saved=()=>book.profiles[book.active];
+  function restore(){
+    appearance.wear(saved().clothes);applyFace(saved().face);
+  }
+  restore();
   const canvas=el('wardrobe-preview'),portrait=createPortrait(renderer,model,canvas);
   const tabs=el('wardrobe-slots'),list=el('wardrobe-items'),note=el('wardrobe-note');
+  const fallback=()=>suit(options,profession??'rain');
   const draw=()=>{
     if(raf)return;
     raf=win.requestAnimationFrame(()=>{
       raf=0;
       if(!panel.open)return;
-      // The default is class-dependent. Show rain gear as an example in the studio.
-      appearance.wear(trial??suit(options,'rain'));
-      try{portrait(angle);}finally{appearance.wear(saved);}
+      appearance.wear(trial??fallback());
+      applyFace(face);
+      try{portrait(angle,0,undefined,undefined,zoom);}finally{restore();}
     });
   };
+  const ranges=new Map(),colors=[];
+  for(const [key,name] of Object.entries(features)){
+    const row=doc.createElement('label'),input=doc.createElement('input'),value=doc.createElement('output');
+    row.textContent=name;input.type='range';input.min=-100;input.max=100;
+    input.id='face-'+key;input.setAttribute('aria-label',name);
+    input.oninput=()=>{value.textContent=input.value;face[key]=Number(input.value);draw();};
+    row.append(input,value);el('face-ranges').append(row);
+    ranges.set(key,{input,value});
+  }
+  for(const [key,palette] of [['skin',skins],['blush',cheeks]]){
+    palette.forEach(([name,color],i)=>{
+      const b=doc.createElement('button');
+      b.type='button';b.title=name;b.setAttribute('aria-label',name);b.style.backgroundColor=color;
+      if(key==='blush'&&i===0)b.textContent='无';
+      b.onclick=()=>{face[key]=i;sync();};
+      el(key+'-colors').append(b);colors.push({key,i,b});
+    });
+  }
+  function chooseSlot(i){
+    if(slot!=null)drafts[slot]={face,clothes:trial};
+    slot=i;
+    const source=drafts[i]??book.profiles[i]??saved();
+    face={...source.face};trial=source.clothes;
+    sync();
+  }
+  book.profiles.forEach((_,i)=>{
+    const b=doc.createElement('button');
+    b.type='button';b.onclick=()=>chooseSlot(i);
+    el('look-slots').append(b);
+  });
+  function setZoom(close){
+    zoom=close;el('wardrobe-zoom').textContent=zoom?'全身':'近看';draw();
+  }
+  function setMode(isFace){
+    editingFace=isFace;
+    el('edit-face').setAttribute('aria-pressed',String(isFace));
+    el('edit-clothes').setAttribute('aria-pressed',String(!isFace));
+    el('face-tools').hidden=el('face-reset').hidden=!isFace;
+    el('outfit-library').hidden=isFace;
+    if(!isFace)refreshOutfits();
+    tabs.hidden=list.hidden=isFace;
+    setZoom(isFace);sync();
+  }
+  el('edit-face').onclick=()=>setMode(true);
+  el('edit-clothes').onclick=()=>setMode(false);
+  el('face-reset').onclick=()=>{face=faceValues();sync();};
+  el('wardrobe-zoom').onclick=()=>setZoom(!zoom);
+  panel.addEventListener('keydown',event=>event.stopPropagation());
   function selectedSet(){
     if(!trial)return 'auto';
     return ['none',...Object.keys(catalog)].find(id=>{
@@ -100,12 +186,60 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{}){
       return parts.every(k=>trial[k]===set[k]);
     });
   }
+  // Outfit slots are shared by all faces and are independent of the active look.
+  function refreshOutfits(message='点击穿搭试穿，存入时只保存衣物。'){
+    const library=el('outfit-slots');
+    library.replaceChildren();
+    el('outfit-status').textContent=message;
+    outfits.forEach((outfit,i)=>{
+      const cell=doc.createElement('div'),load=doc.createElement('button'),store=doc.createElement('button');
+      const title='穿搭 '+(i+1);
+      load.type=store.type='button';
+      const pieces=parts.map(k=>catalog[outfit?.[k]]?.[3+parts.indexOf(k)]).filter(Boolean);
+      const label=pieces.join('、')||'原貌';
+      load.disabled=!outfit;
+      load.textContent=outfit?title:'空位 '+(i+1);
+      load.title=outfit?label:'尚未存入穿搭';
+      load.setAttribute('aria-label',title+' '+load.title);
+      load.onclick=()=>{
+        trial={...outfit};sync();
+        el('outfit-status').textContent=title+' · '+label;
+      };
+      store.textContent=outfit?'替换':'存入';
+      store.setAttribute('aria-label',store.textContent+title);
+      store.onclick=()=>{
+        if(outfit&&store.textContent!=='确认'){
+          store.textContent='确认';
+          el('outfit-status').textContent='再次点击确认，将当前穿搭存入第 '+(i+1)+' 格。';
+          store.onblur=()=>{store.textContent='替换';};
+          return;
+        }
+        const next=outfits.slice();
+        next[i]={...(trial??fallback())};
+        try{storage.setItem(outfitKey,JSON.stringify(next));}
+        catch{el('outfit-status').textContent='未能保存，请检查浏览器存储权限。';return;}
+        outfits=next;refreshOutfits(title+' 已保存，换脸后也可以使用。');sync();
+      };
+      cell.append(load,store);library.append(cell);
+    });
+  }
   function sync(){
+    const wearing=trial??fallback();
+    [...el('outfit-slots').children].forEach((cell,i)=>{
+      cell.firstElementChild.setAttribute('aria-pressed',String(Boolean(outfits[i])&&parts.every(k=>wearing[k]===outfits[i][k])));
+    });
     const id=selectedSet();
     el('wardrobe-name').textContent=id==='auto'?'跟随职业':id==='none'?'原貌':catalog[id]?.[0]??'自由搭配';
-    note.textContent=trial?'仅调整外观，不改变职业和属性。':'随职业自动换装。此处展示听雨套装。';
+    [...el('look-slots').children].forEach((button,i)=>{
+      button.textContent=book.profiles[i]?'形象 '+(i+1)+(i===book.active?' · 使用中':''):'＋ 新形象 '+(i+1);
+      button.setAttribute('aria-pressed',String(i===slot));
+    });
+    for(const [key,{input,value}] of ranges)input.value=value.textContent=face[key];
+    for(const {key,i,b} of colors)b.setAttribute('aria-pressed',String(face[key]===i));
+    note.textContent=editingFace?'保存当前形象的脸部与穿搭，其他形象保持不变。':
+      trial?'自由穿搭会沿用到所有职业。':profession?'正在预览所选职业的穿搭。':'穿搭跟随职业，预览以听雨套装为例。';
     for(const button of list.children){
-      const active=tab==='set'?id:(trial??suit(options,'rain'))[tab]??'none';
+      const active=tab==='set'?id:(trial??fallback())[tab]??'none';
       button.setAttribute('aria-pressed',String(button.dataset.id===active));
     }
     draw();
@@ -125,7 +259,7 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{}){
       }
       button.onclick=()=>{
         if(key==='set')trial=id==='auto'?null:suit(options,id);
-        else trial={...(trial??suit(options,'rain')),[key]:id==='none'?null:id};
+        else trial={...(trial??fallback()),[key]:id==='none'?null:id};
         sync();
       };
       list.append(button);
@@ -137,19 +271,27 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{}){
     b.type='button';b.dataset.slot=id;b.textContent=title;b.onclick=()=>switchTab(id);tabs.append(b);
   }
   open.disabled=false;
-  open.onclick=()=>{
-    trial=saved;angle=.21;panel.showModal();switchTab('set');
-  };
+  function editLook(source){
+    entry=source;
+    profession=source==='class'?el('run-class-detail').dataset.profession:null;
+    drafts=[];slot=null;angle=0;editingFace=true;
+    panel.showModal();chooseSlot(book.active);switchTab('set');setMode(true);
+    panel.scrollTop=0;
+  }
+  open.onclick=()=>editLook('home');
+  el('class-customize').onclick=()=>editLook('class');
+  el('arena-customize').onclick=()=>editLook('arena');
   el('wardrobe-cancel').onclick=()=>panel.close();
   el('wardrobe-save').onclick=()=>{
-    try{
-      if(trial)win.localStorage.setItem(storageKey,JSON.stringify(trial));
-      else win.localStorage.removeItem(storageKey);
-    }catch{note.textContent='未能保存，请检查浏览器存储权限。';return;}
-    saved=trial;appearance.wear(saved);panel.close();
-    reveal(selectedSet()??'custom',null,el('wardrobe-name').textContent);
+    const next={active:slot,profiles:book.profiles.slice()};
+    next.profiles[slot]={face:{...face},clothes:trial};
+    try{storage.setItem(lookKey,JSON.stringify(next));}
+    catch{note.textContent='未能保存，请检查浏览器存储权限。';return;}
+    book=next;restore();panel.close();
+    // The profession confirmation already plays the turntable once.
+    if(entry!=='class')reveal(selectedSet()??'custom',null,'形象 '+(slot+1));
   };
-  panel.addEventListener('close',()=>{drag=null;appearance.wear(saved);});
+  panel.addEventListener('close',()=>{drag=null;restore();});
   el('wardrobe-turn').onclick=()=>{angle+=Math.PI;draw();};
   canvas.addEventListener('pointerdown',e=>{
     canvas.setPointerCapture(e.pointerId);

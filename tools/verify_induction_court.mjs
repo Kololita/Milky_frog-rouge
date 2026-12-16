@@ -50,7 +50,7 @@ for(let i=0;i<coils.count;i++){
  core.set(0,4.79,0).applyMatrix4(m);
  const angle=i*Math.PI/8;
  assert(core.distanceTo(new T.Vector3(17.78*Math.sin(angle),4.79,17.78*Math.cos(angle)))<1e-5);
- arc.fromBufferAttribute(vertex,i*24).applyMatrix4(corona.matrixWorld);
+ arc.fromBufferAttribute(vertex,i*vertex.count/coils.count).applyMatrix4(corona.matrixWorld);
  assert(arc.distanceTo(core)<1e-5);
 }
 let opacity=0;

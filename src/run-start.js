@@ -99,6 +99,7 @@ export function createRunStartUI(doc,{start,back,offer,onPreview=()=>{},onConfir
   if(attributeSelect)attributeSelect.value=assemblyAttribute;
   const profile=professionFor(option.id);
   pendingClass=option.id;
+  if(detail.dataset)detail.dataset.profession=pendingClass;
   onPreview(option.id);
   detail.style?.setProperty('--class-accent',option.accent??(option.id==='fistwind'?'#bcece2':'#f5ca78'));
   get('run-class-detail-title').textContent=option.profession;

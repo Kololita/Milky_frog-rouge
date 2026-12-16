@@ -157,7 +157,7 @@ try {
       ready:document.getElementById('home-practice')?.disabled===false})`);
     if(readiness?.status?.includes('失败'))throw Error(readiness.status);
     return readiness?.ready;
-  },90000);
+  },Number(process.env.NAIWA_EDGE_STARTUP_TIMEOUT)||90000);
   const startupMs=await evaluate('performance.now()');
   const startupMetrics=Object.fromEntries((await send('Performance.getMetrics')).metrics
     .filter(({name})=>['TaskDuration','ScriptDuration','V8CompileDuration'].includes(name))
@@ -389,6 +389,129 @@ try {
     assert(Math.abs(result.spawn.enemy.heading-Math.atan2(7,-3))<1e-9);
     assert.deepEqual(errors,[]);
     await writeFile(output,JSON.stringify({startupMs,movement:result,errors},null,2));
+  }else if(process.argv.includes('--check-rooms')){
+    const click=s=>evaluate('document.querySelector('+JSON.stringify(s)+').click()');
+    const shot=async suffix=>{
+      await wait(220);
+      const picture=await send('Page.captureScreenshot',{format:'png',fromSurface:true});
+      await writeFile(output+'-'+suffix+'.png',Buffer.from(picture.data,'base64'));
+    };
+    await click('#home-wardrobe');await click('#edit-clothes');
+    for(const [i,name] of ['plum','water','rage'].entries()){
+      await click('#wardrobe-items [data-id="'+name+'"]');
+      await click('#outfit-slots>div:nth-child('+(i+1)+') button:last-child');
+    }
+    await click('#wardrobe-cancel');
+    await click('#home-wardrobe');await click('#look-slots button:nth-child(2)');
+    await click('#skin-colors button:nth-child(4)');await click('#edit-clothes');
+    await click('#outfit-slots>div:first-child button:first-child');
+    assert.equal(await evaluate("document.querySelector('#skin-colors [aria-pressed=true]').title"),'青梅');
+    assert.equal(await evaluate("document.querySelector('#wardrobe-name').textContent"),'绯梅');
+    await shot('outfits');
+    assert(await evaluate("document.getElementById('wardrobe-save').getBoundingClientRect().bottom<=document.getElementById('wardrobe').getBoundingClientRect().bottom"));
+    await click('#wardrobe-cancel');
+    await click('#home-settings');await click('#developer-mode>summary');await click('#developer-enabled');
+    await click('#developer-controls details summary');await click('#developer-jump summary');
+    await click('#settings-close');await wait(180);await click('#home-settings');
+    assert(await evaluate("!document.querySelector('.developer-field[open],.developer-field details[open],#developer-enabled:checked')"));
+    await click('#developer-mode summary');await click('#developer-jump summary');
+    await evaluate(`(()=>{
+      const jumps=document.getElementById('developer-jump-target');
+      jumps.value=[...jumps.options].find(o=>o.textContent==='巡山人的遗图').value;
+      document.getElementById('developer-jump-go').click();
+    })()`);
+    const key=(c,type)=>send('Input.dispatchKeyEvent',{type,code:'Key'+c,key:c.toLowerCase(),windowsVirtualKeyCode:c.charCodeAt(0)});
+    const press=async c=>{await key(c,'rawKeyDown');await key(c,'keyUp');};
+    const visible=()=>evaluate("document.querySelector('#victory-minimap').getBoundingClientRect().width>0&&!!document.querySelector('#victory-minimap .room-current')");
+    await until(visible,5000);
+    await key('W','rawKeyDown');
+    await until(()=>evaluate("document.querySelector('.journey-hud .interaction-prompt')?.textContent.includes('查看事件')"),10000);
+    await key('W','keyUp');await press('E');
+    await until(()=>evaluate("document.querySelector('#run-event-dialog').open"),5000);
+    assert(await visible());
+    assert.equal(await evaluate("document.querySelectorAll('#run-event-dialog .guided').length"),4);
+    await shot('event');
+    await press('M');assert(await evaluate("document.querySelector('.run-map-preview').open"));
+    await press('M');assert(await visible());
+    await click('.run-event-options button:nth-child(2)');
+    await click('.run-event-confirm');
+    assert(await visible());await shot('gates');
+    await click('#victory-minimap');await click('#run-view-map');assert(await visible());
+    assert.deepEqual(errors,[]);
+    await writeFile(output,JSON.stringify({errors,wardrobe:true,survey:true,exit:true},null,2));
+  }else if(process.argv.includes('--check-looks')){
+    const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+    const shot=async name=>{
+      await wait(320);
+      const picture=await send('Page.captureScreenshot',{format:'png',fromSurface:true});
+      await writeFile(output+'-'+name+'.png',Buffer.from(picture.data,'base64'));
+    };
+    const ui=()=>evaluate(`({
+      open:document.getElementById('wardrobe').open,
+      eye:document.getElementById('face-eyes').value,
+      skin:document.querySelector('#skin-colors [aria-pressed=true]').title,
+      look:document.querySelector('#look-slots [aria-pressed=true]').textContent,
+      reveal:document.getElementById('character-reveal').open
+    })`);
+    await click('#home-wardrobe');
+    await shot('before');
+    await click('#look-slots button:nth-child(2)');
+    await click('#skin-colors button:nth-child(5)');
+    await click('#blush-colors button:nth-child(2)');
+    await evaluate(`(()=>{
+      for(const [key,value] of Object.entries({eyes:85,spacing:-43,mouth:64,width:52})){
+        const field=document.getElementById('face-'+key);
+        field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+    })()`);
+    await shot('after');
+    await click('#edit-clothes');
+    await click('#wardrobe-items [data-id="plum"]');
+    await shot('clothes');
+    await click('#wardrobe-save');
+    assert((await ui()).reveal);
+    await click('#character-reveal button');
+    await click('#home-wardrobe');
+    const saved=await ui();
+    assert.equal(saved.eye,'85');assert.equal(saved.skin,'薄荷');
+    await click('#look-slots button:first-child');
+    assert.equal((await ui()).eye,'0');
+    await click('#face-reset');
+    await click('#wardrobe-cancel');
+    await click('#home-new-game');await click('#home-random-game');
+    await click('.run-class-card button');
+    await shot('class');
+    await click('#class-customize');
+    assert.deepEqual(await ui(),saved);
+    await click('#wardrobe-save');
+    assert(await evaluate("document.getElementById('run-class-detail').open"));
+    await click('#run-class-detail-close');await click('#run-class-back');await click('#new-game-cancel');
+    await click('#home-arena');
+    await evaluate("[...document.querySelectorAll('#arena-encounters button')].find(el=>el.textContent==='镰足螳').click()");
+    await click('#arena-customize');assert.deepEqual(await ui(),saved);
+    await click('#wardrobe-cancel');await click('#equipment-start');
+    await shot('arena');
+    const data=await evaluate("JSON.parse(localStorage.getItem('milk-heroes-looks-v1'))");
+    assert.equal(data.active,1);assert.equal(data.profiles[1].clothes.head,'plum');
+    assert(await evaluate("document.getElementById('home-screen').hidden"));
+    assert.deepEqual(errors,[]);
+    await writeFile(output,JSON.stringify({saved,data,errors},null,2));
+  }else if(process.argv.includes('--check-mooncave')){
+    await evaluate(`(()=>{
+      document.getElementById('home-arena').click();
+      const options=[...document.querySelectorAll('#arena-encounters button')];
+      options.find(el=>el.textContent==='镰足螳').click();
+      document.getElementById('equipment-start').click();
+      window.naiwaProfile.reset();
+    })()`);
+    await until(()=>evaluate("document.getElementById('home-screen').hidden"),5000);
+    await wait(340);
+    const shot=await send('Page.captureScreenshot',{format:'png',fromSurface:true});
+    await writeFile(output+'.png',Buffer.from(shot.data,'base64'));
+    await wait(5500);
+    const report=await evaluate('window.naiwaProfile.snapshot()');
+    await writeFile(output,JSON.stringify({report,errors},null,2));
+    assert.deepEqual(errors,[]);
   }else if(process.argv.includes('--check-characters')){
     // Isolated browser profile, fresh game only. Don't touch a real save.
     const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
@@ -423,7 +546,7 @@ try {
       await click('.journey-hud button');
     }
     await click('#run-class-back');await click('#new-game-cancel');
-    await click('#home-wardrobe');await click('#wardrobe-items [data-id="plum"]');
+    await click('#home-wardrobe');await click('#edit-clothes');await click('#wardrobe-items [data-id="plum"]');
     await click('#wardrobe-save');
     assert(await opened());
     await wait(1640);await snap('wardrobe');
@@ -433,6 +556,12 @@ try {
   }else if(checkBattleEscape){
     await evaluate(`(()=>{
       window.scoreEvents=[];
+      window.gainTargets=[];
+      const ramp=AudioParam.prototype.setTargetAtTime;
+      AudioParam.prototype.setTargetAtTime=function(value){
+        window.gainTargets.push({param:this,value});
+        return ramp.apply(this,arguments);
+      };
       for(const op of ['start','stop']){
         const proto=AudioBufferSourceNode.prototype,original=proto[op];
         proto[op]=function(at,offset,...rest){
@@ -455,24 +584,42 @@ try {
       await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:click.x,y:click.y});
       await send('Input.dispatchMouseEvent',{...click,type:'mousePressed',buttons:1});
       await send('Input.dispatchMouseEvent',{...click,type:'mouseReleased',buttons:0});
-      await until(async()=>(await state()).locked,5000);
+      await until(()=>evaluate("document.pointerLockElement===document.getElementById('scene')&&document.body.classList.contains('combat-pointer-locked')&&document.hasFocus()"),8000);
     };
     await lockMouse();
     await until(()=>evaluate('window.scoreEvents.some(e=>e.op==="start")'),5000);
     await wait(300);
     await pressEscape();
     const first=await until(async()=>{const s=await state();return s.menu&&!s.locked&&s;},5000);
-    await wait(350);
+    const nickname=await evaluate(`(()=>{
+      const field=document.getElementById('player-nickname');
+      field.focus();field.value='  雷谷旅人  ';
+      field.dispatchEvent(new Event('change',{bubbles:true}));
+      return [document.getElementById('home-nickname').textContent,document.getElementById('run-nickname').textContent,
+        JSON.parse(localStorage.getItem('milk-heroes-settings')).nickname];
+    })()`);
+    assert.deepEqual(nickname,['雷谷旅人','雷谷旅人','雷谷旅人']);
+    const preview=await evaluate(`(()=>{
+      const field=document.querySelector('[data-setting="musicVolume"]');
+      field.value=.37;
+      for(const event of ['input','change'])field.dispatchEvent(new Event(event,{bubbles:true}));
+      const duck=window.gainTargets.find(e=>e.value===.065).param;
+      return window.gainTargets.filter(e=>e.param===duck).at(-1).value;
+    })()`);
+    assert.equal(preview,1);
+    await wait(1700);
     assert.equal((await state()).time,first.time,'Battle still advanced while paused');
     await pressEscape();
     await until(async()=>!(await state()).menu,5000);
     await until(async()=>(await state()).time>first.time,5000);
     await wait(1200);
     const music=await evaluate('window.scoreEvents');
-    const [before,stop,resumed]=music;
-    assert.deepEqual(music.map(e=>e.op),['start','stop','start']);
-    assert(Math.abs(resumed.offset-(stop.at-before.at))<.002);
-    assert(resumed.at-stop.at>.30);
+    assert.deepEqual(music.map(e=>e.op),['start']);
+    const gains=await evaluate(`(()=>{
+      const duck=window.gainTargets.find(e=>e.value===.065);
+      return window.gainTargets.filter(e=>e.param===duck?.param).map(e=>e.value);
+    })()`);
+    assert.deepEqual(gains.slice(-4),[.065,1,.065,1]);
     await lockMouse();
     // Exercise the path where the browser swallows the Escape key event.
     await evaluate('document.exitPointerLock()');
@@ -480,7 +627,7 @@ try {
     await evaluate("document.getElementById('settings-close').click()");
     await until(async()=>!(await state()).menu,5000);
     assert.deepEqual(errors,[]);
-    await writeFile(output,JSON.stringify({first,nativeRelease,music,errors},null,2));
+    await writeFile(output,JSON.stringify({first,nativeRelease,music,gains,errors},null,2));
   }else if(checkStonekeeper){
     await evaluate(`(()=>{
       document.getElementById('home-settings').click();

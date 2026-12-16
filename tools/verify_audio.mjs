@@ -9,7 +9,7 @@ import {DEFAULT_SETTINGS} from '../src/settings.js';
 
 const file=path=>readFileSync(new URL('../public/audio/'+path,import.meta.url));
 const cues=JSON.parse(file('effects.json'));
-assert.equal(Object.keys(cues).length,41);
+assert.equal(Object.keys(cues).length,45);
 let end=0;
 for(const [start,duration] of Object.values(cues)){
   assert(start>=end&&duration>0);
@@ -31,16 +31,47 @@ for(const room of ['rest','event','shop'])assert.equal(sceneMusic(battle,false,{
 assert.equal(sceneMusic(battle,true,{aftermath:{}}),'victory');
 assert.equal(sceneMusic(battle,true,{status:'lost'}),'defeat');
 
-for(const key of ['roll','guard','hammer','surge'])assert(!(key in cues));
-const history=[],effects=[],voices=[];
+for(const key of ['roll','hammer','surge','bodyHit','palmHit','fistAir','dive'])assert(!(key in cues));
+const history=[],effects=[],voices=[],levels=[];
 const stub={
-  pause(){},score:(...state)=>history.push(state),sound:key=>effects.push(key),
+  pause(){},score:(...state)=>history.push(state),sound:(key,level)=>{effects.push(key);levels.push(level);},
   say(id){voices.push(id);stub.voiceKey=id;},silence(){stub.voiceKey=0;},
 };
 const doc={addEventListener(){}};
 const audio=createGameAudio({},doc,stub);
 audio.combat([{type:'playerHit',damage:10},{type:'enemyHit'},{type:'blocked',grade:'normal'}]);
-assert.deepEqual(effects,['bodyHit','bodyHit']);
+assert.deepEqual(effects,['hurt','punch','guard']);
+assert.deepEqual(levels,[.78,.25,.19]);
+assert(cues.coins&&cues.restore[1]<.35&&cues.focus[1]<.2);
+audio.combat([{type:'energyAbsorbing'},{type:'energyGained'}]);
+assert.deepEqual(effects.slice(-2),['focus','restore']);
+for(const name of ['Attack1','Attack2','Attack3','Attack4','AirAttack','RunAttack']){
+  const strike=near=>{
+    const t=new Battle();t.reset('practice');t.enemy.z=near?1:15;
+    t.beginAttack(name);t.resolveAttack(ATTACK_STATS[name].times[0],{...safe,landed:true});
+    const events=t.takeEvents();
+    const swing=events.find(e=>e.type==='playerSwing');
+    assert.equal(swing.connected,near,name);
+    if(near)assert.equal(events.find(e=>e.type==='enemyHit')?.attackName,name);
+    levels.length=effects.length=0;audio.combat(events);
+    return levels.slice();
+  };
+  const hit=strike(true),miss=strike(false);
+  if(name.startsWith('Attack')){
+    assert(miss[0]<hit[0]*.5);assert.equal(miss.length,1);
+    assert.equal(hit[0],name==='Attack4' ? .25:.18);
+  }else{
+    assert(hit[0]>.25&&hit[1]>.32,name);
+    assert.equal(miss[0],hit[0]);
+  }
+}
+effects.length=0;
+for(const motion of ['jab','hook','cut-left','cut-right','thrust','shield-thrust','tongs-thrust','shoot','unknown'])
+  audio.combat([{type:'monsterSwing',motion}]);
+audio.combat([{type:'bossSwing',motion:'short-thrust'},{type:'playerHit',damage:0},{type:'roll'}]);
+assert.deepEqual(effects,[]);
+audio.combat([{type:'bossSwing',motion:'overhead'},{type:'monsterSwing',motion:'tongs-slam'},{type:'enemyProjectileReleased'}]);
+assert.deepEqual(effects,['slash','bladeAir','projectile']);
 effects.length=0;
 audio.combat([{type:'blocked',grade:'perfect'}]);
 assert.deepEqual(effects,['perfect',8]);
@@ -55,6 +86,9 @@ assert(stoneSounds.terrainFissure[1]>2*stoneSounds.smash[1]);
 for(const move of battle.enemyStats.moves){
   effects.length=0;
   audio.combat([{type:'monsterSwing',motion:move.motion}]);
+  if(['shoulder-rush','uppercut','sweep'].includes(move.motion)){
+    assert.deepEqual(effects,[],move.label);continue;
+  }
   assert.equal(effects.length,1,move.label);
   assert(cues[effects[0]]&&effects[0].startsWith('stone'),move.label);
 }
@@ -66,7 +100,7 @@ for(const fps of [30,60,144]){
     trial.update(1/fps,safe);
     audio.combat(trial.takeEvents());
   }
-  assert.deepEqual(effects.slice(0,7),['stoneDraw','stoneTap','stoneRift','stoneJet','stoneSweep','stoneTap','stoneWave']);
+  assert.deepEqual(effects.slice(0,6),['stoneDraw','stoneTap','stoneRift','stoneJet','stoneTap','stoneWave']);
 }
 for(const [name,stats] of Object.entries(ATTACK_STATS)){
   const trial=new Battle();
@@ -80,7 +114,7 @@ for(const [name,stats] of Object.entries(ATTACK_STATS)){
   const events=trial.takeEvents();
   assert.equal(events.filter(e=>e.type==='playerSwing').length,stats.times.length,name);
   audio.combat(events);
-  assert.equal(effects.filter(key=>['palmAir','fistAir','dive'].includes(key)).length,stats.times.length,name);
+  assert.equal(effects.filter(key=>key==='swing').length,stats.times.length,name);
 }
 voices.length=0;stub.silence();
 history.length=effects.length=0;
@@ -129,11 +163,14 @@ class Context {
   currentTime=1;
   state='running';
   createDynamicsCompressor(){return {threshold:{},knee:{},ratio:{},attack:{},release:{},connect(){}};}
-  createGain(){return {connect(){},gain:{setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}}};}
+  createGain(){return {connect(n){this.output=n;},gain:{setTargetAtTime(v){this.value=v;},cancelScheduledValues(){}}};}
   createBufferSource(){return {connect(n){this.output=n;},start(at,offset){this.at=at;this.offset=offset;nodes.push(this);},stop(){this.stopped=true;}};}
   async decodeAudioData(data){assert(data.length>500);return {duration:24};}
 }
-const win={AudioContext:Context,addEventListener(key,fn){listeners[key]=fn;},async fetch(url){
+const timers=new Map();
+let timerId=0;
+const win={setTimeout(fn,ms){assert.equal(ms,1500);timers.set(++timerId,fn);return timerId;},
+  clearTimeout(id){timers.delete(id);},AudioContext:Context,addEventListener(key,fn){listeners[key]=fn;},async fetch(url){
   requests.push(url);
   const data=file(url.slice('/audio/'.length));
   return {ok:true,arrayBuffer:()=>data,json:()=>JSON.parse(data)};
@@ -155,20 +192,33 @@ assert(nodes.slice(0,3).every(n=>n.stopped));
 assert.equal(nodes.length,6);
 clock.currentTime=28.02;
 mix.pause(true);mix.pause(true);
-assert(nodes.slice(3).every(n=>n.stopped));
+const duck=nodes[3].output.output.output.gain;
+assert.equal(duck.value,.065);
+assert(nodes.slice(3).every(n=>!n.stopped));
+mix.configure({...DEFAULT_SETTINGS,musicVolume:.34});
+mix.previewMusic();mix.pause(true);mix.previewMusic();
+assert.equal(duck.value,1);assert.equal(timers.size,1);
+assert.equal(nodes[3].output.output.output.output.gain.value,.34);
+timers.get(timerId)();timers.clear();
+assert.equal(duck.value,.065);
+mix.previewMusic();mix.pause(false);
+assert.equal(timers.size,0);assert.equal(duck.value,1);
 clock.currentTime=56;
 mix.score('stonekeeper',3);mix.pause(false);mix.pause(false);
-assert.equal(nodes.length,9);
+assert.equal(duck.value,1);
+assert.equal(nodes.length,6);
 for(const n of nodes.slice(-3)){
-  assert.equal(n.at,56.02);
-  assert(Math.abs(n.offset-3)<1e-6);
+  assert.equal(n.at,1.04);
+  assert(!n.stopped);
   assert.equal(n.output.gain.value,1);
 }
 mix.pause(true);mix.score('home');await flush();
-assert.equal(nodes.length,9);
-mix.pause(false);assert.equal(nodes.length,10);assert.equal(nodes.at(-1).offset,0);
+assert.equal(nodes.length,7);
+assert.equal(duck.value,.065);
+mix.pause(false,true);assert.equal(duck.value,.48);
+mix.pause(false);assert.equal(duck.value,1);
 await mix.say(1);assert.equal(mix.voiceKey,1);
 mix.pause(true);assert.equal(nodes.at(-1).output.gain.value,0);
 mix.pause(false);assert(nodes.at(-2).output.gain.value>0);
 mix.configure({...DEFAULT_SETTINGS,muted:true});assert.equal(mix.voiceKey,0);
-console.log('Audio OK: 13 themes, 41 cues, swing timing, stone recovery events, pause and resume, stage changes, break laugh, synchronized stems and cancellation.');
+console.log('Audio OK: 13 themes, 45 cues, swing timing, stone recovery events, continuous music ducking, stage changes, break laugh, synchronized stems and cancellation.');
