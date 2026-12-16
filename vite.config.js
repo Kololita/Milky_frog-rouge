@@ -12,7 +12,7 @@ export default defineConfig({
     },
   }],
   server:{
-    host:'127.0.0.1',port:5173,strictPort:true,
+    host:'127.0.0.1',port:5174,strictPort:true,
     headers:{'Cache-Control':'no-cache'},
     watch:{
       // Windows may exclusively lock Electron runtime files during packaging.

@@ -22,7 +22,7 @@ const SHOP_SERVICES=[
 ];
 const MAP_PREVIEW_STATES=new Set(['event','rest','shop','reward','startingReward']);
 const CHEST_REVEAL_DELAY_MS=1000;
-export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=>{},stage, onMap=()=>{},prepare=()=>{},startBattle=()=>{},showAftermath=()=>{},animateReward=()=>{},enterRest=()=>{},award=()=>{},awardTalent=()=>{},onPotionPurchased=()=>{},openInventory=()=>{},openSettings=()=>{},openArtisan=()=>false,eventWorkshop,eventReforge,shopWorkshop,onExit=()=>{},saveStore,getAssembly=()=>({}),onSaveError=()=>{}}={}){
+export function createRunUI(doc,{preferredRank=()=>4,eventState=()=>({}),applyEvent=()=>{},onNew=()=>{},stage, onMap=()=>{},prepare=()=>{},startBattle=()=>{},showAftermath=()=>{},animateReward=()=>{},enterRest=()=>{},award=()=>{},awardTalent=()=>{},onPotionPurchased=()=>{},openInventory=()=>{},openSettings=()=>{},openArtisan=()=>false,eventWorkshop,eventReforge,shopWorkshop,onExit=()=>{},saveStore,getAssembly=()=>({}),onSaveError=()=>{}}={}){
  const screen=doc.getElementById?.('run-screen');if(!screen)return null;
  const canvas=doc.getElementById('run-map-canvas'),scroll=doc.getElementById('run-map-scroll'),result=doc.getElementById('run-result');let run=null;
  const mapTools=createMapTools(doc,scroll,canvas,doc.getElementById('run-map-tools'));
@@ -399,6 +399,8 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   toolbar.hidden=!run||run.status==='battle'||Boolean(run.aftermath&&!mapPreview.open&&!loot.open);
   if(!run)return;
   const layer=run.selected?.layer??run.layer;
+  const rankLabel=doc.getElementById('run-ascension');
+  if(rankLabel)rankLabel.textContent='进阶 '+run.ascension;
   floorLabel.textContent=`第 ${Math.min(run.map.rows.length,layer+1)} / ${run.map.rows.length} 层`;
   goldLabel.textContent=`${run.gold} 金币`;
   seedLabel.textContent=run.map.seed;
@@ -570,7 +572,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
    closeMapPreview(false);detachMini();leaveDialog?.close();rewardAt=Infinity;rewardSelection=null;eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();result.close();loot?.close();
    battleEntryPlayer=null;selectedReward=null;
   }else{
-   practiceRun=true;run=new RunProgress();onNew(null,run);
+   practiceRun=true;run=new RunProgress(undefined,null,preferredRank());onNew(null,run);
    node=run.map.nodes.find(room=>room.type===target.type);
    run.layer=node.layer;
   }

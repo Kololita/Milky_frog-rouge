@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5173/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5174/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -389,6 +389,40 @@ try {
     assert(Math.abs(result.spawn.enemy.heading-Math.atan2(7,-3))<1e-9);
     assert.deepEqual(errors,[]);
     await writeFile(output,JSON.stringify({startupMs,movement:result,errors},null,2));
+  }else if(process.argv.includes('--check-ascension')){
+    const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
+    const shot=async name=>{
+      await wait(320);
+      const image=await send('Page.captureScreenshot',{format:'jpeg',quality:88});
+      await writeFile(output+'-'+name+'.jpg',Buffer.from(image.data,'base64'));
+    };
+    await click('#home-new-game');await click('#home-random-game');
+    await click('.run-class-card button');
+    assert(await evaluate("document.querySelector('#class-rank .rank-prev').disabled"));
+    for(let i=0;i<5;i++)await click('#class-rank .rank-next');
+    assert(await evaluate("JSON.parse(localStorage.getItem('milk-heroes-settings')).ascension===5"));
+    await shot('class');
+    await click('#class-rank .rank-info');
+    assert.equal(await evaluate("document.querySelectorAll('#rank-list li').length"),6);
+    await shot('rules');await click('#rank-close');
+    await click('#run-class-detail-close');await click('#run-class-back');await click('#new-game-cancel');
+    await click('#home-arena');await click('#home-samurai');
+    assert(await evaluate("!document.querySelector('#arena-rank').hidden&&document.querySelector('#arena-rank .rank-next').disabled"));
+    await click('#arena-rank .rank-prev');await shot('arena');
+    for(let i=0;i<4;i++)await click('#arena-rank .rank-prev');
+    assert(await evaluate("document.querySelector('#equipment-effects').textContent.includes('8 / 8')"));
+    for(let i=0;i<4;i++)await click('#arena-rank .rank-next');
+    assert(await evaluate("document.querySelector('#equipment-effects').textContent.includes('4 / 4')"));
+    await click('#equipment-start');
+    await wait(950);await click('#settings-open');
+    assert.equal(await evaluate("document.querySelector('#settings-rank').textContent"),'进阶 4');
+    await click('#return-home');
+    await send('Page.reload');
+    await until(()=>evaluate("document.querySelector('#home-practice')?.disabled===false"),150000);
+    await click('#home-new-game');await click('#home-random-game');await click('.run-class-card button');
+    assert(await evaluate("document.querySelector('#class-rank .rank-name').textContent.includes('进阶 4')"));
+    assert.deepEqual(errors,[]);
+    await writeFile(output,JSON.stringify({startupMs,errors,ascension:true},null,2));
   }else if(process.argv.includes('--check-rooms')){
     const click=s=>evaluate('document.querySelector('+JSON.stringify(s)+').click()');
     const shot=async suffix=>{

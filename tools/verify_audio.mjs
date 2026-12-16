@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ATTACK_STATS} from '../src/battle-values.js';
+import {BACK_THROW} from '../src/back-throw.js';
 import {Battle} from '../src/battle.js';
 import {ENCOUNTERS} from '../src/encounters.js';
 import {createMixer} from '../src/audio-mixer.js';
@@ -42,6 +43,24 @@ const audio=createGameAudio({},doc,stub);
 audio.combat([{type:'playerHit',damage:10},{type:'enemyHit'},{type:'blocked',grade:'normal'}]);
 assert.deepEqual(effects,['hurt','punch','guard']);
 assert.deepEqual(levels,[.78,.25,.19]);
+{
+  const throwBattle=new Battle();
+  Object.assign(throwBattle.enemy,{x:0,z:1,heading:0});
+  assert(throwBattle.beginBackThrow({x:0,z:0,heading:0,height:0}));
+  audio.combat(throwBattle.takeEvents());
+  throwBattle.updateBackThrow(BACK_THROW.impact-.01);
+  assert.equal(throwBattle.takeEvents().length,0);
+  throwBattle.updateBackThrow(.01);
+  const impact=throwBattle.takeEvents();
+  assert.equal(impact.find(e=>e.type==='enemyHit')?.attackName,'BackThrow');
+  audio.combat(impact);
+  assert.equal(effects.at(-1),'heavy');
+  assert.equal(levels.at(-1),.57);
+  throwBattle.updateBackThrow(BACK_THROW.duration);
+  audio.combat(throwBattle.takeEvents());
+  assert.equal(effects.at(-1),'land');
+  assert.equal(levels.at(-1),.73);
+}
 assert(cues.coins&&cues.restore[1]<.35&&cues.focus[1]<.2);
 audio.combat([{type:'energyAbsorbing'},{type:'energyGained'}]);
 assert.deepEqual(effects.slice(-2),['focus','restore']);

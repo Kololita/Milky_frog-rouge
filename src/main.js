@@ -1,3 +1,4 @@
+import {createRankControls} from './ascension-ui.js';
 import {createGameAudio} from './game-audio.js';
 import {createJourneyStage} from './journey-stage.js';
 import {arenaResolution} from './arena-resolution.js';
@@ -324,17 +325,27 @@ const settings=createSettings(document,window,{
     if(panel)panel.style.display=mode==='none'?'none':'';
     resize(values);
   },
-  onOpen(){exitActiveLaugh();clearInput();menuOpenedAt=performance.now()/1000;},
+  onOpen(){
+    const rank=runGame?.run?.ascension??(inPractice?battle.ascension:settings.values.ascension);
+    document.getElementById('settings-rank').textContent='进阶 '+rank;
+    exitActiveLaugh();clearInput();menuOpenedAt=performance.now()/1000;},
   onClose(){
     resumeMenuTimers();
   },
 });
 let runGame;
+createRankControls(document,settings,rank=>{
+  battle.ascension=rank;
+  battle.player.potions=battle.potionCapacity;
+  equipmentMenu.refresh();
+});
 const equipmentMenu=createEquipmentMenu(document,window,{
   characterRows:()=>characterPanelRows(battle),
   equip:loadout=>{battle.applyEquipment(loadout);battleHUD.update(battle);},
   canOpen:()=>!inPractice||battle.encounter.kind==='training'||Boolean(runGame?.run?.aftermath),
-  onOpen(){attackInputsHeld.clear();if(battle.counterCharge)cancelHeldCounterCharge();keys.clear();shiftTap.reset();blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});pointerX=undefined;menuOpenedAt=performance.now()/1000;},
+  onOpen(){
+    document.getElementById('arena-rank').hidden=Boolean(runGame?.run)||!document.getElementById('equipment-dialog').classList.contains('prebattle');
+    attackInputsHeld.clear();if(battle.counterCharge)cancelHeldCounterCharge();keys.clear();shiftTap.reset();blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});pointerX=undefined;menuOpenedAt=performance.now()/1000;},
   onClose(){resumeMenuTimers();runGame?.refreshEvent();restSite.refresh();},
 });
 function resumeMenuTimers(){
@@ -371,7 +382,7 @@ function enterArena(mode='practice',{run=false,floor=0}={}){
   cameraOcclusion.clear();combatCamera.reset();
   const mapRun=run?runGame?.run:null;
   const modifiers=mapRun?.playerModifiers??{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0};
-  settings.close();battle.reset(mode,{floor,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??null,runTalents:mapRun?.talents??null});
+  settings.close();battle.reset(mode,{floor,ascension:settings.values.ascension,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??null,runTalents:mapRun?.talents??null});
   if(mapRun)for(const enemy of battle.enemies)enemy.seed=deriveSeed(mapRun.seedFor('enemy-ai'),enemy.id);
   blinkRandom=mapRun?seededRandom(mapRun.seedFor('blink')):Math.random;
   blinkCountdown=nextBlinkDelay(blinkRandom);
@@ -391,6 +402,7 @@ function prepareTutorialMove(id){
   if(id==='DodgeBackflip'||id==='DodgeSide')characterState.begin('TutorialDirection');
 }
 const tutorial=createTutorial(document,{
+  ascension:()=>battle.ascension,
   bindings:()=>settings.values.bindings,
   prepareAssembly:()=>{equipmentMenu.startRun();prepareTutorialBoard('rage');equipmentMenu.grant('armor-light');equipmentMenu.grant('fist-guard',{shapeId:'blue-double-hinge'});equipmentMenu.grant('charm-thread');equipmentMenu.grant('fistwind');prepareTutorialBoard('fistwind');for(const id of ['longarm','drain','shield','focus'])equipmentMenu.grant(id);equipmentMenu.open();},
   closeAssembly:()=>equipmentMenu.close(),prepareSkill:()=>{
@@ -402,7 +414,11 @@ const tutorial=createTutorial(document,{
 document.getElementById('home-tutorial')?.addEventListener('click',()=>tutorialDirectory?.showModal());
 document.getElementById('tutorial-directory-close')?.addEventListener('click',()=>tutorialDirectory?.close());
 for(const section of TUTORIAL_SECTIONS)document.getElementById(`tutorial-${section.id}`)?.addEventListener('click',()=>{tutorialDirectory.close();equipmentMenu.startRun();enterArena();tutorial.start(tutorialState(),section.id);});
-const arenaMenu=createArenaMenu(document,{select:mode=>{equipmentMenu.sandbox({maxLevel:true});equipmentMenu.open({beforeBattle:true,onStart:()=>enterArena(mode)});}});
+const arenaMenu=createArenaMenu(document,{select:mode=>{
+  equipmentMenu.sandbox({maxLevel:true});
+  battle.reset('practice',{ascension:settings.values.ascension,floor:0});
+  equipmentMenu.open({beforeBattle:true,onStart:()=>enterArena(mode)});
+}});
 let finishArtisan;
 const artisanWorkshop=createHingeWorkshop(document,{equipment:()=>equipmentMenu,finish:()=>finishArtisan?.(),dialogId:'artisan-workshop'});
 const shopWorkshop=createHingeWorkshop(document,{equipment:()=>equipmentMenu,dialogId:'shop-workshop'});
@@ -414,6 +430,7 @@ const runSave=createRunSaveStore({
 });
 function reportSaveError(){window.alert('无法保存远征进度，请检查本地存储是否可用。');}
 runGame=createRunUI(document,{
+  preferredRank:()=>settings.values.ascension,
   saveStore:runSave,
   getAssembly:()=>equipmentMenu.assembly,
   onSaveError:reportSaveError,
@@ -525,7 +542,7 @@ const runStart=createRunStartUI(document,{
   },
   start(seed,setup){
     if(!loaded||runSave.read()){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
-    runGame.start(seed,setup);
+    runGame.start(seed,{...setup,ascension:settings.values.ascension});
   },
   back(){
     homeScreen.hidden=false;

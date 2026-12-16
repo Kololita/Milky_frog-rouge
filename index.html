@@ -116,6 +116,7 @@
             </section>
           </div>
           <footer>
+            <div id="class-rank" class="rank-selector"></div>
             <div class="class-assembly-choice">
               <div class="class-assembly-label">
                 <button class="class-assembly-help" type="button" aria-label="装配属性说明" aria-describedby="class-assembly-tip">?</button>
@@ -134,7 +135,7 @@
       <dialog id="tutorial-directory" aria-labelledby="tutorial-directory-title"><div class="settings-heading"><h2 id="tutorial-directory-title">新手教程</h2><button id="tutorial-directory-close" type="button">返回</button></div><nav aria-label="教程分类"><button id="tutorial-basics" type="button">基础操作与机制</button><button id="tutorial-equipment" type="button">装备与装配</button><button id="tutorial-moves" type="button">招式大全</button></nav></dialog>
       <aside id="tutorial-panel" hidden aria-live="polite"><h2></h2><p></p><progress max="11" value="0"></progress><small>N 跳过此步 · Esc 返回主菜单</small></aside>
       <header id="run-toolbar" class="run-toolbar" aria-label="远征状态" hidden>
-        <div class="run-toolbar-stats"><span id="run-nickname"></span><span id="run-floor"></span><span id="run-gold"></span></div>
+        <div class="run-toolbar-stats"><span id="run-nickname"></span><span id="run-floor"></span><span id="run-ascension"></span><span id="run-gold"></span></div>
         <nav class="run-toolbar-actions" aria-label="远征操作">
           <button id="run-view-map" type="button">查看地图</button>
           <button id="run-view-inventory" type="button" aria-haspopup="dialog">查看背包</button>
@@ -194,8 +195,16 @@
       <div id="combo-damage" class="combo-damage" aria-label="本次连击累计伤害" hidden></div>
       <button id="settings-open" class="settings-open" type="button" aria-haspopup="dialog" aria-label="设置" title="设置 · Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l.6 2.4 2 .9 2.2-.7 3 5.2-1.7 1.8v2.1l1.7 1.8-3 5.2-2.2-.7-2 .9L15 24H9l-.6-2.4-2-.9-2.2.7-3-5.2L2.9 14v-2.1L1.2 10l3-5.2 2.2.7 2-.9z" transform="translate(1 -1) scale(.9)"/><circle cx="12" cy="11" r="3.2"/></svg></button>
       <dialog id="boss-arena-dialog" aria-labelledby="arena-title"><div class="settings-heading"><h2 id="arena-title">竞技场</h2><button id="arena-close" type="button" aria-label="关闭竞技场列表">返回</button></div><button id="home-samurai" type="button" disabled>武士 <small>困难 · 快慢刀</small></button><div id="arena-encounters"></div></dialog>
+      <dialog id="rank-dialog" aria-labelledby="rank-title">
+        <div class="rank-caption">远征进阶</div>
+        <h2 id="rank-title"></h2>
+        <p id="rank-stats"></p>
+        <ol id="rank-list" start="0"></ol>
+        <p class="rank-hint">规则逐阶叠加 · 敌人对绷住条的伤害不变</p>
+        <button id="rank-close" type="button" autofocus>返回</button>
+      </dialog>
       <dialog id="settings-dialog" aria-labelledby="settings-title">
-        <div class="settings-heading"><div><span class="eyebrow">PREFERENCES</span><h2 id="settings-title">游戏设置</h2></div><button id="settings-close" type="button">返回游戏 · Esc</button></div>
+        <div class="settings-heading"><div><span class="eyebrow">PREFERENCES</span><h2 id="settings-title">游戏设置 <span id="settings-rank"></span></h2></div><button id="settings-close" type="button">返回游戏 · Esc</button></div>
         <form id="settings-form" onsubmit="return false">
           <fieldset><legend>画面与性能</legend>
             <label>渲染分辨率<select data-setting="resolution"><option value="native">自动 · 最高 2 倍像素</option><option value="1920x1080">1920 × 1080</option><option value="1600x900">1600 × 900</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></label>
@@ -245,7 +254,7 @@
       <section id="boss-hud" class="boss-hud" hidden aria-label="Boss战斗状态"><span id="boss-name"></span><div class="boss-health"><i id="boss-health-fill"></i></div></section>
       <img id="skill-activation-icon" class="skill-activation-icon" alt="" hidden>
       <dialog id="equipment-dialog" aria-labelledby="equipment-title">
-        <div class="settings-heading"><h2 id="equipment-title">装备</h2><button id="arena-customize" type="button" aria-haspopup="dialog">更改形象</button><button id="equipment-close" type="button">关闭 · Esc</button></div>
+        <div class="settings-heading"><h2 id="equipment-title">装备</h2><div id="arena-rank" class="rank-selector" hidden></div><button id="arena-customize" type="button" aria-haspopup="dialog">更改形象</button><button id="equipment-close" type="button">关闭 · Esc</button></div>
         <div id="equipment-slots"></div>
         <div class="equipment-layout">
           <div class="assembly-workspace"><div class="assembly-surface"><div id="assembly-board" aria-label="装配台"></div><div id="assembly-pieces"></div></div><div id="assembly-status" role="status" aria-live="polite"></div></div>

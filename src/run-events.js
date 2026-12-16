@@ -1,3 +1,4 @@
+import {priceScale} from './ascension.js';
 import {deriveSeed,seededRandom} from './run-random.js';
 import {resolveEquipment,rollSeededEquipment,nextEquipmentUpgrade} from './equipment-rolls.js';
 import {fillEquipmentRewardCard} from './equipment-reward-view.js';
@@ -7,6 +8,8 @@ import {rollTalentChoices,RUN_TALENTS} from './run-talents.js';
 
 const pass={label:'离开'};
 const EVENT_REFORGE_COST=10;
+const eventPrice=(amount,run)=>Math.round(amount*priceScale(run?.ascension));
+const eventFee=(choice,run)=>choice.plan?.deposit??eventPrice(choice.costGold??0,run);
 const emptyEvent={id:null,name:'此处无事发生',choices:[pass]};
 const plan=(key,fields={})=>({key,...fields});
 export const RUN_EVENTS=[
@@ -14,7 +17,7 @@ export const RUN_EVENTS=[
   {label:'求迷问道',detail:'支付 50 金币。按顺序走完标记的 4 个房间，获得一次天赋二选一。你可以偏离路线。',costGold:50,plan:plan('guide')},
   {label:'寻找宝藏',detail:'随机标记 3 个后续可达房间。每进入一个标记房间，获得 30 金币。',plan:plan('treasure')},
  ]},
- {id:'workshop',name:'流动匠坊',available:({state})=>state.gold>=60&&state.canHinge&&state.canTrim,choices:[
+ {id:'workshop',name:'流动匠坊',available:({state,run})=>state.gold>=eventPrice(60,run)&&state.canHinge&&state.canTrim,choices:[
   {label:'灵巧与精简',detail:'支付 40 金币。为同一件装备添加 1 个拐点并移除 1 格。',costGold:40,work:'both'},
   {label:'装备升级',detail:'支付 60 金币，升级一件装备。',costGold:60,work:'upgrade'},
   {label:'装备改装',detail:`支付 ${EVENT_REFORGE_COST} 金币重抽一件装备的被动词条。可保留原词条，或确认采用新词条。`,costGold:EVENT_REFORGE_COST,work:'reforge'},
@@ -26,7 +29,7 @@ export const RUN_EVENTS=[
   })),
  ]},
  {id:'commission',name:'折角铸坊',equipmentChoice:true},
- {id:'apprentice',name:'学徒问道',available:({state})=>state.gold>=30,choices:[
+ {id:'apprentice',name:'学徒问道',available:({state,run})=>state.gold>=eventPrice(30,run),choices:[
   {label:'寻求指导',detail:'支付 30 金币，获得 1 个随机天赋。',costGold:30,talent:true},
   {label:'自学成才',detail:'连续赢得 3 场战斗后，获得 1 个随机天赋。',plan:plan('study',{remaining:3})},
  ]},
@@ -59,7 +62,7 @@ export const RUN_EVENTS=[
   {label:'支付摆渡费',detail:'支付 40 金币。血瓶上限提高 1，并获得 1 瓶血瓶。',costGold:40,capacity:1,potions:1},
   {label:'替渡夫送货',detail:'获得 40 金币。',gold:40},
  ]},
- {id:'master',name:'武艺大师',available:({state,run})=>state.gold>=50&&hasUnownedSkill(run.inventory),choices:[
+ {id:'master',name:'武艺大师',available:({state,run})=>state.gold>=eventPrice(50,run)&&hasUnownedSkill(run.inventory),choices:[
   {label:'学习武艺',detail:'支付 50 金币，从最多 2 个未拥有的随机技能中选 1 个。',costGold:50,skillCount:2},
   {label:'切磋武艺',detail:'攻击力至少 20 且最大生命至少 120 时，获得 1 个随机技能和 1 件随机武器。',skillCount:1,gear:{slot:'gloves'},spar:true},
   pass,
@@ -77,7 +80,8 @@ export function eventForNode(node,excluded=null,context=null){
   for(const event of RUN_EVENTS.filter(entry=>entry.repeat)){
    const previous=history.lastIndexOf(event.id);
    const misses=history.length-1-previous;
-   const chance=Math.min(1,event.repeat*(misses+(previous<0?1:0)));
+   const weight=event.id==='ambush'&&context.run.ascension<4 ? .8 : 1;
+   const chance=Math.min(1,event.repeat*weight*(misses+(previous<0?1:0)));
    repeatOffers.push({event,chance});
   }
   const total=repeatOffers.reduce((sum,offer)=>sum+offer.chance,0);
@@ -102,11 +106,11 @@ function planAvailable(run,node,value){
 }
 export function resolveRunEvent(node,choice,state,inventory=[],run=null){
  const option=eventForNode(node).choices?.[choice];
- if(!option||!planAvailable(run,node,option.plan)||(state.gold??0)<(option.costGold??0)||state.potions<(option.costPotion??0))return null;
+ if(!option||!planAvailable(run,node,option.plan)||(state.gold??0)<eventFee(option,run)||state.potions<(option.costPotion??0))return null;
  if(option.work&&!(option.work==='both'?state.canBoth:option.work==='upgrade'?state.upgradeItems?.length:state.canReforge))return null;
  if(option.spar&&((state.attack??0)<20||state.maxHealth<120))return null;
  const seed=deriveSeed(node.eventSeed??node.encounterRoll,`choice:${choice}`);
- const roll=(domain,settings)=>rollLoot('monster',seededRandom(deriveSeed(seed,domain)),inventory,undefined,settings);
+ const roll=(domain,settings)=>rollLoot('monster',seededRandom(deriveSeed(seed,domain)),inventory,undefined,{...settings,ascension:run?.ascension});
  const gear=option.gear?roll('gear',{...option.gear,count:1})[0]:null;
  const skills=option.skillCount?roll('skill',{slot:'skill',count:option.skillCount}):[];
  if(option.gear&&!gear||option.skillCount&&!skills.length)return null;
@@ -119,7 +123,7 @@ export function resolveRunEvent(node,choice,state,inventory=[],run=null){
  while(upgraded.length<(option.upgradeCount??0)&&upgrades.length)upgraded.push(upgrades.splice(Math.floor(random()*upgrades.length),1)[0]);
  if(option.upgradeCount&&upgraded.length<option.upgradeCount)return null;
  const potionCost=option.costPotion??0;
- return {gold:(state.gold??0)-(option.costGold??0)+(run?.eventGold?.(option.gold??0)??option.gold??0),
+ return {gold:(state.gold??0)-eventFee(option,run)+(run?.eventGold?.(option.gold??0)??option.gold??0),
   health:option.heal===1?state.maxHealth:state.health,
   potions:Math.min(state.capacity+(option.capacity??0),state.potions-potionCost+(option.potions??0)),potionCost,
   capacity:option.capacity,plan:option.plan,work:option.work,upgraded,
@@ -127,11 +131,11 @@ export function resolveRunEvent(node,choice,state,inventory=[],run=null){
   talent:option.talent?rollTalentChoices(seededRandom(deriveSeed(seed,'talent')))[0]:null};
 }
 const WORKSHOP_OFFER_COUNT=4;
-export function rollWorkshopOffers(node,inventory,protection){
+export function rollWorkshopOffers(node,inventory,protection,ascension){
  const seed=node.eventSeed??node.encounterRoll;
  return SHOP_CATEGORIES.filter(([slot])=>slot!=='skill').map(([slot,label])=>{
   const random=seededRandom(deriveSeed(seed,`workshop-offers:${slot}`));
-  const ids=rollLoot('monster',random,inventory,{...protection},{slot,count:WORKSHOP_OFFER_COUNT});
+  const ids=rollLoot('monster',random,inventory,{...protection},{ascension,slot,count:WORKSHOP_OFFER_COUNT});
   const offers=ids.map(id=>{
    const roll=rollSeededEquipment(id,deriveSeed(seed,`workshop-shape:${id}`));
    return {item:resolveEquipment(id,roll),roll};
@@ -181,7 +185,7 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
    reforge?.open({
     pending:progress.pending,seed:deriveSeed(run.seedFor('event-reforge'),`attempt:${attempt}`),
     onReveal(id){
-     if(!effect||run.gold<EVENT_REFORGE_COST)return false;
+     if(!effect||run.gold<eventPrice(EVENT_REFORGE_COST,run))return false;
      run.gold=effect.gold;run.eventResult={...progress,attempts:attempt+1,pending:id};
      refresh();updateToolbar?.();saveProgress();
      return true;
@@ -227,7 +231,7 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
    options.append(cards,next);(choices.length?cards.firstElementChild:next)?.focus();
   }
   if(event.equipmentChoice){
-   const categories=rollWorkshopOffers(node,run.inventory,run.lootProtection);
+   const categories=rollWorkshopOffers(node,run.inventory,run.lootProtection,run.ascension);
    let claimed=false;
    function showCategories(){
     options.replaceChildren();
@@ -281,8 +285,10 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
    const button=doc.createElement('button'),name=doc.createElement('strong');
    button.type='button';name.textContent=choice.label;button.append(name);
    const baseDescription=typeof choice.detail==='function'?choice.detail(run,node):choice.detail;
-   const rewardGold=choice.gold??choice.plan?.rewardGold??choice.plan?.bonus;
-   const description=rewardGold?baseDescription?.replace(`${rewardGold} 金币`,`${run.eventGold(rewardGold)} 金币`):baseDescription;
+   const rewardGold=choice.gold??choice.plan?.rewardGold??choice.plan?.bonus??(choice.plan?.key==='treasure'?30:0);
+   let description=baseDescription;
+   if(choice.costGold)description=description?.replace(`${choice.costGold} 金币`,`${eventFee(choice,run)} 金币`);
+   if(rewardGold)description=description?.replace(`${rewardGold} 金币`,`${run.eventGold(rewardGold)} 金币`);
    if(description){const detail=doc.createElement('span');detail.textContent=description;button.append(detail);}
    availability.push([button,i]);options.append(button);
    button.addEventListener('click',()=>{

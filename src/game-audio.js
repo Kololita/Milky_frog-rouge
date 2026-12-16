@@ -114,9 +114,11 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         }
         case 'enemyHit':{
           if(e.damage<=0||e.source==='siphon')break;
-          const big=e.strong||e.impactLevel>=2;
-          const volume=e.attackName==='AirAttack' ? .52:e.attackName==='RunAttack' ? .46:big ? .32 : .25;
-          sound(big?'heavy':'punch',volume,.91+Math.random()*.18,.074);
+          const slam=e.attackName==='BackThrow';
+          const big=slam||e.strong||e.impactLevel>=2;
+          const volume=slam ? .57:e.attackName==='AirAttack' ? .52:e.attackName==='RunAttack' ? .46:big ? .32 : .25;
+          if(slam)sound('heavy',volume,.94);
+          else sound(big?'heavy':'punch',volume,.91+Math.random()*.18,.074);
           if(e.dazed)sound('shatter',.32,1.22,.3);
           break;
         }
