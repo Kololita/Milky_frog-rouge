@@ -172,6 +172,7 @@ if(profile) {
       const hit=activeGesture?.name==='Hit'?activeGesture.action:null;
       return {mode:battle.mode,time:battle.enemyTime,state:enemy.state,motion:enemy.move?.motion,elapsed:enemy.elapsed,
         hitResolved:enemy.hitResolved,rigged:Boolean(model?.rigged&&model.ready),
+        sunShadows:sun.castShadow,
         stonePlatform:arenaView.stonePlatform.visible,foundry:arenaView.boiler.root.visible,standard:arenaView.group.visible,
         playerAction:currentAction?.getClip().name,hitDuration:hit?hit.getClip().duration/hit.getEffectiveTimeScale():null};
     },
@@ -305,7 +306,8 @@ const settings=createSettings(document,window,{
     const shadowSize={off:0,low:512,medium:1024,high:2048}[values.shadowQuality];
     renderer.shadowMap.enabled=shadowSize>0;
     if(shadowSize)scene.traverse(light=>{
-      if(!light.isLight||!light.castShadow||!light.shadow)return;
+      // The outdoor sun pauses its shadows inside the foundry, but must still receive settings.
+      if(!light.isLight||(!light.castShadow&&light!==sun)||!light.shadow)return;
       const size=Math.min(shadowSize,renderer.capabilities.maxTextureSize);
       if(light.shadow.mapSize.x===size&&light.shadow.mapSize.y===size)return;
       light.shadow.map?.dispose();light.shadow.map=null;

@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {addFoundryRim} from '../src/furnace-interior.js';
+import {createSlabGeometry} from '../src/drain-floor.js';
 import {FoundryBloomPass} from '../src/foundry-post.js';
 import {createFoundryAtmosphere} from '../src/foundry-atmosphere.js';
 import {createReedField} from '../src/reed-field.js';
@@ -67,11 +68,34 @@ for(const [material,points] of before.sums){
   assert(ok);
  }
 }
+// Baseline had 336 cap and 2320 bevel/side triangles across separate meshes.
+const slabs=createSlabGeometry();
+assert.deepEqual(slabs.groups.map(g=>[g.start,g.count,g.materialIndex]),[[0,1008,0],[1008,6960,1]]);
+assert.equal(slabs.index.count,slabs.attributes.position.count);
+assert.equal(new Set(slabs.index.array).size,slabs.index.count);
+for(const group of slabs.groups){
+ for(let i=group.start;i<group.start+group.count;i+=3){
+  const a=slabs.index.getX(i);
+  assert.equal(slabs.index.getX(i+1),a+1);
+  assert.equal(slabs.index.getX(i+2),a+2);
+  assert(a+2<slabs.attributes.position.count);
+  if(!group.materialIndex)assert.equal(Math.abs(slabs.attributes.normal.getZ(a)),1);
+ }
+}
+slabs.dispose();
+
 const fog=new T.Group(),atmosphere=createFoundryAtmosphere(fog,{x:0,z:0},{value:0});
 for(const [level,count] of [['medium',12],['low',8],['high',18]]){
  atmosphere.setQuality(level);
  for(const mesh of fog.children.filter(m=>m.isMesh))assert.equal(mesh.material.uniforms.sampleCount.value,count);
 }
+const lattice=fog.getObjectByName('foundry-steam').material.uniforms.fogNoise.value;
+assert.equal(lattice,fog.getObjectByName('foundry-light-shaft').material.uniforms.fogNoise.value);
+assert(lattice.isData3DTexture);
+assert.equal(lattice.image.data.byteLength,64**3);
+assert([lattice.wrapS,lattice.wrapT,lattice.wrapR].every(w=>w===T.RepeatWrapping));
+assert.equal(lattice.magFilter,T.LinearFilter);
+lattice.dispose();
 const bloom=new FoundryBloomPass(new T.Vector2(1,1),.18,.45,1.6);
 for(const [scale,w,h] of [[1,960,540],[.65,624,351],[1,960,540]]){
  bloom.scale=scale;bloom.setSize(1920,1080);

@@ -9,6 +9,28 @@ import {compileSceneInBatches,compileStartupQuad,compileStartupTarget,waitForSta
 // leaving the scene, output, HUD and transmission at their original sizes.
 export class FoundryBloomPass extends UnrealBloomPass{
  scale=1;
+ // The final additive blend would write the full multisampled HDR buffer a
+ // second time. Combine it with tone mapping instead, using the same factors.
+ combineWith(output){
+  const quad=this._fsQuad;
+  const sample='gl_FragColor = texture2D( tDiffuse, vUv );';
+  const fragment=output.material.fragmentShader;
+  // Keep Three's normal pass chain if its shader or fullscreen helper changes.
+  if(!quad?.render||!fragment.includes(sample)||!fragment.includes('uniform sampler2D tDiffuse;'))return;
+  const draw=quad.render.bind(quad);
+  quad.render=renderer=>{
+   if(quad.material!==this.blendMaterial)draw(renderer);
+  };
+  output.uniforms.foundryGlow={value:this.renderTargetsHorizontal[0].texture};
+  output.uniforms.applyGlow={value:true};
+  output.material.fragmentShader=fragment.replace('uniform sampler2D tDiffuse;',
+   'uniform sampler2D tDiffuse, foundryGlow; uniform bool applyGlow;')
+   .replace(sample,sample+`
+    if(applyGlow){
+     vec4 glow=texture2D(foundryGlow,vUv);
+     gl_FragColor+=vec4(glow.rgb*glow.a,glow.a);
+    }`);
+ }
  setSize(width,height){
   super.setSize(Math.max(16,Math.round(width*this.scale)),Math.max(16,Math.round(height*this.scale)));
  }
@@ -24,6 +46,8 @@ export function createFoundryPost(renderer,scene,camera){
  const base=new RenderPass(scene,camera);
  const bloom=new FoundryBloomPass(new Vector2(1,1),.18,.45,1.6);
  const output=new OutputPass();
+ bloom.combineWith(output);
+ for(const buffer of [composer.renderTarget1,composer.renderTarget2])buffer.resolveDepthBuffer=false;
  const passes=[['scene',base],['bloom',bloom],['output',output]];
  for(const [,pass] of passes)composer.addPass(pass);
  const size=new Vector2();let width=0,height=0,quality='high';
@@ -65,7 +89,10 @@ export function createFoundryPost(renderer,scene,camera){
    renderer.setRenderTarget(previous,face,mip);
   }
  }
- return {setBloomEnabled(enabled){bloom.enabled=enabled;},
+ return {setBloomEnabled(enabled){
+  bloom.enabled=enabled;
+  if(output.uniforms.applyGlow)output.uniforms.applyGlow.value=enabled;
+ },
  async preparePost(){
   if(quality==='off')return;
   syncSize();
@@ -78,7 +105,7 @@ export function createFoundryPost(renderer,scene,camera){
   }
   if(bloom.enabled){
    await compileStartupQuad(renderer,bloom.renderTargetBright,[bloom.materialHighPassFilter,
-    ...bloom.separableBlurMaterials,bloom.compositeMaterial,bloom.blendMaterial]);
+    ...bloom.separableBlurMaterials,bloom.compositeMaterial,...(output.uniforms.applyGlow?[]:[bloom.blendMaterial])]);
   }
   await waitForStartupGpu(renderer);
   prepareOutput();

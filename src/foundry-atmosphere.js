@@ -1,9 +1,30 @@
 import * as T from 'three';
+
+// Sample the same lattice for steam and the light shaft. Hardware trilinear
+// filtering replaces eight sine hashes per octave, including across seams.
+function makeFogNoise(){
+ const n=64,data=new Uint8Array(n*n*n);
+ let i=0;
+ for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const v=Math.sin(12.9898*x+78.233*y+37.719*z)*43758.5453;
+  data[i++]=Math.round(255*(v-Math.floor(v)));
+ }
+ const map=new T.Data3DTexture(data,n,n,n);
+ map.format=T.RedFormat;
+ map.wrapS=map.wrapT=map.wrapR=T.RepeatWrapping;
+ map.minFilter=map.magFilter=T.LinearFilter;
+ map.unpackAlignment=1;
+ map.needsUpdate=true;
+ return map;
+}
 export function createFoundryAtmosphere(root,pool,clock){
  const fogMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.BackSide,uniforms:{clock,worldToLocal:{value:new T.Matrix4()},kind:{value:0},sampleCount:{value:18}},vertexShader:'varying vec3 localPoint;void main(){localPoint=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
  varying vec3 localPoint;uniform mat4 worldToLocal;uniform float clock,kind,sampleCount;
- float hash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
- float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+1.),f.x),f.y),f.z);}
+ uniform highp sampler3D fogNoise;
+ float noise(vec3 p){
+  vec3 f=fract(p);
+  return textureLod(fogNoise,(floor(p)+f*f*(3.-2.*f)+.5)/64.,0.).r;
+ }
  void main(){vec3 origin=(worldToLocal*vec4(cameraPosition,1.)).xyz,dir=normalize(localPoint-origin);float b=dot(origin,dir),c=dot(origin,origin)-1.,d=b*b-c;if(d<0.)discard;float begin=max(0.,-b-sqrt(d)),end=-b+sqrt(d),stepSize=(end-begin)/sampleCount,opacity=0.;
  for(int i=0;i<18;i++){
   if(float(i)>=sampleCount)break;
@@ -24,6 +45,7 @@ export function createFoundryAtmosphere(root,pool,clock){
  }`});
  const steam=new T.Mesh(new T.SphereGeometry(1,20,12),fogMaterial);steam.position.set(pool.x,2.05,pool.z);steam.scale.set(2.2,1.65,2.2);steam.userData.cameraOcclusion=false;steam.renderOrder=4;root.add(steam);
  const shaftMaterial=fogMaterial.clone();shaftMaterial.uniforms.clock=clock;shaftMaterial.uniforms.sampleCount=fogMaterial.uniforms.sampleCount;shaftMaterial.uniforms.kind.value=1;
+ shaftMaterial.uniforms.fogNoise=fogMaterial.uniforms.fogNoise={value:makeFogNoise()};
  const shaft=new T.Mesh(steam.geometry,shaftMaterial);shaft.position.set(0,3,0);shaft.scale.set(3.5,2.6,3.5);shaft.userData.cameraOcclusion=false;shaft.renderOrder=4;root.add(shaft);
  steam.name='foundry-steam';
  shaft.name='foundry-light-shaft';

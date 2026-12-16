@@ -104,7 +104,7 @@ export function addFoundryDetails(root){
  root.add(pendantRod);
  for(const y of [2.1,2.2])mesh(T.TorusGeometry,[10.98,.027,6,96],rust,[0,y,0],[Math.PI/2,0,0]);
  // Distant matte panorama sits beyond real window openings; it never blocks gameplay.
- const outside=new T.Mesh(new T.CylinderGeometry(24,24,10,96,1,true),new T.MeshBasicMaterial({map:panorama,side:T.BackSide,color:'#b8c2cc'}));outside.position.y=4;outside.userData.cameraOcclusion=false;root.add(outside);
+ const outside=new T.Mesh(new T.CylinderGeometry(24,24,10,96,1,true),new T.MeshBasicMaterial({map:panorama,side:T.BackSide,color:'#b8c2cc'}));outside.position.y=4;outside.renderOrder=5;outside.userData.cameraOcclusion=false;root.add(outside);
  // Perimeter drainage grate and slab fasteners.
  for(let i=0;i<240;i++){const a=i*Math.PI/120;box([.035,.055,.55],black,[Math.sin(a)*10.98,.015,Math.cos(a)*10.98],[0,a,0]);}
  for(let x=-10;x<=10;x+=4)for(let z=-10;z<=10;z+=4)for(const dx of [-1.7,1.7])for(const dz of [-1.7,1.7])if(Math.hypot(x+dx,z+dz)<10.7)mesh(T.CylinderGeometry,[.055,.055,.018,8],steel,[x+dx,.015,z+dz]);

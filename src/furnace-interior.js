@@ -27,12 +27,13 @@ export function createFurnaceInterior(root,add,lava,stream){
   const section=new T.Mesh(mergeGeometries(panels),wall);
   for(const panel of panels)panel.dispose();
   section.name='foundry-wall-section';
+  section.renderOrder=3;
   section.castShadow=section.receiveShadow=true;
   section.userData.cameraOcclusion=false;
   root.add(section);
  }
  const roofMaterial=dark.clone();roofMaterial.side=T.DoubleSide;
- const roof=add(new T.ConeGeometry(11.75,2.1,24,1,true),roofMaterial,0,7.55,0);roof.name='pitched-foundry-roof';roof.castShadow=false;roof.userData.cameraOcclusion=false;
+ const roof=add(new T.ConeGeometry(11.75,2.1,24,1,true),roofMaterial,0,7.55,0);roof.name='pitched-foundry-roof';roof.renderOrder=4;roof.castShadow=false;roof.userData.cameraOcclusion=false;
  const {x,z,radius}=MOLTEN_POOL;
  const atmosphere=createFoundryAtmosphere(root,MOLTEN_POOL,lava.uniforms.clock);
  const geo=new T.PlaneGeometry(4.4,4.4,48,48);geo.rotateX(-Math.PI/2);

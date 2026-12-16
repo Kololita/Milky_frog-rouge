@@ -35,7 +35,16 @@ export function createBoilerRoom(scene,doc){
   for(const view of valves){const prop=cloneFoundryProp('valve');prop.traverse(part=>{if(part.isMesh)part.userData.cameraFadeGroup='cooling-valve-'+view.assembly.id;});view.assembly.add(prop);view.intact=prop.getObjectByName('ValveIntact');view.broken=prop.getObjectByName('ValveBroken');if(!view.intact||!view.broken)throw Error('Valve state meshes missing');view.broken.visible=false;}
  });
  const originalLighting=new Map();
- function roomLighting(active){for(const light of scene.children){if(!light.isDirectionalLight&&!light.isHemisphereLight)continue;if(!originalLighting.has(light))originalLighting.set(light,light.intensity);light.intensity=active?(light.isDirectionalLight?.18:1.4):originalLighting.get(light);}}
+ function roomLighting(active){
+  for(const light of scene.children){
+   if(!light.isDirectionalLight&&!light.isHemisphereLight)continue;
+   if(!originalLighting.has(light))originalLighting.set(light,{intensity:light.intensity,castShadow:light.castShadow});
+   const original=originalLighting.get(light);
+   light.intensity=active?(light.isDirectionalLight?.18:1.4):original.intensity;
+   // The furnace spotlight casts indoor shadows. The dim outdoor sun is fill only.
+   if(light.isDirectionalLight)light.castShadow=active?false:original.castShadow;
+  }
+ }
  let reflection,filteredReflection,pmrem,reflectionKey,reflectionRequest,reflectionSource;
  let lightingQuality='high',reflectionSize=PROBE_SIZE;
  const probeSize=renderer=>Math.min(reflectionSize,renderer.capabilities.maxCubemapSize);

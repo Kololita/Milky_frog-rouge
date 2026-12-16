@@ -9,6 +9,8 @@ const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5173/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
+// Fixed, isolated viewport for comparing the same work before and after an optimization.
+const fixedFoundry=process.argv.includes('--fixed-foundry');
 const startupOnly = process.argv.includes('--startup-only');
 const traceStartup = startupOnly && process.argv.includes('--trace-startup');
 const checkProgress = process.argv.includes('--check-progress');
@@ -143,6 +145,9 @@ try {
     await send('Tracing.start',{transferMode:'ReturnAsStream',traceConfig:{
       includedCategories:['devtools.timeline','blink.user_timing','toplevel','v8','gpu'],
     }});
+  }
+  if(fixedFoundry){
+    await send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
   }
   const navigation=await send('Page.navigate',{url});
   if(navigation.errorText)throw Error(navigation.errorText);
@@ -453,6 +458,8 @@ try {
       for(const mode of ['practice','mirrorGuard','samurai','cinderWarden','stonekeeper']){
         p.start(mode);p.reset();await frames(90);
         reports[mode]=p.snapshot(true);
+        const state=p.encounterState();
+        if(state.sunShadows!==(mode!=='cinderWarden'))throw Error('Unexpected sun shadow state in '+mode);
       }
       return reports;
     })()`,awaitPromise:true,returnByValue:true});
@@ -525,21 +532,41 @@ try {
       }
     }).observe({type:'longtask'});
   })()`);
+  if(fixedFoundry){
+    await evaluate(`{
+      const select=document.querySelector('[data-setting="resolution"]');
+      select.value='1280x720';
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    }`);
+  }
+  async function sample(){
+    if(fixedFoundry){
+      await wait(1800);
+      await evaluate('window.naiwaProfile.reset()');
+      await wait(6000);
+      const report=await evaluate('window.naiwaProfile.snapshot(true)');
+      assert.equal(report.width,1280);assert.equal(report.height,720);
+      const index=report.columns.indexOf('frameMs');
+      const frames=report.frames.map(row=>row[index]).filter(Number.isFinite);
+      assert(frames.length>0);
+      report.meanFps=1000*frames.length/frames.reduce((a,b)=>a+b,0);
+      console.log('FPS',report.meanFps.toFixed(1),'P95',report.summary.frameMs.p95.toFixed(2));
+      return report;
+    }
+    return until(async()=>{
+      const report=await evaluate('window.naiwaProfile.snapshot()');
+      return report.count>=120&&report;
+    });
+  }
   await evaluate("window.naiwaProfile.start('cinderWarden');window.naiwaProfile.reset()");
-  const dry=await until(async()=>{
-    const report=await evaluate('window.naiwaProfile.snapshot()');
-    return report.count>=120&&report;
-  });
+  const dry=await sample();
   await evaluate('window.naiwaProfile.breakValves(4);window.naiwaProfile.setValveDuration(20);window.naiwaProfile.reset()');
-  const wet=await until(async()=>{
-    const report=await evaluate('window.naiwaProfile.snapshot()');
-    return report.count>=120&&report;
-  });
+  const wet=await sample();
   assert.equal(dry.summary.waterSteps.max,0);
   assert(wet.summary.waterSteps.max>0);
   if(process.argv.includes('--capture-flow')){
    const shot=await send('Page.captureScreenshot',{format:'png',fromSurface:true});
-   await writeFile('output/foundry-flow.png',Buffer.from(shot.data,'base64'));
+   await writeFile(fixedFoundry?output+'.png':'output/foundry-flow.png',Buffer.from(shot.data,'base64'));
   }
   assert.deepEqual(errors,[]);
   const longTasks=await evaluate('window.foundryLongTasks');
