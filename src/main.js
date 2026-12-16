@@ -1789,7 +1789,7 @@ let previousTime = performance.now();
 let nextFrameAt=previousTime;
 renderer.setAnimationLoop(time => {
   profile?.raf(time);
-  if(loaded)gameAudio.frame(battle,inPractice,runGame?.run,journey?.state?.type,settings.opened||equipmentMenu.opened);
+  if(loaded)gameAudio.frame(battle,inPractice,runGame?.run,journey?.state?.type,settings.opened,equipmentMenu.opened);
   if(loaded&&!inPractice&&arenaPixels.scale!==1){
     arenaPixels.reset();foundryPost.setQuality(settings.values.postQuality);resize(settings.values);
   }

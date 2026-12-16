@@ -55,6 +55,7 @@ export function updateGroundPulses(battle,e,pose){
   if(!planted&&!wave.launched){wave.done=true;continue;}
   const age=now-wave.at;
   if(age<0){live=true;continue;}
+  if(!wave.launched)battle.emit('inductionPulse');
   wave.launched=true;
   const previous=wave.radius;
   wave.radius=Math.min(spec.reach,age*spec.speed);

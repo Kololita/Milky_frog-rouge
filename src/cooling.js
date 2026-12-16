@@ -35,6 +35,7 @@ export function createCoolingState(mode){return mode==='cinderWarden'?BOILER_VAL
 export function watered(zones,point,time){return zones.some(z=>time<z.until-1e-9&&Math.hypot(point.x-z.x,point.z-z.z)<=COOLING.radius);}
 export function damageCoolingValve(battle,valve,damage){
  if(valve.health<=0||damage<=0)return false;
+ battle.emit('valveHit');
  valve.health=Math.max(0,valve.health-damage);valve.flashUntil=battle.enemyTime+.15;
  if(valve.health===0){valve.brokenAt=battle.enemyTime;valve.until=battle.enemyTime+COOLING.duration;valve.readyAt=Infinity;battle.emit('coolingActivated',{x:valve.x,z:valve.z});}
  return true;

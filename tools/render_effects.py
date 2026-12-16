@@ -4,6 +4,7 @@ Run with Python + numpy + ffmpeg. Output directory defaults to public/audio.
 import sys, subprocess, json
 from pathlib import Path
 import numpy as np
+from render_combat import combat_effects
 
 dest=Path(sys.argv[1] if len(sys.argv)>1 else 'public/audio')
 dest.mkdir(parents=True,exist_ok=True)
@@ -62,13 +63,8 @@ sound('heal',.75,*[tone(.49,i*.088,f,.138,1.02) for i,f in enumerate((440,554,65
 sound('select',.12,tone(.7,0,676,.026),tone(.4,.014,1014,.021),n(.16,0,442,2670,.015))
 sound('loot',.76,*[tone(.43,i*.06,f,.14) for i,f in enumerate((659,880,1318,1760))])
 sound('win',1.79,*[tone(.43,i*.118,f,.28) for i,f in enumerate((294,370,440,587,880))],n(.15,.1,4300,9200,.37,.08))
-# Broad transient, falling bass and scattered rock fragments.
-sound('hammer',1.72,n(1.1,0,700,6300,.021),thud(1.8,.004,238,49,.32),thud(.97,.018,156,88,.26),
-      n(1.36,.009,60,560,.32),n(.5,.115,42,190,.46),*[n(.46,rng.random()*.53,410,3300,.04) for _ in range(15)])
-# Leading splash, a travelling crest, then the small bubbles behind the wave.
-sound('surge',2.18,n(.63,0,130,660,.48,.042),n(.73,0,620,5400,.34,.086),
-      n(.81,.19,260,1700,.47,.23),n(.71,.44,1060,6900,.38,.18),n(.54,.83,360,3600,.34,.15),
-      *[n(.32,rng.random()*1.36,880,7900,.033,.012) for _ in range(47)],
-      *[tone(.15,rng.random()*1.55,rng.uniform(350,1410),.025,4,.004) for _ in range(42)])
+for name,data in combat_effects(sr).items():
+    index[name]=[sum(map(len,samples))/sr,len(data)/sr]
+    samples.extend((data,np.zeros(int(sr*.10))))
 subprocess.run(['ffmpeg','-y','-v','error','-ar',str(sr),'-ac','1','-f','f32le','-i','-','-c:a','libvorbis','-q:a','6',str(dest/'effects.ogg')],input=np.concatenate(samples).astype('<f4').tobytes(),check=True)
 (dest/'effects.json').write_text(json.dumps(index,indent=2)+'\n',newline='\n')

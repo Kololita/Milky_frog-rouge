@@ -390,6 +390,16 @@ try {
     assert.deepEqual(errors,[]);
     await writeFile(output,JSON.stringify({startupMs,movement:result,errors},null,2));
   }else if(checkBattleEscape){
+    await evaluate(`(()=>{
+      window.scoreEvents=[];
+      for(const op of ['start','stop']){
+        const proto=AudioBufferSourceNode.prototype,original=proto[op];
+        proto[op]=function(at,offset,...rest){
+          if(this.loop&&this.loopEnd>0)window.scoreEvents.push({op,at,offset,now:this.context.currentTime});
+          return original.apply(this,arguments);
+        };
+      }
+    })()`);
     await send('Page.bringToFront');
     await evaluate("window.naiwaProfile.start('practice')");
     const state=()=>evaluate(`({locked:document.pointerLockElement===document.getElementById('scene'),
@@ -407,6 +417,8 @@ try {
       await until(async()=>(await state()).locked,5000);
     };
     await lockMouse();
+    await until(()=>evaluate('window.scoreEvents.some(e=>e.op==="start")'),5000);
+    await wait(300);
     await pressEscape();
     const first=await until(async()=>{const s=await state();return s.menu&&!s.locked&&s;},5000);
     await wait(350);
@@ -415,6 +427,11 @@ try {
     await until(async()=>!(await state()).menu,5000);
     await until(async()=>(await state()).time>first.time,5000);
     await wait(1200);
+    const music=await evaluate('window.scoreEvents');
+    const [before,stop,resumed]=music;
+    assert.deepEqual(music.map(e=>e.op),['start','stop','start']);
+    assert(Math.abs(resumed.offset-(stop.at-before.at))<.002);
+    assert(resumed.at-stop.at>.30);
     await lockMouse();
     // Exercise the path where the browser swallows the Escape key event.
     await evaluate('document.exitPointerLock()');
@@ -422,7 +439,7 @@ try {
     await evaluate("document.getElementById('settings-close').click()");
     await until(async()=>!(await state()).menu,5000);
     assert.deepEqual(errors,[]);
-    await writeFile(output,JSON.stringify({first,nativeRelease,errors},null,2));
+    await writeFile(output,JSON.stringify({first,nativeRelease,music,errors},null,2));
   }else if(checkStonekeeper){
     await evaluate(`(()=>{
       document.getElementById('home-settings').click();

@@ -23,6 +23,7 @@ export function updateTrainingDummy(battle,dt,pose){
     if(trackingDt>0)steerEnemy(e,pose,trackingDt,e.windupTurnRate);else e.turnVelocity=0;
     const hitAt=e.hitAt??stats.windup;
     if(e.elapsed>=hitAt-1e-9){
+      battle.emit('monsterSwing',{motion:'jab',label:e.move.label,x:e.x,z:e.z});
       battle.strikePlayer(pose,e.move,Math.max(0,(e.elapsed-hitAt)/(battle.worldTimeScale||1)));
       if(e.state==='windup'){e.state='recover';e.elapsed=Math.max(0,e.elapsed-hitAt);}
     }

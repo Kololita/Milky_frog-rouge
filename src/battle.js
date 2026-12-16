@@ -679,7 +679,7 @@ export class Battle {
     enemy.health=roundDamage(Math.max(0,enemy.health-damage));enemy.flash=.16;if(credited)this.healRageHit(damage);
     const level=origin?.ignoreImpactResistance?impactLevel:effectiveImpactLevel(enemy,impactLevel),impact=IMPACT_LEVELS[level];
     const impacted=this.impactEnemy(impactLevel,origin,source,enemy);
-    this.emit(credited?'enemyHit':'environmentDamage',{enemy,damage,label,delivery,element,components,impactLevel:level,dazed:impacted&&Boolean(impact.daze),dazeDuration:impact.daze??0,x:enemy.x,z:enemy.z,strong:strong&&level>=2});
+    this.emit(credited?'enemyHit':'environmentDamage',{enemy,damage,source,label,delivery,element,components,impactLevel:level,dazed:impacted&&Boolean(impact.daze),dazeDuration:impact.daze??0,x:enemy.x,z:enemy.z,strong:strong&&level>=2});
     if(before>0&&!enemy.health){
       if(!this.backThrow||enemy!==this.backThrow.target){enemy.state='dead';enemy.elapsed=0;}
       enemy.dazeUntil=0;enemy.knockX=0;enemy.knockZ=0;this.defeated++;this.emit('enemyDefeated');
@@ -777,6 +777,7 @@ export class Battle {
       const volume=attackHeight(pose,stats);
       if(this.debugHitboxes)this.emit('debugHitbox',{...volume,owner:'player',x:pose.x,z:pose.z,heading:pose.heading,range:stats.range*this.attackRangeMultiplier,halfAngle:stats.halfAngle,radial:stats.radial});
       if(stats.radial&&!pose.landed)continue;
+      this.emit('playerSwing',{name:attack.name,index:i});
       const damageType=!stats.radial&&this.isRaging()?COMBAT_DAMAGE_TYPES.ragePunch:damageTypeOf(stats);
       const damage=this.playerDamage(stats.motionMultiplier*(attack.name==='Attack1'?1+.3*(this.passives?.openingStrike??0):1),damageType);
       if(!stats.radial&&this.isFistWindActive())this.windQueue.push({at:this.time+FISTWIND_STATS.delay,pose:{...pose},volume:{...volume},range:stats.range*this.attackRangeMultiplier,halfAngle:stats.halfAngle,damage:this.playerDamage(FISTWIND_STATS.multiplier,COMBAT_DAMAGE_TYPES.fistWind),hand:attack.name==='Attack1'||attack.name==='Attack3'&&i%2===0?0:1});

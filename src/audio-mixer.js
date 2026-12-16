@@ -3,7 +3,7 @@
 const layers={samurai:2,stonekeeper:2,scythemoth:2,cinderWarden:1};
 const root='/audio/';
 export function createMixer(win,doc){
-  let ctx,music,sfx,master,duck,settings,paused=false;
+  let ctx,music,sfx,master,duck,settings,paused=false,equipment=false;
   let wanted='',stage=0,playing,revision=0,cues,bank,speaker,voiceKey=0,voiceTicket=0;
   let lastLine=-Infinity;
   const clips=new Map(),tones=new Map(),last=new Map(),live=new Set();
@@ -26,12 +26,25 @@ export function createMixer(win,doc){
     fade(sfx,values.effectVolume);
   }
   function duckMusic(){
-    if(ctx)fade(duck,(paused ? .48:1)*(voiceKey ? .52:1),voiceKey ? .045:.18);
+    if(ctx)fade(duck,paused?0:(equipment ? .48:1)*(voiceKey ? .52:1),paused ? .005:voiceKey ? .045:.065);
   }
-  function pause(value){
-    if(paused===value)return;
+  function pause(value,inventory=false){
+    if(paused===value&&equipment===inventory)return;
+    equipment=inventory;
     paused=value;
-    if(speaker&&voiceKey===1)fade(speaker.gain,paused?0:.63);
+    // Freeze the score, including its silent stems. The effects bus stays live
+    // for menu clicks. Decodes that finish in the menu remain parked at zero.
+    if(playing){
+      if(paused&&playing.at!=null){
+        const stop=ctx.currentTime+.02;
+        playing.offset=(playing.offset+Math.max(0,stop-playing.at))%playing.length;
+        for(const track of playing.tracks){track.src.stop(stop);track.src=null;}
+        playing.at=null;
+      }else if(!paused&&playing.at==null&&playing.name===wanted){
+        startTracks(playing,ctx.currentTime+.02);
+      }
+    }
+    if(speaker&&voiceKey===1)fade(speaker.gain,paused||equipment?0:.63);
     duckMusic();
   }
   async function fetchFile(path){
@@ -90,12 +103,21 @@ export function createMixer(win,doc){
     if(playing?.name!==wanted)return;
     playing.tracks.forEach(({gain},i)=>fade(gain,i===0?1:stage&(1<<(i-1))?1:0,.21));
   }
+  function startTracks(score,at){
+    score.at=at;
+    for(const track of score.tracks){
+      const src=ctx.createBufferSource();
+      src.buffer=track.buffer;src.loop=true;src.loopEnd=score.length;
+      src.connect(track.gain);src.start(at,score.offset);
+      track.src=src;
+    }
+  }
   function stopScore(){
     revision++;
     wanted='';
     if(!playing)return;
     fade(playing.volume,0,.06);
-    for(const track of playing.tracks)track.src.stop(ctx.currentTime+.42);
+    for(const track of playing.tracks)track.src?.stop(ctx.currentTime+.42);
     playing=null;
   }
   async function loadScore(name,ticket){
@@ -106,17 +128,13 @@ export function createMixer(win,doc){
       const at=ctx.currentTime+.04;
       if(playing){
         fade(playing.volume,0,.16);
-        for(const track of playing.tracks)track.src.stop(at+1);
+        for(const track of playing.tracks)track.src?.stop(at+1);
       }
       const volume=bus(duck,0);
       const length=Math.min(...buffers.map(b=>b.duration));
-      const tracks=buffers.map((buffer,i)=>{
-        const src=ctx.createBufferSource(),gain=bus(volume,i?0:1);
-        src.buffer=buffer;src.loop=true;src.loopEnd=length;
-        src.connect(gain);src.start(at);
-        return {src,gain};
-      });
-      playing={name,volume,tracks};
+      const tracks=buffers.map((buffer,i)=>({buffer,gain:bus(volume,i?0:1),src:null}));
+      playing={name,volume,tracks,length,offset:0,at:null};
+      if(!paused)startTracks(playing,at);
       arrange();
       fade(volume,1,.19);
     }catch(error){if(ticket===revision)report(error);}
@@ -127,6 +145,7 @@ export function createMixer(win,doc){
     if(wanted!==name){
       wanted=name;revision++;
       if(ctx&&playing?.name!==name)loadScore(name,revision);
+      else if(playing&&!paused&&playing.at==null)startTracks(playing,ctx.currentTime+.02);
     }
     arrange();
   }
@@ -174,7 +193,7 @@ export function createMixer(win,doc){
     const buffer=await getVoice(id);
     if(ticket!==voiceTicket)return;
     if(!buffer||doc.hidden){silence();return;}
-    const src=ctx.createBufferSource(),gain=bus(sfx,id===1 ? (paused?0:.63):.74);
+    const src=ctx.createBufferSource(),gain=bus(sfx,id===1 ? (paused||equipment?0:.63):.74);
     src.buffer=buffer;src.loop=id===1;src.connect(gain);
     if(!src.loop){
       const end=ctx.currentTime+buffer.duration;

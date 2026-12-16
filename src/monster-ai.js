@@ -47,7 +47,7 @@ function beginMove(battle,index,repeated=false,thresholdTriggered=false,pose=nul
  e.leapDistance=0;
  e.state='windup';e.elapsed=0;e.hitResolved=false;e.lungeDone=0;e.retreatDone=0;e.superArmor=e.move.startupResilience>=3;e.moving=false;
 
- battle.emit('monsterMove',{label:e.move.label});
+ battle.emit('monsterMove',{label:e.move.label,motion:e.move.motion});
 }
 function selectMove(battle,distance){
  const e=battle.enemy,stats=battle.enemyStats,policy=stats.ai??MOB_AI_DEFAULTS;
@@ -200,7 +200,7 @@ export function updateMonster(battle,dt,pose){
    if(release.upheaval)battle.emit('stoneUpheaval',{x:origin.x,z:origin.z,radius:release.attack.reach,at:battle.enemyTime-Math.max(0,e.elapsed-releaseAt)});
    if(release.terrainFissure&&e.recoveryTarget)
     battle.emit('terrainFissure',{...e.recoveryTarget,at:battle.enemyTime-Math.max(0,e.elapsed-releaseAt)});
-   battle.emit('monsterSwing',{label:release.attack.label,x:origin.x,z:origin.z});
+   battle.emit('monsterSwing',{recoveryStrike:true,label:release.attack.label,x:origin.x,z:origin.z});
    battle.strikePlayer(pose,release.attack,impactLag(releaseAt),origin);
    if(e.state!=='recover')return;
   }
