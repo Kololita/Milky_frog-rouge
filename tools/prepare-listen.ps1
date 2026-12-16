@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     New-Item -ItemType Directory -Force -Path output/compare | Out-Null
-    foreach ($rev in 'baac9fd','ac5ab20') {
+    foreach ($rev in '3d873bc','baac9fd','ac5ab20') {
         $archive = "output/compare/$rev.tar"
         $folder = "output/compare/$rev"
         New-Item -ItemType Directory -Force -Path $folder | Out-Null

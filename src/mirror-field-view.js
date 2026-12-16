@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {arcRibbon} from './arc-effects.js';
 import {shieldBreak} from './induction-discharge.js';
-import {normal} from './mirror-circuit.js';
+import {normal,maxMirrors} from './mirror-circuit.js';
 
 function mirror(){
  const base=new T.Group(),panel=new T.Group();
@@ -27,7 +27,7 @@ function mirror(){
 }
 export function mirrorField(root){
  const group=new T.Group();root.add(group);group.visible=false;
- const mirrors=Array.from({length:8},mirror);
+ const mirrors=Array.from({length:maxMirrors},mirror);
  for(const {base} of mirrors)group.add(base);
  const orb=new T.Mesh(new T.SphereGeometry(1.72,40,24),new T.ShaderMaterial({
   transparent:true,depthWrite:false,blending:T.AdditiveBlending,

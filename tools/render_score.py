@@ -153,6 +153,20 @@ def render_guardian():
         freqs=np.fft.rfftfreq(len(t),1/SR)
         response=(1-np.exp(-(freqs/86)**2))/(1+(freqs/2850)**6)
         return np.fft.irfft(np.fft.rfft(grain)*response,len(t)).astype('f')
+    @lru_cache(None)
+    def choir(midi):
+        # Sustained open vowel, three slightly detuned voices. No extra attacks
+        # in the band occupied by the hammer and stone debris.
+        f=440*2**((midi-69)/12)
+        t=timebase(beat*4+.7)
+        wave=np.zeros_like(t)
+        for voice,detune in enumerate((-.004,0,.004)):
+            phase=TAU*f*t*(1+detune)+.21*np.sin(TAU*(4.35+.12*voice)*t+voice)+voice*1.63
+            for h in range(1,12):
+                hz=f*h
+                weight=.32/h+(.62*math.exp(-((hz-710)/178)**2)+.35*math.exp(-((hz-1140)/215)**2))/h**.55
+                wave+=weight*np.sin(phase*h)
+        return (wave*env(t,.24,beat*3.52,.16)/3).astype('f')
     roots=[38,38,39,38,34,36,39,33,38,41,36,38,34,36,39,38,
            34,34,36,36,38,38,39,33,38,38,39,41,43,41,39,33]
     for bar,key in enumerate(roots):
@@ -185,32 +199,46 @@ def render_guardian():
         for pos,interval,duration in motif:
             line(0,pos,'brass',key+interval,duration,.73,.19)
             line(0,pos,'brass',key+12+interval,duration,.42,-.18)
-        # First quake: two complementary drum strokes. No repeated hats, wash
-        # or rolls until the last break. Keep the bridge open for the waterfall.
+        # First quake: answer the low horn with a single string line over
+        # the original two strokes. Give every other measure a soft pickup.
         line(1,0,'brass',key+7,2.52,.29,-.18)
         if not bridge:
             hit(1,1.5 if bar%2==0 else 1,'taiko',.67,-.26)
             hit(1,2,'skin',.65,.18)
             if bar%4==2:hit(1,3.5,'taiko',.42,.26)
-        # Final quake: move the fast percussion here. Keep the single high
-        # answering line from the previous version.
-        if not bridge:
-            for j in range(4):
-                hit(2,j+.5,'hat',.13,-.31)
-            for j in ([.75,2.75,3.5] if bar%2==0 else [.5,2.5]):
-                hit(2,j,'taiko',.43,.28)
-            if fill:
-                for j in range(3):hit(2,3.25+.25*j,'drum',.31+.085*j,.4-.4*j)
+            for pos in (.5,2.5):hit(1,pos,'hat',.095,-.31)
+            if bar%2==0:hit(1,2.75,'taiko',.32,.28)
         if bar%4==3:
-            line(2,0,'brass',key+19,1.85 if fill else 2.55,.48,-.14)
+            line(1,0,'brass',key+19,1.85 if fill else 2.55,.23,.22)
         elif bridge:
-            line(2,0,'bow',key+24,3.35,.54,.16)
+            line(1,0,'bow',key+24,3.35,.26,.34)
         else:
             first,last=(19,24) if bar%2==0 else (24,19)
-            line(2,0,'bow',key+first,1.78,.57,.16)
-            line(2,2,'bow',key+last,1.45,.5,.16)
+            line(1,0,'bow',key+first,1.78,.32,.38)
+            line(1,2,'bow',key+last,1.45,.27,.38)
+
+        # Second quake: wide D minor / Phrygian chords with an A major
+        # turnaround. Keep the inner voice close, even as the bass descends.
+        third=3 if key in (38,43) else 4
+        inner=key+12+third
+        line(2,0,'brass',inner,2.9 if fill else 3.54,.32,-.37)
+        line(2,0,'bow',key+19,3.58,.29,.59)
+        play(2,0,choir(key+12),.57,-.52)
+        play(2,0,choir(key+19),.48,.48)
+        # Soprano arches over the final eight bars, then C# leads back to D.
+        top=[69,69,70,69,65,67,70,73,69,72,67,69,70,72,70,69,
+             65,65,67,67,69,69,70,73,69,74,75,77,79,77,75,73][bar]
+        line(2,.12,'bow',top,3.12 if fill else 3.57,.24,-.56)
+        if bar%4==0:
+            line(2,0,'brass',key+24,1.45,.34,.24)
+        if not bridge:
+            # Reinforce the existing downbeat; avoid a second stream of fast hats.
+            if bar%2==0:hit(2,0,'taiko',.42,.18)
+            else:hit(2,2.5,'taiko',.35,.24)
+            if fill:
+                for j in range(3):hit(2,3.25+.25*j,'drum',.21+.066*j,.4-.4*j)
     for i,buf in enumerate(stems):
-        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,.128),[.143,.057,.061][i])
+        save(['stonekeeper','stonekeeper-1','stonekeeper-2'][i],space(buf,[.128,.145,.20][i]),[.143,.070,.078][i])
     # A continuous stereo bed, outside the rhythmic stems. Restrict the spray
     # and cut sub-bass so it doesn't mask the hammer or fill every pause with hiss.
     n=len(stems[0])

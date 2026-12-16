@@ -10,12 +10,29 @@ assert.equal(routes.length,25);
 assert.equal(new Set(routes.map(JSON.stringify.bind(JSON))).size,25);
 for(let i=0;i<25;i++){
  const solution=layout(i);
- assert(solution.length<=8);
- assert(trace(solution).solved);
+ assert.equal(solution.length,[4,5,6,5,6][i%5]);
+ const beam=trace(solution);
+ assert(beam.solved);
+ assert.deepEqual(beam.points.slice(1),solution);
+ const {x,z}=solution[0].source;
+ assert(Math.abs(Math.hypot(x,z)-17.78)<1e-8);
+ const tower=Math.atan2(x,z)*8/Math.PI;
+ assert(Math.abs(tower-Math.round(tower))<1e-8);
+ for(const m of solution){
+  assert(m.turn>=0&&m.turn<4);
+  assert(Math.hypot(m.x,m.z)<15);
+  for(const n of solution)if(n!==m)assert(Math.hypot(m.x-n.x,m.z-n.z)>3.24);
+ }
  for(let j=0;j<3;j++){
   const f=shuffled(()=> (i+(j+.5)/3)/25);
   assert.equal(f.index,i);assert(!f.solved);
   assert(f.mirrors.every((m,k)=>m.turn!==solution[k].turn));
+  const e={field:f,elapsed:2};
+  for(const [k,m] of f.mirrors.entries()){
+   const turns=(solution[k].turn-m.turn+4)%4;
+   for(let t=0;t<turns;t++)turnMirror(e,m);
+  }
+  assert.equal(f.brokenAt,2);
  }
 }
 const pose={x:0,z:0,height:0,heading:0,invulnerable:true};
