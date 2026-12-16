@@ -250,6 +250,31 @@ def render_guardian():
         mist=noise(n,1150,3800)*(.18+.04*np.sin(phase*13+ch*2))
         falls[:,ch]=(pool+noise(n,310,1020)*.62+mist)*tide
     save('stonekeeper-3',falls,.018)
+    render_downbeat()
+
+def render_downbeat():
+    """A single D drum for both phrase entries, independent of the loop."""
+    global rng
+    rng=np.random.default_rng(7180)
+    t=timebase(1.55)
+    # Let the stone sample own the initial crack. Drum skin blooms behind it,
+    # settles on D2, and carries enough upper modes for laptop speakers.
+    p=TAU*(73.416*t+1.18*(1-np.exp(-t/.029)))
+    shell=sum(amp*np.sin(ratio*p)*np.exp(-t/decay) for ratio,amp,decay in [
+        (1,1,.31),(1.51,.45,.22),(2.02,.46,.19),(2.68,.23,.125),(4.14,.14,.087)])
+    sub=.58*np.sin(.5*p)*np.exp(-t/.27)
+    skin=.28*noise(len(t),240,1500)*np.exp(-t/.058)
+    dry=np.tanh((shell+sub+skin)*(1-np.exp(-t/.005))*1.18)
+    # Non-circular reflections: no reverse tail leaking into the leading edge.
+    room=np.empty((len(t),2))
+    for ch in range(2):
+        ir=noise(len(t),120,1900)*np.exp(-t/.21)*np.minimum(1,t/.044)
+        ir/=np.linalg.norm(ir)
+        ir[round(SR*(.048+.014*ch))]+=.48
+        n=2*len(t)
+        wet=np.fft.irfft(np.fft.rfft(dry,n)*np.fft.rfft(ir,n),n)[:len(t)]
+        room[:,ch]=(dry+.31*wet)*np.clip((1.55-t)/.22,0,1)
+    save('stonekeeper-downbeat',room,.255)
 
 def render_charge(n,beat,key,scale,roots):
     # Same 24 bars as the combat score. The implied tempo halves to 74 BPM.

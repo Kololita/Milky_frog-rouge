@@ -47,8 +47,14 @@ export const stoneSounds={
 // Ordinary swings are silent. Contacts arrive separately through playerHit
 // and blocked. Only distinctive releases and large displacements play on miss.
 const samuraiSwings=new Set(['overhead','buried-overhead','round-sweep','long-thrust','rising']);
+export function hammerImpact(mix,action='strike'){
+  const at=mix.hammer(action);
+  const [key,level,speed]=stoneSounds.earthsplit;
+  mix.sound(key,level,speed,undefined,0,at);
+}
+
 const monsterSwings=new Map([
-  ...['smash','leaping-hammer','earthsplit','quake','stomp'].map(key=>[key,stoneSounds[key]]),
+  ...['smash','leaping-hammer','quake','stomp'].map(key=>[key,stoneSounds[key]]),
   ['charge',['palmAir',.26,.72]],['spikes',['bladeAir',.31,1.34]],
   ['pulse',['fire',.25,1.66]],['tongs-slam',['bladeAir',.34,.61]],
   ['tongs-sweep',['bladeAir',.36,.78]],['riposte',['slash',.34,1.22]],
@@ -161,9 +167,10 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
           if(e.motion==='earthsplit'){mix.hammer('lift');sound(...stoneSounds.lift);}
           break;
         case 'monsterSwing':{
-          if(e.motion==='earthsplit'&&!e.recoveryStrike)mix.hammer('strike');
+          if(e.recoveryStrike)break;
+          if(e.motion==='earthsplit'){hammerImpact(mix);break;}
           const cue=monsterSwings.get(e.motion);
-          if(cue&&!e.recoveryStrike)sound(...cue);
+          if(cue)sound(...cue);
           break;
         }
         case 'enemyProjectileReleased':sound('projectile',.31,1.33,.15);break;

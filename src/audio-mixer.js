@@ -137,15 +137,25 @@ export function createMixer(win,doc){
     hammerRaised=lifted;
     if(playing?.name!==wanted)return;
     let at=ctx.currentTime;
-    if(action==='strike'){
+    const restart=action==='strike'||action==='plain';
+    const accent=action==='strike'&&playing.accent;
+    if(restart){
       at+=.012;
+      // One shot on the music bus. Never repeat it when the phrase loops.
+      if(accent){
+        const drum=ctx.createBufferSource();
+        drum.buffer=accent;
+        drum.connect(bus(playing.volume,stage===3?1.28:1.1));
+        drum.start(at);
+      }
       const offset=playing.length*(stage===3?24:8)/32;
       for(const track of playing.tracks.slice(0,3)){
         track.src.stop(at);
         track.src=loop(track.src.buffer,track.gain,playing.length,at,offset);
       }
     }
-    arrange(action==='strike' ? .018 : .12,at);
+    arrange(accent ? .06 : restart ? .018 : .12,at);
+    return at;
   }
   function stopScore(){
     revision++;
@@ -157,8 +167,12 @@ export function createMixer(win,doc){
   }
   async function loadScore(name,ticket){
     try{
-      const buffers=await Promise.all(Array.from({length:1+(layers[name]??0)},(_,i)=>
-        decode('music/'+name+(i?'-'+i:'')+'.ogg')));
+      const stems=Array.from({length:1+(layers[name]??0)},(_,i)=>
+        decode('music/'+name+(i?'-'+i:'')+'.ogg'));
+      const [buffers,accent]=await Promise.all([
+        Promise.all(stems),
+        name==='stonekeeper'?decode('music/stonekeeper-downbeat.ogg').catch(report):null
+      ]);
       if(ticket!==revision)return;
       const at=ctx.currentTime+.04;
       if(playing){
@@ -171,7 +185,7 @@ export function createMixer(win,doc){
         const gain=bus(volume,0);
         return {src:loop(buffer,gain,length,at),gain};
       });
-      playing={name,volume,tracks,length,charging:false};
+      playing={name,volume,tracks,length,accent,charging:false};
       arrange(.035);
       fade(volume,1,.19);
     }catch(error){if(ticket===revision)report(error);}
@@ -185,11 +199,11 @@ export function createMixer(win,doc){
     }
     arrange();
   }
-  function sound(key,volume=.6,speed=1,spacing=.065,pan=0){
+  function sound(key,volume=.6,speed=1,spacing=.065,pan=0,at){
     if(!ctx||doc.hidden||settings.muted||!settings.effectVolume)return;
     if(!cues){
       const then=ctx.currentTime;
-      bank?.then(()=>{if(cues&&ctx.currentTime-then<.22)sound(key,volume,speed,spacing,pan);});
+      bank?.then(()=>{if(cues&&ctx.currentTime-then<.22)sound(key,volume,speed,spacing,pan,at);});
       return;
     }
     const now=ctx.currentTime;
@@ -204,7 +218,7 @@ export function createMixer(win,doc){
     }else src.connect(level);
     live.add(src);
     src.onended=()=>live.delete(src);
-    src.start(now,start,duration);
+    src.start(at??now,start,duration);
   }
   function silence(){
     voiceTicket++;
