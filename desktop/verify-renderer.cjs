@@ -9,11 +9,14 @@ async function verifyRenderer(win,version,errors){
  const until=async(script,timeout=45000)=>{
   const deadline=Date.now()+timeout;
   while(Date.now()<deadline){if(await evaluate(script))return;await wait(100);}
-  throw new Error(`Desktop check timed out: ${script}`);
+  throw new Error(`Desktop check timed out: ${script}, ${await evaluate("document.getElementById('startup-loading')?.textContent?.trim()")}, ${errors.join(', ')}`);
  };
- await until('!document.getElementById("home-practice").disabled');
+ // Cold GPU shader compilation can outlast the interaction timeout.
+ await until('!document.getElementById("home-practice").disabled',150000);
  const title=await evaluate('document.title');assert(title.includes(version));
- const interactions=await require('./verify-interactions.cjs').verifyInteractions(win);
+ const interactions=process.argv.includes('--verify-wardrobe')
+  ?await verifyWardrobe(evaluate)
+  :await require('./verify-interactions.cjs').verifyInteractions(win);
  await evaluate('document.getElementById("home-practice").click()');
  await until('document.getElementById("home-screen").hidden');
  await wait(900);
@@ -35,5 +38,31 @@ async function verifyRenderer(win,version,errors){
  if(reportArg)await fs.writeFile(path.join(path.dirname(reportArg.slice(9)),`desktop-${version}-samurai.png`),bossFrame.toPNG());
  assert.deepEqual(errors,[],'Renderer reported errors');
  return {version,title,interactions,modelsAndTexturesLoaded:true,practiceRendered:true,frameColors:colors.size,arenaEquipmentAndSamuraiLoaded:true,rendererErrors:errors};
+}
+// Run twice with the same disposable --verify-data-dir to test a new desktop origin.
+async function verifyWardrobe(evaluate){
+ assert(process.argv.some(arg=>arg.startsWith('--verify-data-dir=')&&arg.length>18));
+ const click=selector=>evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+ const saved=await evaluate("window.naiwaSettings.getItem('milk-heroes-looks-v1')");
+ await click('#home-wardrobe');
+ if(!saved){
+  assert.equal(await evaluate("window.naiwaSettings.getItem('milk-heroes-outfits-v1')"),null);
+  await click('#look-slots button:nth-child(2)');
+  await click('#skin-colors button:nth-child(4)');
+  await click('#edit-clothes');
+  await click('#wardrobe-items [data-id="plum"]');
+  await click('#outfit-slots > div:last-child button:last-child');
+  await click('#wardrobe-save');
+  await click('#character-reveal button');
+  await click('#home-wardrobe');
+ }
+ assert.equal(await evaluate("document.querySelector('#look-slots button:nth-child(2)').getAttribute('aria-pressed')"),'true');
+ assert.equal(await evaluate("document.querySelector('#skin-colors [aria-pressed=true]').title"),'青梅');
+ await click('#edit-clothes');
+ assert.equal(await evaluate("document.querySelector('#outfit-slots > div:last-child button').disabled"),false);
+ await click('#outfit-slots > div:last-child button');
+ assert.equal(await evaluate("document.getElementById('wardrobe-name').textContent"),'绯梅');
+ await click('#wardrobe-cancel');
+ return [saved?'restored saved face and outfit':'saved face and outfit'];
 }
 module.exports={verifyRenderer};

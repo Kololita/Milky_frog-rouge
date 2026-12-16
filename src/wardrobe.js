@@ -110,7 +110,11 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
   if(!panel||!open)return;
   const {options}=appearance;
   let storage;
-  try{storage=win.localStorage;}catch{}
+  try{storage=win.naiwaSettings??win.localStorage;}catch{}
+  function save(key,value){
+    // The native bridge returns false on write failure. Web Storage throws.
+    if(storage.setItem(key,JSON.stringify(value))===false)throw new Error('Storage unavailable');
+  }
   let book=readLooks(storage,options),outfits=readOutfits(storage,options);
   let trial,face,tab,angle,drag,raf=0,zoom,editingFace,slot,drafts,profession,entry;
   const saved=()=>book.profiles[book.active];
@@ -216,8 +220,8 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
         }
         const next=outfits.slice();
         next[i]={...(trial??fallback())};
-        try{storage.setItem(outfitKey,JSON.stringify(next));}
-        catch{el('outfit-status').textContent='未能保存，请检查浏览器存储权限。';return;}
+        try{save(outfitKey,next);}
+        catch{el('outfit-status').textContent='未能保存，请检查本地存储权限。';return;}
         outfits=next;refreshOutfits(title+' 已保存，换脸后也可以使用。');sync();
       };
       cell.append(load,store);library.append(cell);
@@ -285,8 +289,8 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
   el('wardrobe-save').onclick=()=>{
     const next={active:slot,profiles:book.profiles.slice()};
     next.profiles[slot]={face:{...face},clothes:trial};
-    try{storage.setItem(lookKey,JSON.stringify(next));}
-    catch{note.textContent='未能保存，请检查浏览器存储权限。';return;}
+    try{save(lookKey,next);}
+    catch{note.textContent='未能保存，请检查本地存储权限。';return;}
     book=next;restore();panel.close();
     // The profession confirmation already plays the turntable once.
     if(entry!=='class')reveal(selectedSet()??'custom',null,'形象 '+(slot+1));

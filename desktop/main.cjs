@@ -10,10 +10,21 @@ if(verifyingRenderer){
 }
 let server;
 const root=path.join(__dirname,'..','dist');
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.gif':'image/gif'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.gif':'image/gif','.ogg':'audio/ogg'};
 async function main(){
-  const settingsFile=path.join(app.getPath('userData'),'settings.json');
-  const storageFile=key=>key==='milk-heroes-run-v1'?path.join(app.getPath('userData'),'run-v1.json'):key==='milk-heroes-assembly-v2'?path.join(app.getPath('userData'),'assembly-v2.json'):key==='milk-heroes-equipment-v1'?path.join(app.getPath('userData'),'equipment.json'):key==='milk-heroes-tuning-v1'?path.join(app.getPath('userData'),'developer-tuning.json'):key==='milk-heroes-settings'||key===undefined?settingsFile:null;
+  const saveFiles=new Map([
+    ['milk-heroes-settings','settings.json'],
+    ['milk-heroes-run-v1','run-v1.json'],
+    ['milk-heroes-assembly-v2','assembly-v2.json'],
+    ['milk-heroes-equipment-v1','equipment.json'],
+    ['milk-heroes-tuning-v1','developer-tuning.json'],
+    ['milk-heroes-looks-v1','looks-v1.json'],
+    ['milk-heroes-outfits-v1','outfits-v1.json'],
+  ]);
+  function storageFile(key='milk-heroes-settings'){
+    const file=saveFiles.get(key);
+    return file?path.join(app.getPath('userData'),file):null;
+  }
   ipcMain.on('settings-read',(event,key)=>{try{const file=storageFile(key);if(!file)throw new Error('Invalid key');event.returnValue=require('node:fs').readFileSync(file,'utf8');}catch{event.returnValue=null;}});
   ipcMain.on('settings-write',(event,value,key)=>{try{const file=storageFile(key);if(!file||typeof value!=='string'||value.length>131072)throw new Error('Invalid settings');JSON.parse(value);require('node:fs').mkdirSync(path.dirname(file),{recursive:true});require('node:fs').writeFileSync(file,value);event.returnValue=true;}catch{event.returnValue=false;}});
   if(process.argv.includes('--verify-package')){
@@ -48,7 +59,7 @@ async function main(){
   const rendererErrors=[];
   if(verifyingRenderer){
     win.webContents.setBackgroundThrottling(false);
-    win.webContents.on('console-message',(_event,details)=>{if(details.level==='error')rendererErrors.push(details.message);});
+    win.webContents.on('console-message',event=>{if(event.level==='error')rendererErrors.push(event.message);});
   }else win.once('ready-to-show',()=>win.show());
   await win.loadURL(origin);
   if(verifyingRenderer){

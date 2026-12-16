@@ -12,6 +12,10 @@ const packaged=file=>extractFile(archive,path.join(...file.split('/')));
 const html=packaged('dist/index.html').toString();for(const id of ['home-screen','run-screen','assembly-board','equipment-effects','equipment-start'])assert(html.includes(`id="${id}"`));
 assert(html.includes(expected));assert(html.includes('自定义游戏'));
 const policy=packaged('desktop/security.cjs').toString(),main=packaged('desktop/main.cjs').toString(),preload=packaged('desktop/preload.cjs').toString();assert(policy.includes("connect-src 'self' blob:"));assert(main.includes("'.svg':'image/svg+xml'"));assert(main.includes('milk-heroes-assembly-v2')&&preload.includes('milk-heroes-assembly-v2'));
+for(const key of ['milk-heroes-looks-v1','milk-heroes-outfits-v1']){
+ assert(main.includes(key)&&preload.includes(key),`Missing desktop save key: ${key}`);
+}
+assert(main.includes("'.ogg':'audio/ogg'"));
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
 let assetCount=0,modelCount=0;
 async function verifyAssets(relative=''){
