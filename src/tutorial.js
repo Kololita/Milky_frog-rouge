@@ -2,7 +2,7 @@ import {COUNTER_CHARGE} from './battle-values.js';
 
 const label=code=>({Mouse0:'鼠标左键',Mouse1:'鼠标中键',Mouse2:'鼠标右键',ShiftLeft:'Shift',Space:'空格'}[code]??code.replace(/^Key|^Digit/,''));
 export const TUTORIAL_SECTIONS=[{id:'basics',name:'基础操作与机制'},{id:'equipment',name:'装备与装配'},{id:'moves',name:'招式大全'}];
-export function createTutorial(doc,{bindings,exit,prepareAssembly=()=>{},closeAssembly=()=>{},prepareSkill=()=>{},prepareMove=()=>{}}){
+export function createTutorial(doc,{bindings,exit,ascension=()=>4,prepareAssembly=()=>{},closeAssembly=()=>{},prepareSkill=()=>{},prepareMove=()=>{}}){
  const panel=doc.getElementById('tutorial-panel'),host=panel?.parentElement;let index=-1,baseline,readyAt=null,done=false,section='basics',lessons=[],entered=false;
  const key=action=>label(bindings()[action]??action),hit=label=>(s,events)=>events.some(e=>e.type==='enemyHit'&&e.label===label);
  const basics=[
@@ -13,10 +13,10 @@ export function createTutorial(doc,{bindings,exit,prepareAssembly=()=>{},closeAs
   {title:'生命、绷住与能量',manual:true,text:()=> '红条是生命，绿条是绷住。绷住耗尽会忍不住大笑并逐渐恢复。拳掌命中积累能量，用于技能与大招。'},
   {title:'跳跃',text:()=>`按 ${key('Space')} 跳跃，也可以边走或边跑边跳。`,test:s=>Boolean(s.jumpName)},
   {title:'闪避',text:()=>`按住方向并点按、松开 ${key('ShiftLeft')} 闪避；持续按住则用于疾跑。`,test:s=>Boolean(s.dodgeName)},
-  {title:'格挡',text:()=>`面对人偶，按住 ${key('Mouse2')} 挡住攻击。观察抬手与出拳预警，松开后结束格挡。`,live:true,test:(s,events)=>events.some(e=>e.type==='blocked')},
-  {title:'完美格挡',text:()=>`在人偶攻击即将命中时按 ${key('Mouse2')}。时机准确会获得金光，连按格挡会使完美时机更难把握。`,live:true,test:(s,events)=>events.some(e=>e.type==='blocked'&&e.grade==='perfect')},
+  {title:'格挡',text:()=>`面对人偶，按住 ${key('Mouse2')} 挡住攻击。观察出拳预警，松开后结束格挡。${ascension()<2?'进阶 0–1 的近战普通、稳健、精准和完美格挡都能获得金光。':'进阶 2–5 只有近战完美格挡能获得金光。'}迟缓格挡和远程格挡均不产金光。`,live:true,test:(s,events)=>events.some(e=>e.type==='blocked')},
+  {title:'完美格挡',text:()=>`在人偶攻击即将命中时按 ${key('Mouse2')}。完美格挡近战攻击会获得金光并冲击敌人，连按格挡会使完美时机更难把握。`,live:true,test:(s,events)=>events.some(e=>e.type==='blocked'&&e.grade==='perfect')},
   {title:'汲取金光',gold:true,text:()=>`获得金光后按 ${key('Mouse1')} 汲取金光，获得能量并恢复生命。攻击或闪避会中断，已获得的能量会保留。`,test:(s,events)=>events.some(e=>e.type==='energyGained')},
-  {title:'使用血瓶',potion:true,text:()=>`按 ${key('KeyH')} 举瓶喝药。需要完整喝完2秒才治疗；可以走动转身，攻击或翻滚会中断，瓶数返还；受到硬直会中断。`,test:(s,events)=>events.some(e=>e.type==='potionUsed')},
+  {title:'使用血瓶',potion:true,text:()=>`按 ${key('KeyH')} 举瓶喝药。进阶 ${ascension()} 初始有 ${ascension()<3?8:4} 瓶，喝完 2 秒${ascension()===0?'回满生命':'恢复 50% 最大生命'}。可以走动转身，攻击或翻滚会中断并返还血瓶，受到硬直也会中断。`,test:(s,events)=>events.some(e=>e.type==='potionUsed')},
  ];
  const equipment=[
   {title:'选择装配台',text:()=> '点击上方的大招图标，在列表中选择一个大招。每个大招有独立的装配台形状与装备布局。',test:s=>s.equipment&&(s.assemblyActions?.ultimateSelect??0)>(baseline.assemblyActions?.ultimateSelect??0)},

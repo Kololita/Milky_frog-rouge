@@ -26,7 +26,7 @@
             <button id="home-practice" type="button" disabled>正在加载角色…</button>
             <button id="home-tutorial" type="button" disabled>新手教程</button>
             <button id="home-arena" type="button">竞技场 <small>Boss挑战</small></button>
-            <button id="home-wardrobe" type="button" aria-haspopup="dialog" disabled>捏人 <small>衣橱与形象</small></button>
+            <button id="home-wardrobe" type="button" aria-haspopup="dialog" disabled>更改形象 <small>衣橱与形象</small></button>
             <button id="home-settings" type="button">设置</button>
           </nav>
           <div class="home-version"><b id="home-nickname"></b><b>%GAME_VERSION%</b><span id="audio-hint">点击或按键开启声音</span></div>
@@ -47,6 +47,7 @@
               <button id="edit-clothes" type="button">穿搭</button>
             </div>
             <section id="face-tools" aria-label="调整脸部">
+              <label class="look-nickname">角色名<input id="look-nickname" type="text" maxlength="24" placeholder="奶蛙" autocomplete="off" aria-describedby="look-name-tip"><small id="look-name-tip">最多 12 字</small></label>
               <div id="face-ranges"></div>
               <div class="palette"><span>肤色</span><div id="skin-colors"></div></div>
               <div class="palette"><span>腮红</span><div id="blush-colors"></div></div>
@@ -56,6 +57,7 @@
               <p id="outfit-status" role="status"></p>
             </section>
             <p id="wardrobe-note" aria-live="polite"></p>
+            <button type="button" id="profession-outfit" aria-pressed="true" hidden>使用当前职业穿搭</button>
             <div role="group" aria-label="穿搭部位" id="wardrobe-slots"></div>
             <div role="group" aria-label="可选款式" id="wardrobe-items"></div>
             <footer><button type="button" id="face-reset">重置脸部</button><button type="button" id="wardrobe-cancel">取消</button><button type="button" id="wardrobe-save">保存并使用</button></footer>
@@ -124,8 +126,7 @@
               <div class="class-assembly-select"><select id="run-class-assembly-attribute"></select></div>
             </div>
             <div class="class-buttons">
-              <button id="class-customize" type="button" aria-haspopup="dialog">捏人</button>
-              <button id="run-class-detail-confirm" class="run-start-primary" type="button">确认职业</button>
+              <button id="run-class-detail-confirm" aria-haspopup="dialog" class="run-start-primary" type="button">确认职业</button>
             </div>
           </footer>
         </dialog>
@@ -133,7 +134,7 @@
       <dialog id="tutorial-directory" aria-labelledby="tutorial-directory-title"><div class="settings-heading"><h2 id="tutorial-directory-title">新手教程</h2><button id="tutorial-directory-close" type="button">返回</button></div><nav aria-label="教程分类"><button id="tutorial-basics" type="button">基础操作与机制</button><button id="tutorial-equipment" type="button">装备与装配</button><button id="tutorial-moves" type="button">招式大全</button></nav></dialog>
       <aside id="tutorial-panel" hidden aria-live="polite"><h2></h2><p></p><progress max="11" value="0"></progress><small>N 跳过此步 · Esc 返回主菜单</small></aside>
       <header id="run-toolbar" class="run-toolbar" aria-label="远征状态" hidden>
-        <div class="run-toolbar-stats"><span id="run-nickname"></span><span id="run-floor"></span><span id="run-gold"></span></div>
+        <div class="run-toolbar-stats"><span id="run-nickname"></span><span id="run-floor"></span><span id="run-ascension"></span><span id="run-gold"></span></div>
         <nav class="run-toolbar-actions" aria-label="远征操作">
           <button id="run-view-map" type="button">查看地图</button>
           <button id="run-view-inventory" type="button" aria-haspopup="dialog">查看背包</button>
@@ -193,8 +194,41 @@
       <div id="combo-damage" class="combo-damage" aria-label="本次连击累计伤害" hidden></div>
       <button id="settings-open" class="settings-open" type="button" aria-haspopup="dialog" aria-label="设置" title="设置 · Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l.6 2.4 2 .9 2.2-.7 3 5.2-1.7 1.8v2.1l1.7 1.8-3 5.2-2.2-.7-2 .9L15 24H9l-.6-2.4-2-.9-2.2.7-3-5.2L2.9 14v-2.1L1.2 10l3-5.2 2.2.7 2-.9z" transform="translate(1 -1) scale(.9)"/><circle cx="12" cy="11" r="3.2"/></svg></button>
       <dialog id="boss-arena-dialog" aria-labelledby="arena-title"><div class="settings-heading"><h2 id="arena-title">竞技场</h2><button id="arena-close" type="button" aria-label="关闭竞技场列表">返回</button></div><button id="home-samurai" type="button" disabled>武士 <small>困难 · 快慢刀</small></button><div id="arena-encounters"></div></dialog>
+      <dialog id="rank-dialog" aria-labelledby="rank-heading">
+        <div class="rank-screen">
+          <header>
+            <button id="rank-close" type="button">‹　返回</button>
+            <h2 id="rank-heading">选择进阶</h2>
+          </header>
+          <div class="rank-layout">
+            <section class="rank-preview" aria-live="polite" aria-atomic="true">
+              <div class="rank-dial">
+                <button class="rank-prev" aria-label="降低进阶" type="button">‹</button>
+                <div class="rank-seal">
+                  <span>进 阶</span>
+                  <strong id="rank-number"></strong>
+                </div>
+                <button class="rank-next" aria-label="提高进阶" type="button">›</button>
+              </div>
+              <h3 id="rank-title"></h3>
+              <p id="rank-summary"></p>
+              <div id="rank-stats">
+                <div>敌人生命 <b id="rank-health"></b></div>
+                <div>敌人伤害 <b id="rank-damage"></b></div>
+              </div>
+              <p class="rank-hint">敌人对绷住条的伤害不变</p>
+              <p id="rank-scope" hidden></p>
+            </section>
+            <section class="rank-rules" aria-labelledby="rank-rules-title">
+              <div class="rank-legend"><h3 id="rank-rules-title">进阶规则</h3><span>从进阶 1 起逐阶叠加</span></div>
+              <ol id="rank-list" start="0"></ol>
+            </section>
+          </div>
+          <footer><button id="rank-confirm" type="button"></button></footer>
+        </div>
+      </dialog>
       <dialog id="settings-dialog" aria-labelledby="settings-title">
-        <div class="settings-heading"><div><span class="eyebrow">PREFERENCES</span><h2 id="settings-title">游戏设置</h2></div><button id="settings-close" type="button">返回游戏 · Esc</button></div>
+        <div class="settings-heading"><div><span class="eyebrow">PREFERENCES</span><h2 id="settings-title">游戏设置 <button type="button" id="settings-rank" aria-haspopup="dialog" title="选择进阶"></button></h2></div><button id="settings-close" type="button">返回游戏 · Esc</button></div>
         <form id="settings-form" onsubmit="return false">
           <fieldset><legend>画面与性能</legend>
             <label>渲染分辨率<select data-setting="resolution"><option value="native">自动 · 最高 2 倍像素</option><option value="1920x1080">1920 × 1080</option><option value="1600x900">1600 × 900</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></label>
@@ -244,7 +278,7 @@
       <section id="boss-hud" class="boss-hud" hidden aria-label="Boss战斗状态"><span id="boss-name"></span><div class="boss-health"><i id="boss-health-fill"></i></div></section>
       <img id="skill-activation-icon" class="skill-activation-icon" alt="" hidden>
       <dialog id="equipment-dialog" aria-labelledby="equipment-title">
-        <div class="settings-heading"><h2 id="equipment-title">装备</h2><button id="arena-customize" type="button" aria-haspopup="dialog">捏人</button><button id="equipment-close" type="button">关闭 · Esc</button></div>
+        <div class="settings-heading"><h2 id="equipment-title">装备</h2><div id="arena-rank" class="rank-selector" hidden></div><button id="arena-customize" type="button" aria-haspopup="dialog">更改形象</button><button id="equipment-close" type="button">关闭 · Esc</button></div>
         <div id="equipment-slots"></div>
         <div class="equipment-layout">
           <div class="assembly-workspace"><div class="assembly-surface"><div id="assembly-board" aria-label="装配台"></div><div id="assembly-pieces"></div></div><div id="assembly-status" role="status" aria-live="polite"></div></div>

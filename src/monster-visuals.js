@@ -2,6 +2,7 @@ import {retreatHopPose} from './enemy-move.js';
 import {skipActorShadows} from './actor-shadows.js';
 import {createFlames} from './flame-view.js';
 import {createRiggedEnemy,hasEnemyModel} from './enemy-models.js';
+import {breakTiming} from './mirror-circuit.js';
 import {createMonsterEffects} from './monster-effects.js';
 import * as THREE from 'three';
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
@@ -190,6 +191,21 @@ export function createMonsterVisuals(parent){
   }
   entry.animate(e,battle.enemyTime,prep,strike,recover,hop);
   if(entry.model && battle.enemyStats.model==='cinderWarden')entry.model.scale.setScalar(battle.enemyStats.visualScale);
+  const age=e.field?.brokenAt!=null?e.elapsed-e.field.brokenAt:-1;
+  const shock=age-breakTiming.shock;
+  let shockGlow=0;
+  if(shock>=0){
+   const tremor=1-smooth(shock/(breakTiming.drop-breakTiming.shock));
+   shockGlow=tremor*(.85+.15*Math.cos(shock*42));
+   root.rotation.z=tremor*.24*Math.cos(shock*68);
+   root.position.x+=tremor*.12*Math.sin(shock*68);
+   root.rotation.x=-.34*tremor+.38*smooth((age-breakTiming.drop)/.3);
+  }
+  const impact=battle.enemyTime-e.mantisCrashAt;
+  if(impact>=0&&impact<.28){
+   const squash=.31*(1-smooth(impact/.28));
+   root.scale.set(1+squash*.45,1-squash,1+squash*.45);
+  }
   for(const mat of entry.mats){
    if(mat.name.startsWith('CoalHeat')){
     const phase=Number(mat.name.slice(-1))*2.1;
@@ -198,7 +214,8 @@ export function createMonsterVisuals(parent){
     mat.emissiveIntensity=e.health>0?1.5+.52*Math.sin(t*2.6+phase)+.23*Math.sin(t*5.3-phase)+draft:0;
     continue;
    }
-   mat.emissive.set('#eee4b1');mat.emissiveIntensity=Math.min(.7,e.flash*4);}
+   mat.emissive.set(shockGlow?'#6ddfff':'#eee4b1');
+   mat.emissiveIntensity=shockGlow?shockGlow*.72:Math.min(.7,e.flash*4);}
   effects.get(entry.rigged?battle.enemyStats.model:battle.enemyStats.visual)
     .animate(e,battle.enemyTime,prep,strike,recover,entry.model,battle.rainZone);
   if(e.state==='dazed')root.rotation.z=.06*Math.sin(battle.enemyTime*9);

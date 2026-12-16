@@ -1,0 +1,178 @@
+.rank-selector:not([hidden]){
+ display:grid;grid-template-columns:38px minmax(0,1fr) 38px;align-items:stretch;
+ border:1px solid color-mix(in srgb,var(--rank-accent) 50%,#182527);border-radius:13px;
+ background:linear-gradient(105deg,#192932,#142028 52%,#192932);overflow:hidden;
+ color:#f2f0dd;box-sizing:border-box;
+}
+
+#equipment-dialog #arena-rank{flex:0 1 570px;min-width:0}
+#equipment-dialog #arena-rank[hidden]{display:none}
+/* Reserve the actual space left below the two-line arena selector. */
+#equipment-dialog.prebattle .equipment-layout{grid-template-rows:minmax(0,1fr)}
+#equipment-dialog.prebattle .assembly-workspace{container-type:size}
+#equipment-dialog.prebattle .assembly-surface{width:min(100%,max(100cqh - 29px,100px))}
+#equipment-dialog.prebattle .assembly-sidebar{overflow-y:auto}
+@media(max-height:650px){
+ #equipment-dialog.prebattle[open]{gap:6px;padding-block:10px}
+ #equipment-dialog.prebattle .assembly-sidebar{gap:6px}
+ #equipment-dialog.prebattle .assembly-actions{gap:5px}
+ #equipment-dialog.prebattle :is(#equipment-add,#equipment-clear){min-height:34px;padding:4px}
+}
+#equipment-dialog .rank-selector button{
+ margin:0;padding:3px;border:none;cursor:pointer;color:var(--rank-accent);font:600 28px/1 system-ui;
+ background:transparent;box-shadow:none;border-radius:0;min-width:0;
+}
+#equipment-dialog .rank-selector button:hover:enabled{background:#ffffff0d}
+#equipment-dialog .rank-selector button:disabled{opacity:.28;cursor:default}
+#equipment-dialog .rank-selector button:focus-visible{outline:2px solid var(--rank-accent);outline-offset:-3px}
+#equipment-dialog .rank-selector .rank-info{
+ font:14px/1.45 system-ui;border-inline:1px solid #e7e7dc25;padding:8px 10px;
+}
+.rank-overview{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+.rank-name{font-size:16px;letter-spacing:.04em}
+.rank-values{color:#f5e3b9;font-weight:600;font-variant-numeric:tabular-nums}
+.rank-pips{font-size:11px;letter-spacing:3px}
+.rank-more{color:#b1c7ce;font-size:12px}
+.rank-rule{display:block;font-size:13px;color:#d3dddc;margin-top:3px;text-wrap:balance}
+#arena-rank .rank-rule{color:var(--rank-accent);line-height:1.35}
+#arena-rank .rank-overview{gap:3px 10px}
+#arena-rank .rank-name{font-size:14px}
+#arena-rank .rank-values{font-size:13px}
+#settings-dialog #settings-rank{font-size:14px;vertical-align:middle;border-radius:6px;background:#244b45;color:#ffe7ac;padding:5px 11px;border:1px solid #427b70}
+#settings-dialog #settings-rank::after{content:"  ▾";color:#e3cf93}
+#settings-dialog #settings-rank:hover{background:#346458}
+#run-ascension{white-space:nowrap}
+@media(max-width:1080px){
+ #arena-rank .rank-pips{display:none}
+ #equipment-dialog #arena-customize{padding-inline:9px;white-space:nowrap}
+}
+@media(max-height:800px),(max-width:900px){
+ #run-class-detail[open]{height:min(94dvh,900px);width:min(92vw,1100px);gap:8px}
+ #run-class-detail footer{gap:6px;min-width:0}
+
+ .rank-overview{gap:2px 9px}
+ .rank-rule{font-size:12px}
+}
+@media(max-width:720px){
+ #equipment-dialog.prebattle>.settings-heading{flex-wrap:wrap;gap:6px}
+ #equipment-dialog #arena-rank{order:3;flex-basis:100%}
+ .rank-pips{display:none}
+ .rank-name,.rank-values{font-size:13px}
+ .rank-selector:not([hidden]){grid-template-columns:32px minmax(0,1fr) 32px}
+
+ #run-class-detail[open]{overflow:auto}
+}
+/* Full-screen selection, also opened above the arena or settings dialogs. */
+#rank-dialog{
+ position:fixed;inset:0;margin:0;border:none;padding:0;max-width:none;max-height:none;width:100%;height:100dvh;
+ background:radial-gradient(ellipse at 29% 41%,#30525447,transparent 48%),linear-gradient(#0b161eed,#111f29bb 55%,#06131bef),url('/images/run-start/class-studio.jpg') center/cover;
+ color:#fbf0d9;font-family:"Microsoft YaHei",system-ui,sans-serif;overflow:auto;overscroll-behavior:contain;
+}
+#rank-dialog::backdrop{background:#0e1922}
+.rank-screen{
+ min-height:100%;width:min(1180px,94%);margin:auto;display:grid;grid-template-rows:auto 1fr auto;
+ gap:clamp(14px,3vh,34px);padding:clamp(19px,4vh,44px) 0;align-items:center;
+}
+#rank-dialog button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+#rank-dialog button:focus-visible{outline:2px solid #ffe2a5;outline-offset:3px}
+.rank-screen header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+#rank-heading{
+ font:700 clamp(24px,3vw,36px)/1.3 "STSong","SimSun",serif;letter-spacing:.16em;text-align:center;
+ color:#ffe6ad;margin:0;display:flex;align-items:center;gap:24px;
+}
+#rank-heading::before,#rank-heading::after{content:"";width:min(13vw,160px);height:1px;background:linear-gradient(90deg,transparent,#ecce8c)}
+#rank-heading::after{transform:rotate(180deg)}
+#rank-dialog #rank-close{justify-self:start;background:#13232b8c;border:1px solid #d9bf896b;border-radius:5px;padding:9px 18px;font-size:15px}
+#rank-dialog #rank-close:hover{background:#30434b}
+.rank-layout{display:grid;grid-template-columns:minmax(0,.91fr) minmax(0,1.09fr);align-items:center;gap:clamp(22px,4vw,64px)}
+.rank-preview{text-align:center;position:relative}
+.rank-dial{display:flex;align-items:center;justify-content:center;gap:clamp(12px,2vw,29px)}
+.rank-seal{
+ width:clamp(165px,min(25vw,32vh),300px);aspect-ratio:260/220;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:url('./rank-seal.svg') center/contain no-repeat,radial-gradient(circle,color-mix(in srgb,var(--rank-accent) 20%,#0f1920),#10202a 43%,transparent 44%);
+ position:relative;isolation:isolate;
+}
+.rank-seal::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:50%;background:var(--rank-accent);opacity:.12;filter:blur(38px)}
+.rank-seal span{font-size:clamp(12px,1.7vh,17px);color:#efd5a4}
+#rank-number{font:normal clamp(50px,min(10vh,8.3vw),98px)/1 Georgia,serif;color:var(--rank-accent);text-shadow:0 2px 14px #0008}
+#rank-dialog .rank-dial button{
+ border:1px solid #c7b79288;width:46px;height:46px;line-height:1;display:grid;place-content:center;
+ background:#13232aa6;border-radius:50%;color:#ffe3a1;font:34px/1 Georgia,serif;padding:0 0 5px;
+}
+#rank-dialog .rank-dial button:hover:enabled{background:#dec28825;border-color:#eed192}
+#rank-dialog .rank-dial button:disabled{opacity:.25;cursor:default}
+#rank-title{font:700 clamp(30px,3.3vw,46px)/1.3 "STSong","SimSun",serif;letter-spacing:.14em;text-indent:.14em;margin:8px 0;color:var(--rank-accent)}
+#rank-summary{font-size:clamp(15px,1.35vw,19px);font-weight:600;color:#fff0c6;line-height:1.65;text-wrap:balance;margin:10px 0 clamp(14px,3vh,30px)}
+#rank-stats{display:flex;align-items:center;justify-content:space-evenly;font-size:15px;padding:14px 0;border-block:1px solid #d0be922f;color:#d0dcd9}
+#rank-stats div+div{border-left:1px solid #d0be924d}
+#rank-stats div{width:50%}
+#rank-stats b{margin-left:5px;font:600 22px Georgia,serif;color:#ffdb93}
+.rank-hint,#rank-scope{color:#b2c7ca;font-size:13px;line-height:1.5;margin:12px auto 0}
+#rank-scope{color:#ffdb93}
+.rank-rules{padding:clamp(16px,2.2vw,30px);border:1px solid #dbc18566;background:linear-gradient(145deg,#132631ee,#0e1d28f2);box-shadow:0 20px 65px #040c1438;border-radius:12px}
+.rank-legend{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 6px 12px}
+.rank-legend h3{margin:0;color:#f4dcab;font-size:19px;letter-spacing:.1em}
+.rank-legend span{color:#b5c5cb;font-size:13px}
+#rank-list{margin:0;padding:0;list-style:none}
+#rank-list li{border-top:1px solid #e7ebdf1c}
+#rank-dialog #rank-list button{
+ display:grid;grid-template-columns:29px 1fr 18px;align-items:center;gap:14px;padding:clamp(8px,1.35vh,15px) 11px;
+ width:100%;text-align:left;color:#b4c5cd;border:1px solid transparent;border-radius:6px;
+}
+#rank-dialog #rank-list button:hover{background-color:#ffffff0c}
+#rank-list b{font-size:16px;line-height:1.45;letter-spacing:.04em}
+.rank-description{display:block;color:#b0c0c9;font-size:14px;line-height:1.55;margin-top:2px}
+.rank-index{border:1px solid #869ba755;border-radius:50%;text-align:center;font:600 16px/27px system-ui,sans-serif}
+#rank-dialog #rank-list .applied{color:#f7dda7}
+#rank-dialog #rank-list [aria-pressed=true]{background:color-mix(in srgb,var(--rank-accent) 12%,transparent);border-color:color-mix(in srgb,var(--rank-accent) 70%,transparent);color:var(--rank-accent)}
+#rank-list [aria-pressed=true] .rank-index{background:var(--rank-accent);color:#102029}
+#rank-list [aria-pressed=true] .rank-description,#rank-list .applied .rank-description{color:#edf1ee}
+.rank-screen footer{text-align:center}
+#rank-dialog #rank-confirm{
+ min-width:min(290px,92%);padding:13px 26px;color:#2a231c;border:1px solid #ffe8b3;
+ background:linear-gradient(#f6dca4,#d9ae62);font-size:18px;letter-spacing:.06em;font-weight:bold;
+ box-shadow:inset 0 0 0 3px #bd914a,0 6px 20px #050d1755;border-radius:6px;
+}
+#rank-dialog #rank-confirm:hover{filter:brightness(1.1)}
+@media(max-height:780px),(max-width:1050px){
+ .rank-screen{gap:13px;padding:16px 0}
+ .rank-layout{gap:20px}
+ .rank-rules{padding:14px}
+ #rank-dialog #rank-list button{padding:7px 8px;gap:10px}
+ .rank-description{font-size:13px}
+ #rank-dialog #rank-confirm{padding:10px 24px}
+}
+@media(max-width:780px){
+ .rank-layout{grid-template-columns:1fr;gap:15px}
+ .rank-screen{width:min(96%,560px);padding-inline:6px}
+ #rank-heading::before,#rank-heading::after{display:none}
+ #rank-dialog #rank-close{padding:7px 10px}
+ .rank-seal{width:164px}
+ #rank-number{font-size:50px}
+ #rank-stats{padding:9px 0;font-size:13px}
+ #rank-stats b{font-size:18px}
+ #rank-summary{margin:6px 0 12px}
+ .rank-screen footer{position:sticky;bottom:0;padding:10px 0;background:linear-gradient(transparent,#0b1823 40%)}
+ #rank-dialog #rank-list button{grid-template-columns:27px 1fr 12px;gap:8px}
+ .rank-legend h3{font-size:16px}
+ .rank-rules{padding:12px 8px}
+}
+@media(min-width:781px) and (max-height:670px){
+ .rank-screen{padding:10px 0;gap:10px}
+ .rank-rules{padding:10px;max-height:calc(100dvh - 132px);overflow:auto;scrollbar-width:thin}
+ #rank-dialog #rank-list button{padding:5px 6px;gap:7px}
+ #rank-list b{font-size:15px}
+ .rank-legend{padding-bottom:6px}
+ #rank-summary{margin:6px 0 10px}
+ #rank-stats{padding:8px 0}
+ .rank-screen footer{position:sticky;bottom:6px}
+}
+@media(min-width:781px) and (max-height:520px){
+ .rank-seal{width:108px}
+ #rank-number{font-size:32px}
+ .rank-seal span{font-size:10px}
+ #rank-title{font-size:24px;margin:3px 0}
+ .rank-hint,#rank-scope{margin-top:4px}
+ #rank-stats b{font-size:17px}
+ #rank-dialog #rank-confirm{font-size:16px;padding:7px 24px}
+}

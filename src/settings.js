@@ -1,5 +1,6 @@
+import {rankOf} from './ascension.js';
 export const DEFAULT_BINDINGS=Object.freeze({KeyI:'KeyI',KeyE:'Digit2',Laugh:'KeyE',KeyH:'KeyR',KeyW:'KeyW',KeyS:'KeyS',KeyA:'KeyA',KeyD:'KeyD',ShiftLeft:'ShiftLeft',Space:'Space',Mouse0:'Mouse0',Mouse2:'Mouse2',Mouse1:'Digit1',KeyQ:'KeyQ',KeyF:'Digit3',KeyB:'KeyB',KeyR:'KeyH',Home:'Home',KeyC:'KeyC',KeyX:'KeyX',KeyK:'KeyK'});
-export const DEFAULT_SETTINGS=Object.freeze({nickname:'奶蛙',bindingRevision:3,musicVolume:.52,effectVolume:.72,muted:false,adaptiveArena:true,resolution:'native',camera:'medium',fps:'display',sensitivity:1,brightness:1.12,lightingQuality:'high',shadowQuality:'high',reflectionQuality:'high',postQuality:'high',waterQuality:'high',shake:true,ui:'simple',invert:false,hitboxes:false,bindings:DEFAULT_BINDINGS});
+export const DEFAULT_SETTINGS=Object.freeze({nickname:'奶蛙',ascension:0,bindingRevision:3,musicVolume:.52,effectVolume:.72,muted:false,adaptiveArena:true,resolution:'native',camera:'medium',fps:'display',sensitivity:1,brightness:1.12,lightingQuality:'high',shadowQuality:'high',reflectionQuality:'high',postQuality:'high',waterQuality:'high',shake:true,ui:'simple',invert:false,hitboxes:false,bindings:DEFAULT_BINDINGS});
 const labels={KeyW:'向前',KeyS:'向后',KeyA:'向左',KeyD:'向右',ShiftLeft:'跑步 / 点按闪避',Space:'跳跃',Mouse0:'攻击',Mouse2:'格挡',Mouse1:'金光技能',KeyQ:'锁定敌人',KeyF:'释放大招',KeyB:'眨眼',KeyR:'恢复站姿',Home:'重置练习场',KeyC:'蹲下',KeyX:'坐下',KeyK:'受击测试',KeyI:'装备面板',KeyE:'释放技能',Laugh:'主动大笑',KeyH:'使用血瓶'};
 export const keyLabel=code=>({Mouse0:'鼠标左键',Mouse1:'鼠标中键',Mouse2:'鼠标右键',Space:'空格',ShiftLeft:'Shift',ShiftRight:'右 Shift',Home:'Home'}[code]??code.replace(/^Key|^Digit/,''));
 export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMusic=()=>{},onOpen=()=>{},onClose=()=>{}}={}) {
@@ -22,6 +23,7 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
   }}catch{}
   const nickname=value=>Array.from(typeof value==='string'?value.trim().replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,''):'').slice(0,12).join('').trim()||DEFAULT_SETTINGS.nickname;
   values.nickname=nickname(values.nickname);
+  values.ascension=rankOf(values.ascension,0);
   function showNickname(){
     for(const id of ['home-nickname','run-nickname']){
       const label=doc.getElementById?.(id);
@@ -57,6 +59,16 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
     return code==='ShiftRight'&&values.bindings.ShiftLeft==='ShiftLeft'&&actionsFor('ShiftLeft').length===1?'ShiftRight':null;
   };
   const api={get values(){return values;},get opened(){return opened;},resolve,
+    setAscension(rank){
+      values.ascension=rankOf(rank,0);
+      save(()=>{});
+    },
+    setNickname(value){
+      values.nickname=nickname(value);
+      const input=doc.getElementById?.('player-nickname');
+      if(input)input.value=values.nickname;
+      save(showNickname);
+    },
     open(){if(!panel||opened)return;opened=true;onOpen();panel.showModal();},
     close(){if(!opened)return;opened=false;capture=null;panel.close();onClose();},
   };
@@ -89,6 +101,7 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
   win.addEventListener('keydown',event=>{
     const modal=event.target?.closest?.('dialog[open]')??doc.querySelector?.('dialog[open]');
     if(modal?.open&&modal!==panel)return;
+    if(!modal&&event.target?.closest?.('#run-class-screen'))return;
     if(capture)return rebind(event.code,event);
     if(event.target?.id==='player-nickname'){
       if(event.isComposing)return;
@@ -117,14 +130,13 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
     const control=event.target,field=control.dataset.setting;
     if(!field)return;
     if(field==='nickname'){
-      control.value=values.nickname=nickname(control.value);
-      save(showNickname);
+      api.setNickname(control.value);
       return;
     }
     values[field]=control.type==='checkbox'?control.checked:control.type==='range'?Number(control.value):control.value;
     save(field==='muted'||volumes.includes(field)?applyAudio:apply);
   });
-  doc.getElementById('settings-reset').addEventListener('click',()=>{values={...DEFAULT_SETTINGS,nickname:values.nickname,bindings:{...DEFAULT_BINDINGS}};capture=null;sync();save();message.textContent='已恢复默认设置';});
+  doc.getElementById('settings-reset').addEventListener('click',()=>{values={...DEFAULT_SETTINGS,nickname:values.nickname,ascension:values.ascension,bindings:{...DEFAULT_BINDINGS}};capture=null;sync();save();message.textContent='已恢复默认设置';});
   doc.getElementById('settings-fullscreen').addEventListener('click',async()=>{
     try{
       if(win.naiwaWindow){

@@ -1,3 +1,4 @@
+import {createRankControls} from './ascension-ui.js';
 import {createGameAudio} from './game-audio.js';
 import {createJourneyStage} from './journey-stage.js';
 import {arenaResolution} from './arena-resolution.js';
@@ -65,7 +66,7 @@ import {createDeveloperSettings} from './developer-settings.js';
 
 const canvas = document.querySelector('#scene');
 const scene = new THREE.Scene();
-import {nearestMirror,turnMirror} from './mirror-circuit.js';
+import {nearestMirror,turnMirror,breakTiming} from './mirror-circuit.js';
 const mirrorPrompt=document.createElement('div');
 mirrorPrompt.className='interaction-prompt';mirrorPrompt.hidden=true;
 mirrorPrompt.textContent='按 E 旋转镜子';document.getElementById('app').append(mirrorPrompt);
@@ -105,7 +106,7 @@ scene.add(grid);
 const player = new THREE.Group();
 player.userData.cameraOcclusion=false;
 scene.add(player);
-let professionAppearance,journey,showCharacter;
+let professionAppearance,journey,wardrobe;
 function closeStage(){
  if(!journey?.state)return;
  journey.close();
@@ -324,17 +325,26 @@ const settings=createSettings(document,window,{
     if(panel)panel.style.display=mode==='none'?'none':'';
     resize(values);
   },
-  onOpen(){exitActiveLaugh();clearInput();menuOpenedAt=performance.now()/1000;},
+  onOpen(){
+    ranks.showPreference(runGame?.run?.ascension??(inPractice?battle.ascension:null));
+    exitActiveLaugh();clearInput();menuOpenedAt=performance.now()/1000;},
   onClose(){
     resumeMenuTimers();
   },
 });
 let runGame;
+const ranks=createRankControls(document,settings,rank=>{
+  battle.ascension=rank;
+  battle.player.potions=battle.potionCapacity;
+  equipmentMenu.refresh();
+});
 const equipmentMenu=createEquipmentMenu(document,window,{
   characterRows:()=>characterPanelRows(battle),
   equip:loadout=>{battle.applyEquipment(loadout);battleHUD.update(battle);},
   canOpen:()=>!inPractice||battle.encounter.kind==='training'||Boolean(runGame?.run?.aftermath),
-  onOpen(){attackInputsHeld.clear();if(battle.counterCharge)cancelHeldCounterCharge();keys.clear();shiftTap.reset();blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});pointerX=undefined;menuOpenedAt=performance.now()/1000;},
+  onOpen(){
+    document.getElementById('arena-rank').hidden=Boolean(runGame?.run)||!document.getElementById('equipment-dialog').classList.contains('prebattle');
+    attackInputsHeld.clear();if(battle.counterCharge)cancelHeldCounterCharge();keys.clear();shiftTap.reset();blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});pointerX=undefined;menuOpenedAt=performance.now()/1000;},
   onClose(){resumeMenuTimers();runGame?.refreshEvent();restSite.refresh();},
 });
 function resumeMenuTimers(){
@@ -371,7 +381,7 @@ function enterArena(mode='practice',{run=false,floor=0}={}){
   cameraOcclusion.clear();combatCamera.reset();
   const mapRun=run?runGame?.run:null;
   const modifiers=mapRun?.playerModifiers??{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0};
-  settings.close();battle.reset(mode,{floor,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??null,runTalents:mapRun?.talents??null});
+  settings.close();battle.reset(mode,{floor,ascension:settings.values.ascension,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??null,runTalents:mapRun?.talents??null});
   if(mapRun)for(const enemy of battle.enemies)enemy.seed=deriveSeed(mapRun.seedFor('enemy-ai'),enemy.id);
   blinkRandom=mapRun?seededRandom(mapRun.seedFor('blink')):Math.random;
   blinkCountdown=nextBlinkDelay(blinkRandom);
@@ -391,6 +401,7 @@ function prepareTutorialMove(id){
   if(id==='DodgeBackflip'||id==='DodgeSide')characterState.begin('TutorialDirection');
 }
 const tutorial=createTutorial(document,{
+  ascension:()=>battle.ascension,
   bindings:()=>settings.values.bindings,
   prepareAssembly:()=>{equipmentMenu.startRun();prepareTutorialBoard('rage');equipmentMenu.grant('armor-light');equipmentMenu.grant('fist-guard',{shapeId:'blue-double-hinge'});equipmentMenu.grant('charm-thread');equipmentMenu.grant('fistwind');prepareTutorialBoard('fistwind');for(const id of ['longarm','drain','shield','focus'])equipmentMenu.grant(id);equipmentMenu.open();},
   closeAssembly:()=>equipmentMenu.close(),prepareSkill:()=>{
@@ -402,7 +413,11 @@ const tutorial=createTutorial(document,{
 document.getElementById('home-tutorial')?.addEventListener('click',()=>tutorialDirectory?.showModal());
 document.getElementById('tutorial-directory-close')?.addEventListener('click',()=>tutorialDirectory?.close());
 for(const section of TUTORIAL_SECTIONS)document.getElementById(`tutorial-${section.id}`)?.addEventListener('click',()=>{tutorialDirectory.close();equipmentMenu.startRun();enterArena();tutorial.start(tutorialState(),section.id);});
-const arenaMenu=createArenaMenu(document,{select:mode=>{equipmentMenu.sandbox({maxLevel:true});equipmentMenu.open({beforeBattle:true,onStart:()=>enterArena(mode)});}});
+const arenaMenu=createArenaMenu(document,{select:mode=>{
+  equipmentMenu.sandbox({maxLevel:true});
+  battle.reset('practice',{ascension:settings.values.ascension,floor:0});
+  equipmentMenu.open({beforeBattle:true,onStart:()=>enterArena(mode)});
+}});
 let finishArtisan;
 const artisanWorkshop=createHingeWorkshop(document,{equipment:()=>equipmentMenu,finish:()=>finishArtisan?.(),dialogId:'artisan-workshop'});
 const shopWorkshop=createHingeWorkshop(document,{equipment:()=>equipmentMenu,dialogId:'shop-workshop'});
@@ -414,6 +429,7 @@ const runSave=createRunSaveStore({
 });
 function reportSaveError(){window.alert('无法保存远征进度，请检查本地存储是否可用。');}
 runGame=createRunUI(document,{
+  preferredRank:()=>settings.values.ascension,
   saveStore:runSave,
   getAssembly:()=>equipmentMenu.assembly,
   onSaveError:reportSaveError,
@@ -518,26 +534,26 @@ const customGameError=document.getElementById('custom-game-error');
 const runStart=createRunStartUI(document,{
   onPreview:gameAudio.entrance,
   onConfirm:gameAudio.entrance,
+  customize:(id,done)=>wardrobe.editLook(id,done),
   offer({back,...options}){
    const next=()=>showStage({...options,type:'boon',back:()=>{closeStage();document.getElementById('app').classList.add('on-home');back();}});
-   if(showCharacter)showCharacter(options.ultimate,next,document.getElementById('run-class-detail-title').textContent);
-   else next();
+   wardrobe.reveal(options.ultimate,next,document.getElementById('run-class-detail-title').textContent);
   },
   start(seed,setup){
     if(!loaded||runSave.read()){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
-    runGame.start(seed,setup);
+    runGame.start(seed,{...setup,ascension:settings.values.ascension});
   },
-  back(){
-    homeScreen.hidden=false;
-    if(runSave.read()){updateHomeRunButtons();homeContinue.focus();return;}
-    newGameDialog.showModal();
-  },
+  back:seed=>openRunStart(seed),
 });
 function openRunStart(seed){
   if(!runStart)return;
   newGameDialog.close();
   homeScreen.hidden=true;
-  runStart.open(seed);
+  ranks.chooseForRun(()=>runStart.open(seed),()=>{
+    homeScreen.hidden=false;
+    if(runSave.read()){updateHomeRunButtons();homeContinue.focus();return;}
+    newGameDialog.showModal();
+  });
 }
 function updateHomeRunButtons(){
   const hasSave=Boolean(runSave.read());
@@ -725,7 +741,16 @@ function dispatchBinding(event,down,physical) {
   if(settings.opened||equipmentMenu.opened||!inPractice)return;
   if(physical==='KeyE'&&down){
     const mirror=nearestMirror(battle.enemy,player.position);
-    if(mirror){if(!event.repeat){turnMirror(battle.enemy,mirror);gameAudio.sound('loot',.4,1.15);}event.preventDefault();return;}
+    if(mirror){
+      if(!event.repeat){
+        turnMirror(battle.enemy,mirror);
+        if(battle.enemy.field.solved){
+          gameAudio.sound('thunder',.55,1.24);
+          gameAudio.sound('shatter',.56,1.35);
+        }else gameAudio.sound('loot',.4,1.15);
+      }
+      event.preventDefault();return;
+    }
   }
   const aftermath=runGame?.run?.aftermath;
   if(aftermath){
@@ -1333,7 +1358,7 @@ function updateLocomotion(input,dt) {
   const stonePlatform=arenaView.stonePlatform;
   const wading=!activeJump&&stonePlatform.visible&&
     stonePlatform.userData.hasWaterAt(player.position.x,player.position.z,battle.enemyTime);
-  const moveScale=wading?MOVEMENT.waterSpeedScale:1;
+  const moveScale=wading?MOVEMENT.waterSpeedScale:battle.mirrorMoveScale;
   const obstacle=victoryScene.obstacle;
   const obstacles=obstacle?[...battle.movementObstacles,obstacle]:battle.movementObstacles;
   const travel=moveActorMotion(player.position,{x:player.position.x+step.dx*moveScale,z:player.position.z+step.dz*moveScale},obstacles,PLAYER_STATS.radius);
@@ -1356,7 +1381,7 @@ function updateLocomotion(input,dt) {
       const changed=currentAction!==actions[name];
       switchAction(name);
       if (isGait(name)) {
-        const rate=locomotionRate(name,velocity)*moveScale;
+        const rate=locomotionRate(name,velocity)*Math.min(1.36,moveScale);
         const previous=currentAction.getEffectiveTimeScale();
         currentAction.setEffectiveTimeScale(changed ? rate : rate+(previous-rate)*Math.exp(-ANIMATION.rateResponse*dt));
       }
@@ -1400,13 +1425,20 @@ function updateCamera(dt=0) {
   if(victoryScene.showingExit)cameraPose.target.y+=.15*orbit.distance;
   const {position,target} = combatCamera.update(cameraPose,orbit,player.position,focusEnemy,dt);
   if(focusEnemy?.field){
-    const blend=THREE.MathUtils.smoothstep(focusEnemy.height,0,5.8);
+    const broken=focusEnemy.field.brokenAt;
+    const age=focusEnemy.elapsed-broken;
+    // Ease the camera back before the plunge so the fall reads against the arena.
+    const blend=broken==null?THREE.MathUtils.smoothstep(focusEnemy.height,0,5.8):
+      1-THREE.MathUtils.smoothstep(age,breakTiming.shock+.12,breakTiming.land);
     const x=player.position.x*.49,z=player.position.z*.49;
     const distance=13+Math.hypot(x,z)*.43;
     position.x+=(x-Math.sin(orbit.yaw)*distance-position.x)*blend;
     position.z+=(z-Math.cos(orbit.yaw)*distance-position.z)*blend;
     position.y+=(16+Math.hypot(x,z)*.86-position.y)*blend;
-    target.x+=(x-target.x)*blend;target.z+=(z-target.z)*blend;target.y+=(2.25-target.y)*blend;
+    target.x+=(x-target.x)*blend;target.z+=(z-target.z)*blend;
+    const lift=broken==null?0:THREE.MathUtils.smoothstep(age,0,.23)*(1-THREE.MathUtils.smoothstep(age,breakTiming.drop-.1,breakTiming.land));
+    target.y+=(2.25+lift*1.8-target.y)*blend;
+    if(broken!=null)target.y+=1.8*(1-blend)*focusEnemy.height/5.8;
   }
   const shake=settings.values.shake?impactFeedback.sample():{x:0,y:0,z:0,pitch:0,roll:0};
   camera.position.set(position.x+shake.x,position.y+shake.y,position.z+shake.z);
@@ -1747,7 +1779,7 @@ async function loadPlayer() {
     renderer.render(scene,camera);
     await waitForStartupGpu(renderer);
     showStartupProgress(100,'加载完成');
-    showCharacter=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound,applyFace);
+    wardrobe=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound,applyFace,settings);
     loaded = true;
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
     const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;

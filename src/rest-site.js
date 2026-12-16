@@ -69,7 +69,7 @@ export function createRestSite(doc,{equipment=()=>null}={}){
   for(const action of REST_ACTIONS){
    if((order==='forge'&&action.id==='restock')||(order==='restock'&&action.id!=='restock'))continue;
    const button=doc.createElement('button');button.type='button';button.textContent=action.label;
-   if(action.id==='restock')button.textContent=`休息（补充 ${battle.restPotionGain} 瓶血瓶）`;
+   if(action.id==='restock')button.textContent=`休息（回满生命，补充 ${battle.restPotionGain} 瓶血瓶）`;
    if(action.id==='equipment')button.disabled=!workshop.canOpen('upgrade');
    if(order==='forge'&&action.id==='upgrade')button.disabled=!equipment()?.upgradeChoices().some(choice=>choice.level<choice.maxLevel);
    if(completed.has(action.id)){button.disabled=true;button.textContent+='（已完成）';}
@@ -77,6 +77,7 @@ export function createRestSite(doc,{equipment=()=>null}={}){
     if(!opened||button.disabled)return;
     if(action.id==='upgrade'){chooseUpgrade();return;}
     if(action.id==='equipment'){workshop.open();return;}
+    battle.player.health=battle.maxHealth;
     battle.refillPotions();updateCount();complete('restock');
    });
    options.append(button);

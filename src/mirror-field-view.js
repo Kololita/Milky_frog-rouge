@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {arcRibbon} from './arc-effects.js';
-import {normal} from './mirror-circuit.js';
+import {shieldBreak} from './induction-discharge.js';
+import {normal,maxMirrors} from './mirror-circuit.js';
 
 function mirror(){
  const base=new T.Group(),panel=new T.Group();
@@ -26,7 +27,7 @@ function mirror(){
 }
 export function mirrorField(root){
  const group=new T.Group();root.add(group);group.visible=false;
- const mirrors=Array.from({length:8},mirror);
+ const mirrors=Array.from({length:maxMirrors},mirror);
  for(const {base} of mirrors)group.add(base);
  const orb=new T.Mesh(new T.SphereGeometry(1.72,40,24),new T.ShaderMaterial({
   transparent:true,depthWrite:false,blending:T.AdditiveBlending,
@@ -34,6 +35,7 @@ export function mirrorField(root){
   fragmentShader:`varying float rim;void main(){gl_FragColor=vec4(.14,.57,1.,.16+pow(rim,2.)*1.85);}`
  }));
  group.add(orb);
+ const discharge=shieldBreak(group);
  const red=arcRibbon(group,12,null,.02),core=arcRibbon(group,12,null,.1),blue=arcRibbon(group,512,null,.43);
  const path=new Float32Array(72),arcs=new Float32Array(3072);
  const emitter=new T.Mesh(new T.SphereGeometry(.31,16,12),new T.MeshBasicMaterial({color:0xff281c}));
@@ -49,16 +51,13 @@ export function mirrorField(root){
    base.position.set(m.x,(raised-1)*2.65,m.z);
    base.rotation.y=Math.atan2(nx,nz);panel.rotation.x=m.center?-Math.PI/4:0;
   });
-  blue.visible=orb.visible=active;
+  const age=active?-1:e.elapsed-f.brokenAt;
+  discharge(age);
+  blue.visible=active;
+  orb.visible=active||age<.22;
+  orb.position.set(e.x,e.height+.92,e.z);
   red.visible=core.visible=emitter.visible=active&&raised>=1;
-  if(!active){
-   const flash=1-(e.elapsed-f.brokenAt)/.21;
-   if(flash>0){
-    path.set([0,1.1,0,0,6.72,0]);
-    core.userData.draw(path,1,0xff4030,.27,flash);
-   }
-   return;
-  }
+  if(!active)return;
   if(red.visible){
    emitter.position.set(f.points[0].x,1.1,f.points[0].z);
    for(let i=1;i<f.points.length;i++){
@@ -68,7 +67,7 @@ export function mirrorField(root){
    red.userData.draw(path,f.points.length-1,0xff0000,.22,1.35);
    core.userData.draw(path,f.points.length-1,0xff0900,.057,1);
   }
-  const c=orb.position.set(e.x,e.height+.92,e.z);
+  const c=orb.position;
   let n=0;
   for(let i=0;i<16;i++){
    const a=i*Math.PI/8;

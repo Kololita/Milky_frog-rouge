@@ -137,10 +137,10 @@ export function createGuardEffect(scene) {
       for(const event of events) {
         if(event.type==='energyInterrupted'){age=Infinity;perfect=false;}
         if(event.type!=='blocked')continue;
-        age=0;perfect=event.grade==='perfect';goldReward=perfect&&event.counterReady!==false;
+        age=0;perfect=event.grade==='perfect';goldReward=event.counterReady??perfect;
         const color=perfect?GUARD_EFFECT.gold:GUARD_EFFECT.silver;
         faceMaterial.color.set(color);rimMaterial.color.set(color);
-        if(perfect){
+        if(goldReward){
           pointUniforms.uOrigin.value.copy(handPosition).addScaledVector(forward,GUARD_EFFECT.forwardOffset);
           pointUniforms.uHeading.value=heading;
         }

@@ -96,15 +96,16 @@ export function readLooks(storage,options){
     if(Number.isInteger(data?.active)&&profiles[data.active])active=data.active;
     else active=Math.max(0,profiles.findIndex(Boolean));
   }catch{}
-  if(!profiles[active]){
+  const hasLook=Boolean(profiles[active]);
+  if(!hasLook){
     let clothes=null;
     try{clothes=outfit(options,JSON.parse(storage.getItem(storageKey)));}catch{}
     profiles[active]={face:faceValues(),clothes};
   }
-  return {profiles,active};
+  return {profiles,active,hasLook};
 }
 
-export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},applyFace=()=>{}){
+export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},applyFace=()=>{},settings){
   const el=id=>doc.getElementById(id);
   const open=el('home-wardrobe'),panel=el('wardrobe');
   if(!panel||!open)return;
@@ -116,7 +117,8 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     if(storage.setItem(key,JSON.stringify(value))===false)throw new Error('Storage unavailable');
   }
   let book=readLooks(storage,options),outfits=readOutfits(storage,options);
-  let trial,face,tab,angle,drag,raf=0,zoom,editingFace,slot,drafts,profession,entry;
+  let trial,face,tab,angle,drag,raf=0,zoom,editingFace,slot,drafts,profession,startBattle;
+  const useProfession=el('profession-outfit');
   const saved=()=>book.profiles[book.active];
   function restore(){
     appearance.wear(saved().clothes);applyFace(saved().face);
@@ -157,7 +159,7 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     if(slot!=null)drafts[slot]={face,clothes:trial};
     slot=i;
     const source=drafts[i]??book.profiles[i]??saved();
-    face={...source.face};trial=source.clothes;
+    face={...source.face};trial=startBattle&&!book.hasLook&&!drafts[i]?null:source.clothes;
     sync();
   }
   book.profiles.forEach((_,i)=>{
@@ -175,9 +177,10 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     el('face-tools').hidden=el('face-reset').hidden=!isFace;
     el('outfit-library').hidden=isFace;
     if(!isFace)refreshOutfits();
-    tabs.hidden=list.hidden=isFace;
+    useProfession.hidden=tabs.hidden=list.hidden=isFace;
     setZoom(isFace);sync();
   }
+  useProfession.onclick=()=>{trial=null;sync();};
   el('edit-face').onclick=()=>setMode(true);
   el('edit-clothes').onclick=()=>setMode(false);
   el('face-reset').onclick=()=>{face=faceValues();sync();};
@@ -233,7 +236,8 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
       cell.firstElementChild.setAttribute('aria-pressed',String(Boolean(outfits[i])&&parts.every(k=>wearing[k]===outfits[i][k])));
     });
     const id=selectedSet();
-    el('wardrobe-name').textContent=id==='auto'?'跟随职业':id==='none'?'原貌':catalog[id]?.[0]??'自由搭配';
+    useProfession.setAttribute('aria-pressed',String(!trial));
+    el('wardrobe-name').textContent=id==='auto'?(catalog[profession]?.[0]??'职业穿搭'):id==='none'?'原貌':catalog[id]?.[0]??'自由搭配';
     [...el('look-slots').children].forEach((button,i)=>{
       button.textContent=book.profiles[i]?'形象 '+(i+1)+(i===book.active?' · 使用中':''):'＋ 新形象 '+(i+1);
       button.setAttribute('aria-pressed',String(i===slot));
@@ -241,7 +245,7 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     for(const [key,{input,value}] of ranges)input.value=value.textContent=face[key];
     for(const {key,i,b} of colors)b.setAttribute('aria-pressed',String(face[key]===i));
     note.textContent=editingFace?'保存当前形象的脸部与穿搭，其他形象保持不变。':
-      trial?'自由穿搭会沿用到所有职业。':profession?'正在预览所选职业的穿搭。':'穿搭跟随职业，预览以听雨套装为例。';
+      trial?'自由穿搭会沿用到所有职业。':profession?'正在预览所选职业的穿搭。':'开战时使用所选职业的套装，这里以听雨为例。';
     for(const button of list.children){
       const active=tab==='set'?id:(trial??fallback())[tab]??'none';
       button.setAttribute('aria-pressed',String(button.dataset.id===active));
@@ -252,17 +256,17 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     tab=key;
     for(const b of tabs.children)b.setAttribute('aria-pressed',String(key===b.dataset.slot));
     list.replaceChildren();
-    const ids=key==='set'?['auto','none',...Object.keys(catalog)]:['none',...options[key]];
+    const ids=key==='set'?['none',...Object.keys(catalog)]:['none',...options[key]];
     for(const id of ids){
       const button=doc.createElement('button');
       button.type='button';button.dataset.id=id;
       const colors=catalog[id],label=key==='set'?colors?.[0]:colors?.[3+parts.indexOf(key)];
-      button.textContent=id==='auto'?'跟随职业':id==='none'?(key==='set'?'原貌':'不穿戴'):label;
+      button.textContent=id==='none'?(key==='set'?'原貌':'不穿戴'):label;
       if(colors){
         button.style.setProperty('--base',colors[1]);button.style.setProperty('--trim',colors[2]);
       }
       button.onclick=()=>{
-        if(key==='set')trial=id==='auto'?null:suit(options,id);
+        if(key==='set')trial=suit(options,id);
         else trial={...(trial??fallback()),[key]:id==='none'?null:id};
         sync();
       };
@@ -274,26 +278,35 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     const b=doc.createElement('button');
     b.type='button';b.dataset.slot=id;b.textContent=title;b.onclick=()=>switchTab(id);tabs.append(b);
   }
+  const nickname=el('look-nickname');
+  nickname.addEventListener('keydown',event=>{
+    event.stopPropagation();
+    if(event.key==='Enter'&&!event.isComposing)nickname.blur();
+  });
   open.disabled=false;
-  function editLook(source){
-    entry=source;
-    profession=source==='class'?el('run-class-detail').dataset.profession:null;
+  function editLook(id=null,onStart=null){
+    profession=id;startBattle=onStart;
+    nickname.value=settings.values.nickname;
+    el('wardrobe-cancel').hidden=Boolean(onStart);
+    el('wardrobe-save').textContent=onStart?'开始战斗':'保存并使用';
+    el('wardrobe-title').textContent=onStart?el('run-class-detail-title').textContent+' · 我的形象':'我的形象';
     drafts=[];slot=null;angle=0;editingFace=true;
     panel.showModal();chooseSlot(book.active);switchTab('set');setMode(true);
     panel.scrollTop=0;
   }
-  open.onclick=()=>editLook('home');
-  el('class-customize').onclick=()=>editLook('class');
-  el('arena-customize').onclick=()=>editLook('arena');
+  open.onclick=el('arena-customize').onclick=()=>editLook();
   el('wardrobe-cancel').onclick=()=>panel.close();
   el('wardrobe-save').onclick=()=>{
+    if(!panel.open)return;
     const next={active:slot,profiles:book.profiles.slice()};
     next.profiles[slot]={face:{...face},clothes:trial};
     try{save(lookKey,next);}
     catch{note.textContent='未能保存，请检查本地存储权限。';return;}
-    book=next;restore();panel.close();
+    if(nickname.value!==settings.values.nickname)settings.setNickname(nickname.value);
+    book={...next,hasLook:true};restore();panel.close();
     // The profession confirmation already plays the turntable once.
-    if(entry!=='class')reveal(selectedSet()??'custom',null,'形象 '+(slot+1));
+    if(startBattle)startBattle();
+    else reveal(selectedSet()??'custom',null,'形象 '+(slot+1));
   };
   panel.addEventListener('close',()=>{drag=null;restore();});
   el('wardrobe-turn').onclick=()=>{angle+=Math.PI;draw();};
@@ -359,7 +372,7 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     showcase.showModal();
     request=win.requestAnimationFrame(render);
   }
-  return reveal;
+  return {reveal,editLook};
 }
 
 function drawReveal(ctx,time,glow,reduce,accent,progress){

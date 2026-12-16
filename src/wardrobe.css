@@ -57,8 +57,9 @@
 #wardrobe [hidden],#equipment-dialog:not(.prebattle) #arena-customize{display:none!important}
 #equipment-dialog #arena-customize{background:#284e48;color:#ffecba;padding:7px 22px}
 .class-buttons{display:flex;align-items:center;justify-content:center;gap:12px}
-#class-customize{background:#11252966;border:1px solid #e8ca8080;color:#f9dfaa;font:inherit;border-radius:9px;padding:10px 22px;cursor:pointer}
-#class-customize:hover{background:#e8ca8026}
+#wardrobe #profession-outfit{margin:0 0 8px;padding:8px 12px;border:1px solid #c4b58f;background:#fffaf0;font-size:15px}
+#wardrobe #profession-outfit[aria-pressed=true]{background:#24584f;color:#fff9df;border-color:#24584f}
+#profession-outfit[aria-pressed=true]::before{content:"✓ ";font-weight:bold}
 #wardrobe .wardrobe-body{min-width:0}
 #wardrobe #wardrobe-zoom{border:1px solid #d8be817a;color:#ffe1a4;margin-left:6px}
 #wardrobe #look-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 20px}
@@ -67,7 +68,11 @@
 #wardrobe .look-modes{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #d7c9a8}
 #wardrobe .look-modes button{font-size:16px;letter-spacing:.14em;border-radius:8px 8px 0 0}
 #wardrobe .look-modes [aria-pressed=true]{background:#eee1bd;box-shadow:inset 0 -3px #24584f;font-weight:700}
-#face-tools{padding-top:14px}
+#face-tools{padding-top:12px}
+.look-nickname{display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:8px;align-items:center;margin-bottom:5px;font-size:14px}
+#look-nickname{min-width:0;width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #c7bd9f;border-radius:7px;background:#fffaf0;color:#234d43;font:inherit}
+#look-nickname:focus{outline:2px solid #307a68;outline-offset:1px}
+#look-name-tip{color:#5c675d;font-size:12px}
 #face-ranges label,.palette{display:grid;grid-template-columns:5em 1fr;align-items:center;min-height:42px;gap:8px;font-size:14px}
 #face-ranges label{grid-template-columns:5em 1fr 2.6em}
 #face-ranges input{min-width:0;width:100%;accent-color:#246357;cursor:pointer}

@@ -49,7 +49,7 @@ const classSummaries={
 export const runClasses=()=>EQUIPMENT.filter(item=>item.slot==='ultimate'&&ASSEMBLY_BOARDS.has(item.id)&&professionFor(item.id))
  .sort((a,b)=>(classRank.get(a.id)??classRank.size)-(classRank.get(b.id)??classRank.size));
 
-export function createRunStartUI(doc,{start,back,offer,onPreview=()=>{},onConfirm=()=>{}}){
+export function createRunStartUI(doc,{start,back,offer,customize=(id,done)=>done(),onPreview=()=>{},onConfirm=()=>{}}){
  const get=id=>doc.getElementById(id);
  const classScreen=get('run-class-screen');
  if(!classScreen)return null;
@@ -134,7 +134,7 @@ export function createRunStartUI(doc,{start,back,offer,onPreview=()=>{},onConfir
  }
  function leave(){
   classScreen.hidden=true;
-  back();
+  back(seed);
  }
  get('run-class-back').addEventListener('click',leave);
  classScreen.addEventListener('keydown',event=>{
@@ -143,13 +143,15 @@ export function createRunStartUI(doc,{start,back,offer,onPreview=()=>{},onConfir
  get('run-class-detail-close').addEventListener('click',()=>detail.close());
  get('run-class-detail-confirm').addEventListener('click',()=>{
   if(classScreen.hidden||!detail.open||!pendingClass)return;
-  ultimate=pendingClass;
-  onConfirm(ultimate);
-  assemblyAttribute=attributeSelect?.value||'health';
-  detail.close();
-  classScreen.hidden=true;
-  offer({ultimate,seed,options:rollRunBoons(seed),back:showClasses,
-   choose:option=>start(seed,{ultimate,boon:option.id,assemblyAttribute})});
+  onConfirm(pendingClass);
+  customize(pendingClass,()=>{
+   ultimate=pendingClass;
+   assemblyAttribute=attributeSelect?.value||'health';
+   detail.close();
+   classScreen.hidden=true;
+   offer({ultimate,seed,options:rollRunBoons(seed),back:showClasses,
+    choose:option=>start(seed,{ultimate,boon:option.id,assemblyAttribute})});
+  });
  });
  return {open(mapSeed){
   seed=mapSeed??newMapSeed();

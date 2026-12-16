@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {TargetLock} from '../src/world-camera.js';
 import {Battle} from '../src/battle.js';
 import {routes,layout,shuffled,trace,nearestMirror,turnMirror} from '../src/mirror-circuit.js';
 import {groundFold} from '../src/induction.js';
@@ -9,18 +10,37 @@ assert.equal(routes.length,25);
 assert.equal(new Set(routes.map(JSON.stringify.bind(JSON))).size,25);
 for(let i=0;i<25;i++){
  const solution=layout(i);
- assert(solution.length<=8);
- assert(trace(solution).solved);
+ assert.equal(solution.length,[4,5,6,5,6][i%5]);
+ const beam=trace(solution);
+ assert(beam.solved);
+ assert.deepEqual(beam.points.slice(1),solution);
+ const {x,z}=solution[0].source;
+ assert(Math.abs(Math.hypot(x,z)-17.78)<1e-8);
+ const tower=Math.atan2(x,z)*8/Math.PI;
+ assert(Math.abs(tower-Math.round(tower))<1e-8);
+ for(const m of solution){
+  assert(m.turn>=0&&m.turn<4);
+  assert(Math.hypot(m.x,m.z)<15);
+  for(const n of solution)if(n!==m)assert(Math.hypot(m.x-n.x,m.z-n.z)>3.24);
+ }
  for(let j=0;j<3;j++){
   const f=shuffled(()=> (i+(j+.5)/3)/25);
   assert.equal(f.index,i);assert(!f.solved);
   assert(f.mirrors.every((m,k)=>m.turn!==solution[k].turn));
+  const e={field:f,elapsed:2};
+  for(const [k,m] of f.mirrors.entries()){
+   const turns=(solution[k].turn-m.turn+4)%4;
+   for(let t=0;t<turns;t++)turnMirror(e,m);
+  }
+  assert.equal(f.brokenAt,2);
  }
 }
 const pose={x:0,z:0,height:0,heading:0,invulnerable:true};
 for(const fps of [30,60,144]){
  const b=new Battle();b.reset('scythemoth');
- const e=b.enemy;
+ const e=b.enemy,lock=new TargetLock();
+ assert.equal(b.mirrorMoveScale,1);
+ assert(lock.toggle(e));
  Object.assign(e,{x:0,z:5.8,heading:0,move:e.stats.moves[5],state:'windup'});
  assert(groundFold(b,e));assert.equal(e.state,'dazed');
  const step=()=>b.update(1/fps,pose);
@@ -35,6 +55,10 @@ for(const fps of [30,60,144]){
  Object.assign(e,{state:'idle',decisionSeed:1,health:threshold});
  b.enemyTime=e.circuit.nextAttempt;step();
  assert(e.field);assert.equal(e.state,'charging');
+ assert.equal(b.mirrorMoveScale,2);
+ lock.update({},pose,1/fps);
+ assert.equal(lock.target,null);
+ assert.equal(lock.toggle(e),false);
  for(let k=0;k<2*fps;k++)step();
  assert(e.height>5&&Math.abs(e.health-threshold-e.maxHealth*.007*(2+1/fps))<1e-6);
  const push=b.separation(pose);assert(Number.isFinite(push.x)&&Math.hypot(push.x,push.z)>1);
@@ -49,7 +73,22 @@ for(const fps of [30,60,144]){
   while(m.turn!==solution[i].turn)turnMirror(e,m);
  }
  assert(e.field.solved);
- for(let k=0;k<2*fps+1;k++)step();
+ assert.equal(b.mirrorMoveScale,2);
+ assert.equal(lock.toggle(e),false);
+ const health=e.health;
+ b.takeEvents();
+ for(let k=1;k<=2*fps+1;k++){
+  step();
+  if(k/fps<=1.1)assert.equal(e.height,5.8);
+  if(k/fps>1.2&&k/fps<1.5)assert(e.height>5.8);
+  if(k/fps>=1.8&&k/fps<1.82)assert(e.height>3.9&&e.height<4.4);
+  if(k/fps<2)assert.equal(e.state,'charging');
+  if(k/fps===2)assert.equal(e.height,0);
+ }
+ assert.equal(e.health,health);
+ assert.deepEqual(b.takeEvents().map(e=>e.type).filter(type=>type.startsWith('mantis')),['mantisShock','mantisCrash']);
+ assert.equal(b.mirrorMoveScale,1);
+ assert(lock.toggle(e));
  assert.equal(e.state,'dazed');assert(!e.field);
  for(let k=0;k<6*fps;k++)step();
  assert(e.powered);

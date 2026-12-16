@@ -152,6 +152,7 @@ export function createEquipmentMenu(doc,win,{equip=()=>{},characterRows,onOpen=(
  });
  list?.addEventListener('wheel',event=>{event.preventDefault();event.stopPropagation();list.scrollTop+=(event.deltaY??0)*(event.deltaMode===1?16:event.deltaMode===2?list.clientHeight:1);},{passive:false});
  const api={
+  refresh:render,
   startRun(snapshot={},inventory=STARTING_ITEMS,{fixedUltimate:ultimate=null}={}){
    clearGhost();owned=new Set(inventory);fixedUltimate=ultimate;
    model=new AssemblyLoadout(ultimate?{...snapshot,ultimate}:snapshot,owned);selected=null;drag=null;commit();

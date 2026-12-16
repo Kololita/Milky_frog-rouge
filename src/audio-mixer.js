@@ -1,11 +1,11 @@
-// One AudioContext for the whole game. Music stems are started together, even
-// when inaudible, so a phase change never restarts a phrase or loses the beat.
-const layers={samurai:2,stonekeeper:2,scythemoth:2,cinderWarden:1};
+// Stems share a sample grid. Only the guardian's actual hammer impact
+// can re-cue the musical layers; its waterfall runs independently.
+const layers={samurai:2,stonekeeper:3,scythemoth:3,cinderWarden:1};
 const root='/audio/';
 export function createMixer(win,doc){
   let ctx,music,sfx,master,duck,settings,paused=false,equipment=false;
   let wanted='',stage=0,playing,revision=0,cues,bank,speaker,voiceKey=0,voiceTicket=0;
-  let lastLine=-Infinity;
+  let lastLine=-Infinity,hammerRaised=false;
   const clips=new Map(),tones=new Map(),last=new Map(),live=new Set();
   const report=error=>console.warn('音频加载失败',error);
   function bus(parent,value=1){
@@ -103,13 +103,63 @@ export function createMixer(win,doc){
   win.addEventListener('pagehide',()=>ctx?.suspend().catch(report));
   win.addEventListener('pageshow',()=>{if(ctx)unlock();});
 
-  function arrange(){
+  function arrange(speed=.21,at){
     if(playing?.name!==wanted)return;
-    playing.tracks.forEach(({gain},i)=>fade(gain,i===0?1:stage&(1<<(i-1))?1:0,.21));
+    const charging=wanted==='scythemoth'&&stage===4;
+    const crossing=charging!==playing.charging;
+    playing.charging=charging;
+    playing.tracks.forEach(({gain},i)=>{
+      let active=i===0||Boolean(stage&(1<<(i-1)));
+      let slew=speed;
+      if(wanted==='stonekeeper'){
+        if(i===3)active=true;
+        else if(hammerRaised){active=false;slew=.085;}
+      }else if(wanted==='scythemoth'){
+        if(charging)active=i===3;
+        // Let the incoming layer bloom before the outgoing rhythm disappears.
+        if(crossing)slew=active ? .48 : .78;
+      }
+      gain.gain.setTargetAtTime(active?1:0,at??ctx.currentTime,slew);
+    });
+  }
+  function loop(buffer,gain,length,at,offset=0){
+    const src=ctx.createBufferSource();
+    src.buffer=buffer;src.loop=true;src.loopEnd=length;
+    src.connect(gain);src.start(at,offset);
+    return src;
+  }
+  // Trigger from combat time, never a wall-clock timer. When the hammer
+  // lands, bars 9 and 25 give the two slams different, unambiguous downbeats.
+  function hammer(action){
+    if(wanted!=='stonekeeper')return;
+    const lifted=action==='lift';
+    if(hammerRaised===lifted)return;
+    hammerRaised=lifted;
+    if(playing?.name!==wanted)return;
+    let at=ctx.currentTime;
+    const restart=action==='strike'||action==='plain';
+    const accent=action==='strike'&&playing.accent;
+    if(restart){
+      at+=.012;
+      // One shot on the music bus. Never repeat it when the phrase loops.
+      if(accent){
+        const drum=ctx.createBufferSource();
+        drum.buffer=accent;
+        drum.connect(bus(playing.volume,stage===3?1.28:1.1));
+        drum.start(at);
+      }
+      const offset=playing.length*(stage===3?24:8)/32;
+      for(const track of playing.tracks.slice(0,3)){
+        track.src.stop(at);
+        track.src=loop(track.src.buffer,track.gain,playing.length,at,offset);
+      }
+    }
+    arrange(accent ? .06 : restart ? .018 : .12,at);
+    return at;
   }
   function stopScore(){
     revision++;
-    wanted='';
+    wanted='';hammerRaised=false;
     if(!playing)return;
     fade(playing.volume,0,.06);
     for(const track of playing.tracks)track.src.stop(ctx.currentTime+.42);
@@ -117,8 +167,12 @@ export function createMixer(win,doc){
   }
   async function loadScore(name,ticket){
     try{
-      const buffers=await Promise.all(Array.from({length:1+(layers[name]??0)},(_,i)=>
-        decode('music/'+name+(i?'-'+i:'')+'.ogg')));
+      const stems=Array.from({length:1+(layers[name]??0)},(_,i)=>
+        decode('music/'+name+(i?'-'+i:'')+'.ogg'));
+      const [buffers,accent]=await Promise.all([
+        Promise.all(stems),
+        name==='stonekeeper'?decode('music/stonekeeper-downbeat.ogg').catch(report):null
+      ]);
       if(ticket!==revision)return;
       const at=ctx.currentTime+.04;
       if(playing){
@@ -128,13 +182,11 @@ export function createMixer(win,doc){
       const volume=bus(duck,0);
       const length=Math.min(...buffers.map(b=>b.duration));
       const tracks=buffers.map((buffer,i)=>{
-        const src=ctx.createBufferSource(),gain=bus(volume,i?0:1);
-        src.buffer=buffer;src.loop=true;src.loopEnd=length;
-        src.connect(gain);src.start(at);
-        return {src,gain};
+        const gain=bus(volume,0);
+        return {src:loop(buffer,gain,length,at),gain};
       });
-      playing={name,volume,tracks};
-      arrange();
+      playing={name,volume,tracks,length,accent,charging:false};
+      arrange(.035);
       fade(volume,1,.19);
     }catch(error){if(ticket===revision)report(error);}
   }
@@ -142,16 +194,16 @@ export function createMixer(win,doc){
     if(wanted===name&&stage===mask)return;
     stage=mask;
     if(wanted!==name){
-      wanted=name;revision++;
+      wanted=name;hammerRaised=false;revision++;
       if(ctx&&playing?.name!==name)loadScore(name,revision);
     }
     arrange();
   }
-  function sound(key,volume=.6,speed=1,spacing=.065,pan=0){
+  function sound(key,volume=.6,speed=1,spacing=.065,pan=0,at){
     if(!ctx||doc.hidden||settings.muted||!settings.effectVolume)return;
     if(!cues){
       const then=ctx.currentTime;
-      bank?.then(()=>{if(cues&&ctx.currentTime-then<.22)sound(key,volume,speed,spacing,pan);});
+      bank?.then(()=>{if(cues&&ctx.currentTime-then<.22)sound(key,volume,speed,spacing,pan,at);});
       return;
     }
     const now=ctx.currentTime;
@@ -166,7 +218,7 @@ export function createMixer(win,doc){
     }else src.connect(level);
     live.add(src);
     src.onended=()=>live.delete(src);
-    src.start(now,start,duration);
+    src.start(at??now,start,duration);
   }
   function silence(){
     voiceTicket++;
@@ -202,5 +254,5 @@ export function createMixer(win,doc){
     src.onended=()=>{if(ticket===voiceTicket){speaker=null;voiceKey=0;duckMusic();}};
     src.start();
   }
-  return {configure,previewMusic,pause,score,stopScore,sound,say,silence,get voiceKey(){return voiceKey;}};
+  return {configure,previewMusic,pause,score,hammer,stopScore,sound,say,silence,get voiceKey(){return voiceKey;}};
 }

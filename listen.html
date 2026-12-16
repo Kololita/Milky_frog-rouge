@@ -1,0 +1,214 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>奶蛙 · 配乐与战斗试听</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4e8;color:#193f37;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{width:min(850px,93%);margin:auto;padding:22px 0 48px}h1{font-size:clamp(25px,4vw,36px);margin:0;letter-spacing:.03em}h2{font-size:17px;margin:16px 0 8px}header{display:flex;align-items:center;justify-content:space-between}a{color:#126958}p{margin:5px 0 14px;color:#526960;font-size:14px}button{cursor:pointer;color:inherit;border:1px solid #cdd9cd;border-radius:12px;background:#fffef9;font:inherit;padding:8px 14px}button.on,button:hover{background:#17483d;color:white}section{display:flex;gap:7px;flex-wrap:wrap}article{padding:12px 0;display:flex;align-items:center;gap:12px;border-bottom:1px solid #cdd9cd}article b{min-width:79px}aside{position:sticky;top:0;z-index:1;background:#163f36;color:#fdfaf1;border-radius:17px;padding:15px;display:flex;flex-wrap:wrap;align-items:center;gap:9px 14px}aside strong{flex:auto}aside button{background:#ffdf84;color:#183e36;border:0}input{accent-color:#f2d073;max-width:110px;vertical-align:middle}small{font:13px system-ui;display:block;color:#677e76}.on small,button:hover small{color:inherit}aside span{font-size:12px;color:#ccdfd2} @media(max-width:550px){button{font-size:14px;padding:7px 10px}aside strong{flex-basis:70%}aside button{margin-left:auto}aside label{order:3}article{align-items:flex-start}article b{padding-top:5px}}
+</style>
+<main><header><h1>奶蛙 · 配乐试听</h1><a href="/">进入游戏</a></header>
+<p>点击演出自动播放，或在下方逐段对比。Esc 压低或恢复音乐。</p>
+<aside><strong id="now">选一首开始试听</strong><label>音量 <input type="range" id="vol" value="48" min="0" max="100"></label><button type="button" id="stop">停止</button></aside>
+<h2>转阶段演出 · 实战混音</h2>
+<section id="demo"></section>
+<p>三阶段连听在约 6 秒、16 秒时落锤，瀑布不断。新版落锤时用一记重鼓开启新乐句。单次对照约第 3 秒落锤，5179 原版没有这记鼓。螳螂约 4 秒后充能，12 秒后破盾。</p>
+<h2>石槌守卫 ·《断层》对比 <small style="display:inline">v%GAME_VERSION%　156 BPM</small></h2>
+<p>点版本开始播放，切换时保持同一拍。默认试听二阶段。先听高弦应答，再点三阶段听铜管和合唱式长音。</p>
+<section id="versions"></section>
+<article><section id="stages"></section><button id="solo" aria-pressed="false">单听本阶段声部</button><button id="fill">跳到 36 秒</button></article>
+<section style="align-items:center;margin-top:10px">
+ <input type="range" id="seek" min="0" max="49.23" step=".01" value="0" aria-label="播放进度" style="max-width:none;flex:1;accent-color:#216254">
+ <output id="sec">0:00 / 0:49</output><button id="crack">叠加实战裂地声</button>
+</section>
+<h2 id="stone">石槌守卫 · 动作试听</h2>
+<p>按实战音量播放。前两个按钮可试听完整动作，其他按钮单独试听各段。</p>
+<section id="timed"></section><article><section id="hammer"></section></article>
+<h2>拳掌与命中</h2><section id="punch"></section>
+<h2>首领与精英</h2><div id="enemies"></div>
+<h2>旅途与战斗</h2><section id="scenes"></section>
+<h2>动作与反馈</h2><section id="sfx"></section>
+<h2>角色语音</h2><section id="lines"></section>
+<p>此页只用于试听，不读取或修改游戏存档。大笑示例播放约 6 秒，游戏中以绷住条恢复为准。</p>
+</main><script type="module">
+import {createGameAudio,stoneSounds,hammerImpact} from '/src/game-audio.js';
+import {createMixer} from '/src/audio-mixer.js';
+const get=id=>document.getElementById(id),mix=createMixer(window,document);
+let last,playing=false,stopLaugh,paused=false;
+let ctx,master,tracks=[],start=0,length=49.231,version=-1,stage=1,solo=false,ticket=0,frame;
+const names=['5180 / 5179 · 同版','5178 · 上版','5176 · 强鼓版','精简版 · 瀑布'];
+const roots=['/audio/music/','/output/compare/3d873bc/','/output/compare/baac9fd/','/output/compare/ac5ab20/'];
+const gain=()=>Number(get('vol').value)/100*(paused?.065:1);
+function setLevels(){
+ if(!master)return;
+ master.gain.setTargetAtTime(gain(),ctx.currentTime,.025);
+ for(const {v,i,node} of tracks){
+  // 5178 and 5179 share the exact same opening and waterfall.
+  const source=version===1&&(i===0||i===3)?0:version;
+  const enabled=source===v && (solo?i===stage:i===3||i<=stage);
+  node.gain.setTargetAtTime(enabled?1:0,ctx.currentTime,.018);
+ }
+}
+function stopCompare(){
+ ticket++;cancelAnimationFrame(frame);
+ for(const {src} of tracks)src.stop();
+ tracks=[];master?.disconnect();master=null;version=-1;
+ for(const b of get('versions').children)b.classList.remove('on');
+}
+function progress(){
+ const t=Math.max(0,ctx.currentTime-start)%length;
+ get('seek').value=t;
+ get('sec').textContent='0:'+String(Math.floor(t)).padStart(2,'0')+' / 0:49';
+ frame=requestAnimationFrame(progress);
+}
+function cue(position){
+ if(!tracks.length)return;
+ cancelAnimationFrame(frame);
+ const at=ctx.currentTime+.025;
+ start=at-position;
+ for(const t of tracks){
+  t.src?.stop(at);
+  const src=t.src=ctx.createBufferSource();
+  src.buffer=t.buf;src.loop=true;src.loopEnd=length;
+  src.connect(t.node);src.start(at,position%length);
+ }
+ progress();
+}
+async function compare(v){
+ clearSequence();mix.stopScore();playing=false;paused=false;mix.pause(false);
+ last?.classList.remove('on');version=v;config();
+ [...get('versions').children].forEach((b,i)=>b.classList.toggle('on',i===v));
+ get('now').textContent=names[v];
+ if(master)return;
+ const id=++ticket;
+ ctx??=new AudioContext({sampleRate:32000});
+ await ctx.resume();
+ try{
+  // Only decode each unique layer once, so switching never doubles a shared stem.
+  const parts=await Promise.all(roots.flatMap((root,v)=>(v===0?[0,1,2,3]:v===1?[1,2]:[0,1,2]).map(async i=>{
+   const res=await fetch(root+'stonekeeper'+(i?'-'+i:'')+'.ogg');
+   const buf=await ctx.decodeAudioData(await res.arrayBuffer());
+   return {v,i,buf};
+  })));
+  if(id!==ticket)return;
+  master=ctx.createGain();master.connect(ctx.destination);
+  length=Math.min(...parts.map(p=>p.buf.duration));
+  tracks=parts.map(p=>{
+   const node=ctx.createGain();node.gain.value=0;node.connect(master);
+   return {...p,node};
+  });
+  setLevels();cue(Number(get('seek').value));
+ }catch{
+  if(id===ticket){stopCompare();get('now').textContent='请运行 tools/prepare-listen.ps1 准备旧版音轨';}
+ }
+}
+names.forEach((name,v)=>button(get('versions'),name,()=>compare(v)));
+['一阶段 · 开场','二阶段 · 首次震地','三阶段 · 再次震地'].forEach((name,i)=>{
+ const b=button(get('stages'),name,()=>{
+  stage=i;
+  if(solo)get('solo').click();
+  [...get('stages').children].forEach((b,j)=>b.classList.toggle('on',j===i));
+  setLevels();
+ });
+ b.classList.toggle('on',i===stage);
+});
+get('seek').oninput=e=>cue(Number(e.target.value));
+get('solo').onclick=()=>{
+ solo=!solo;
+ get('solo').classList.toggle('on',solo);
+ get('solo').setAttribute('aria-pressed',String(solo));
+
+ if(version<0&&solo)compare(0);
+ else setLevels();
+};
+get('fill').onclick=()=>{get('seek').value=36;if(version<0)compare(0);else cue(36);};
+get('crack').onclick=()=>mix.sound(...stoneSounds.terrainFissure);
+document.addEventListener('visibilitychange',()=>{if(ctx&&version>=0)document.hidden?ctx.suspend():ctx.resume();});
+function config(){
+ setLevels();
+ const x=Number(get('vol').value)/100;
+ mix.configure({muted:false,musicVolume:playing?x:0,effectVolume:x*(.72/.52)});
+}
+config();get('vol').oninput=config;
+function button(parent,label,handler){
+ const b=document.createElement('button');b.textContent=label;b.onclick=()=>handler(b);parent.append(b);return b;
+}
+const fx=createGameAudio(window,{addEventListener(){}},mix);
+let timers=[];
+function clearSequence(){timers.forEach(clearTimeout);timers=[];mix.hammer('cancel');}
+function sequence(title,events){
+ clearSequence();
+ get('now').textContent=title;
+ for(const [time,label,play] of events)timers.push(setTimeout(()=>{
+  get('now').textContent=title+' · '+label;play();
+ },time));
+}
+const stone=key=>()=>mix.sound(...stoneSounds[key]);
+// Only the audition page simulates combat timings. The game follows actual contacts.
+function demo(b,name,mask,events){
+ mix.stopScore();
+ pick(b,name,mask,b.textContent);
+ sequence(b.textContent,events);
+}
+function quake(time,after,action='strike'){
+ const label=after===1?'二阶段':'三阶段';
+ return [
+  [time,'举锤',()=>{mix.hammer('lift');mix.score('stonekeeper',after);stone('lift')();}],
+  [time+1772,label+' · 落锤',()=>hammerImpact(mix,action)],
+  [time+3902,label+' · 拔锤裂地',stone('terrainFissure')],
+  [time+4502,label+' · 喷流',stone('fissureSpray')]
+ ];
+}
+button(get('demo'),'三阶段连听',b=>demo(b,'stonekeeper',0,[...quake(4030,1),...quake(14300,3)]));
+for(const [label,before,after,action] of [
+ ['新版 · 一转二重鼓',0,1,'strike'],['5179 · 一转二原版',0,1,'plain'],
+ ['新版 · 二转三重鼓',1,3,'strike'],['5179 · 二转三原版',1,3,'plain'],
+ ['一转二 · 原曲续拍',0,1,'resume']
+]){
+ button(get('demo'),label,b=>demo(b,'stonekeeper',before,quake(1400,after,action)));
+}
+button(get('demo'),'螳螂 · 充能往返',b=>demo(b,'scythemoth',2,[
+ [4000,'充能 · 半速律动',()=>mix.score('scythemoth',4)],
+ [12000,'破盾',()=>{mix.sound('thunder',.55,1.24);mix.sound('shatter',.56,1.35);}],
+ [13140,'电击',()=>fx.combat([{type:'mantisShock'}])],
+ [14000,'落地',()=>{fx.combat([{type:'mantisCrash'}]);mix.score('scythemoth',2);}],
+ [20000,'重新带电',()=>mix.score('scythemoth',3)]
+]));
+button(get('timed'),'裂地重槌 → 拔槌震荡',()=>sequence('裂地重槌',[
+ [0,'落锤',stone('smash')],[1200,'石板震起',stone('stoneUpheaval')]
+]));
+button(get('timed'),'开天辟地 → 裂隙喷流',()=>sequence('开天辟地',[
+ [0,'落锤',stone('earthsplit')],[2130,'地面开裂',stone('terrainFissure')],[2730,'喷流',stone('fissureSpray')]
+]));
+for(const [key,label] of Object.entries({smash:'普通落锤',stoneUpheaval:'拔槌震荡',terrainFissure:'抽槌裂地',fissureSpray:'裂隙喷流',stoneSurge:'裂隙涌潮','leaping-hammer':'跃进重槌',quake:'岩拳震地',stomp:'涌潮震足',draw:'蓄势'}))
+ button(get('hammer'),label,()=>sequence(label,[[0,'单独试听',stone(key)]]));
+for(const [name,label,hit] of [['Attack1','直拳挥空',false],['Attack1','直拳命中',true],['Attack3','三连拳',true],['Attack4','重推掌',true],['RunAttack','跑步双掌',true],['AirAttack','跳跃下砸',true]]){
+ button(get('punch'),label,()=>sequence(label,(name==='Attack3'?[0,230,470]:[0]).map((time,index)=>[time,'第 '+(index+1)+' 击',()=>{
+  const heavy=['Attack4','RunAttack','AirAttack'].includes(name);
+  fx.combat([{type:'playerSwing',name,index,heavy,connected:hit}]);
+  if(hit)fx.combat([{type:'enemyHit',attackName:name,damage:10,strong:heavy}]);
+ }])));
+}
+window.addEventListener('keydown',ev=>{
+ if(ev.key!=='Escape'||ev.repeat||(!playing&&version<0))return;
+ mix.pause(paused=!paused);setLevels();get('now').textContent=paused?'低音量 · Esc 恢复':'音乐已恢复';
+});
+function pick(b,name,mask,text){
+ stopCompare();clearSequence();paused=false;mix.pause(false);
+ last?.classList.remove('on');b.classList.add('on');last=b;playing=true;config();
+ mix.score(name,mask);get('now').textContent=text;
+}
+for(const [id,title,options] of [
+ ['samurai','武士',[['一阶段',0],['二阶段',1],['三阶段',3]]],
+ ['stonekeeper','石槌守卫 · 断层',[['开场',0],['首次震地',1],['再次震地',3]]],
+ ['cinderWarden','灰烬司炉官',[['常态',0],['火圈',1]]],
+ ['scythemoth','镰足螳',[['带电',1],['断电',0],['低血断电',2],['充能',4],['低血带电',3]]]]){
+ const row=document.createElement('article'),label=document.createElement('b'),group=document.createElement('section');
+ label.textContent=title;row.append(label,group);get('enemies').append(row);
+ for(const [phase,mask] of options)button(group,phase,b=>pick(b,id,mask,title+' · '+phase));
+}
+for(const [name,title] of Object.entries({home:'主菜单与选人',journey:'远征地图',practice:'练习场',shop:'商店',event:'事件房',rest:'休息处',combat:'普通战斗',victory:'胜利',defeat:'战败'}))
+ button(get('scenes'),title,b=>pick(b,name,0,title));
+for(const [key,title,level] of [['coins','宝箱金币',.53],['focus','金光集气',.23],['restore','集气回血',.47],['swing','挥拳',.18],['punch','轻击',.25],['heavy','重击',.32],['hurt','受击',.78],['guard','普通格挡',.19]])
+ button(get('sfx'),title,()=>mix.sound(key,level));
+for(const [key,title] of Object.entries({perfect:'完美格挡',shatter:'破防',charge:'蓄力',projectile:'光球',ultimate:'大招',phase:'转阶段',thunder:'落雷',rock:'地裂',water:'冷却水',fire:'火焰',wind:'拳风',heal:'回复',win:'胜利',fall:'倒地',skill:'技能',jump:'起跳',land:'落地',step:'脚步',loot:'拾取',select:'选择',slash:'斩击',8:'08 完美格挡',9:'09 喝药',10:'10 破防',11:'11 倒下',12:'12 胜利'}))
+ button(get('sfx'),title,()=>mix.sound(Number(key)||key));
+for(const [id,title] of [[1,'01 绷住条破裂'],[3,'03 查看人物'],[4,'04 确定人物'],[5,'05 技能'],[6,'06 光球'],[7,'07 大招']])
+ button(get('lines'),title,()=>{clearTimeout(stopLaugh);mix.silence();mix.say(id,true);if(id===1)stopLaugh=setTimeout(mix.silence,6000)});
+get('stop').onclick=()=>{stopCompare();get('seek').value=0;get('sec').textContent='0:00 / 0:49';clearSequence();clearTimeout(stopLaugh);mix.silence();mix.stopScore();playing=false;config();get('now').textContent='已停止';last?.classList.remove('on')};
+</script></html>

@@ -1,3 +1,4 @@
+import {rankOf,flaskScale,priceScale,goldScale} from './ascension.js';
 import {RUN_TALENTS,rollTalentChoices,talentMultiplier} from './run-talents.js';
 import {rollMonsterEquipment} from './monster-equipment.js';
 import {deriveSeed,formatMapSeed,newMapSeed,seededRandom} from './run-random.js';
@@ -153,6 +154,7 @@ export function shopOffers(node,inventory){
 export class RunProgress{
  static restore(data){
   const {map,selected,...state}=data;
+  state.ascension=rankOf(state.ascension);
   const nodes=map.rows.flat(),byId=new Map(nodes.map(node=>[node.id,node]));
   if(state.layer<0||state.layer>map.rows.length||state.path.some(id=>!byId.has(id))||
      (!['map','startingReward'].includes(state.status)&&!byId.has(selected)))throw Error('无效的远征进度');
@@ -177,7 +179,8 @@ export class RunProgress{
   const {map,selected,...state}=this;
   return {...state,map:{seed:map.seed,rows:map.rows,height:map.height},selected:selected?.id??null};
  }
- constructor(seed=newMapSeed(),setup=null){
+ constructor(seed=newMapSeed(),setup=null,ascension=setup?.ascension){
+  this.ascension=rankOf(ascension);
   const mapSeed=formatMapSeed(seed);
   const boon=setup?rollRunBoons(mapSeed).find(option=>option.id===setup.boon):undefined;
   if(setup&&((setup.boon!=null&&!boon)||!runClasses().some(item=>item.id===setup.ultimate)))throw new Error('请选择可用的职业与开局增益');
@@ -193,7 +196,7 @@ export class RunProgress{
   }
   if(boon?.reward){
    const random=seededRandom(deriveSeed(mapSeed,'starting-reward'));
-   this.lootChoices=rollLoot('monster',random,this.inventory,createLootProtection(),boon.reward);
+   this.lootChoices=rollLoot('monster',random,this.inventory,createLootProtection(),{...boon.reward,ascension:this.ascension});
    this.lootRolls=Object.fromEntries(this.lootChoices.map(id=>[id,rollSeededEquipment(id,deriveSeed(mapSeed,`starting-shape:${id}`))]));
    if(this.lootChoices.length)this.status='startingReward';
   }
@@ -202,9 +205,9 @@ export class RunProgress{
  get playerModifiers(){
   const boon=this.startingBoon;
   return {
-   runTalents:this.talents,
+   ascension:this.ascension,runTalents:this.talents,
    runHealthBonus:boon?.health??0,runHealthScale:boon?.healthScale??1,runPoseBonus:boon?.pose??0,
-   runPotionCapacityDelta:(this.eventPotionCapacity??0)+(this.shopPurchases.potion??0)-(boon?.emptyPotions?POTION_STATS.capacity:boon?.potionCapacityLoss??0),
+   runPotionCapacityDelta:(this.eventPotionCapacity??0)+(this.shopPurchases.potion??0)-(boon?.emptyPotions?POTION_STATS.capacity*flaskScale(this.ascension):boon?.potionCapacityLoss??0),
   };
  }
  get startingAssembly(){
@@ -239,7 +242,7 @@ export class RunProgress{
   }
   this.plans[plan.key]={...plan,origin:this.selected.id};
  }
- eventGold(amount){return Math.round(amount*talentMultiplier(this.talents,'gold'));}
+ eventGold(amount){return Math.round(amount*goldScale(this.ascension)*talentMultiplier(this.talents,'gold'));}
  settleBond(payout,message){
   const deposit=Math.min(payout,this.plans.bond.deposit);
   payout=deposit+this.eventGold(payout-deposit);
@@ -357,7 +360,7 @@ export class RunProgress{
   this.equipmentRolls[id]=offer.roll;
   return offer;
  }
- shopPrice(base){return Math.round(base*(1-(this.startingBoon?.shopDiscount??0)));}
+ shopPrice(base){return Math.round(base*priceScale(this.ascension)*(1-(this.startingBoon?.shopDiscount??0)));}
  shopEquipmentPrice(base){return this.shopPrice(base*(this.shopEquipmentBought?1:talentMultiplier(this.talents,'firstPurchase')));}
  shopServicePrice(action){
   if(!Object.hasOwn(SHOP_UPGRADE_PRICES,action))return Infinity;
@@ -388,7 +391,7 @@ export class RunProgress{
   if(aftermath)this.aftermath={kind:finalBoss?'trophy':'chest',stage:'unopened',artisan};
   this.lastGoldReward=0;
   if(this.selected.type==='boss'&&this.cachePending){
-   const id=rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{count:1,rarities:['purple','gold']})[0];
+   const id=rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{ascension:this.ascension,count:1,rarities:['purple','gold']})[0];
    delete this.plans.cache;
    if(id){this.lootChoices=[id];this.lootRolls={[id]:rollSeededEquipment(id,this.seedFor('cache-shape'))};this.status='reward';return true;}
   }
@@ -412,7 +415,7 @@ export class RunProgress{
    (this.bonusTalentRewards??=[]).push([id]);delete this.plans.study;
    this.roomNotices.push('自学成才 · 获得随机天赋');
   }
-  const cacheReward=this.cachePending?rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{count:1,rarities:['purple','gold']})[0]:null;
+  const cacheReward=this.cachePending?rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{ascension:this.ascension,count:1,rarities:['purple','gold']})[0]:null;
   delete this.plans.cache;
   const skipGold=type==='monster'&&cargo;
   if(type==='monster'){
@@ -424,11 +427,11 @@ export class RunProgress{
   const [min,max]=GOLD_DROPS[this.selected.type];
   this.lastGoldReward=0;
   if(!skipGold)for(let i=0;i<enemyCount;i++)this.lastGoldReward+=min+Math.floor(goldRandom()*(max-min+1));
-  this.lastGoldReward=Math.round(this.lastGoldReward*talentMultiplier(this.talents,'gold'));
+  this.lastGoldReward=Math.round(this.lastGoldReward*goldScale(this.ascension)*talentMultiplier(this.talents,'gold'));
   if(!aftermath)this.gold+=this.lastGoldReward;
   const skillRandom=seededRandom(this.seedFor('elite-skill'));
   const exclusive=rollMonsterEquipment(this.selected.encounter,this.inventory,seededRandom(this.seedFor('monster-equipment')));
-  const reward=rollBattleLoot(type,random,skillRandom,this.inventory,this.lootProtection,{guaranteedSkill:this.guaranteedEliteSkill,count:variedRoute?4:3,reserved:cacheReward?[cacheReward]:[],exclusive});
+  const reward=rollBattleLoot(type,random,skillRandom,this.inventory,this.lootProtection,{ascension:this.ascension,guaranteedSkill:this.guaranteedEliteSkill,count:variedRoute?4:3,reserved:cacheReward?[cacheReward]:[],exclusive});
   if(variedRoute){this.variedRouteReady=false;this.variedRouteRooms=[];}
   this.lootChoices=reward.choices;this.guaranteedEliteSkill=reward.guaranteedSkill;
   this.lootRolls=Object.fromEntries(this.lootChoices.map(id=>[id,rollSeededEquipment(id,this.seedFor(`equipment-shape:${id}`))]));

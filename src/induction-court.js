@@ -1,6 +1,7 @@
 import {createInductionRim} from './induction-rim.js';
 import {mirrorField} from './mirror-field-view.js';
 import * as T from 'three';
+import {groundDischarge,mantisStrike} from './induction-discharge.js';
 import {modelParts,surface} from './celestial-model.js';
 
 import {plates,plateRadius,recharge,pulseSpec} from './induction.js';
@@ -8,7 +9,9 @@ export function inductionCourt(scene){
  const root=new T.Group();
  root.visible=false;scene.add(root);
  const rim=createInductionRim(root);
- const jade=surface(0xb3cad7,.22,.25,{transparent:true,opacity:.36,depthWrite:false});
+ const drain=groundDischarge(root),strike=mantisStrike(root);
+ const steel=brushedSteel(),brass=surface(0xd8ac64,.66,.26,{emissive:0x372310});
+ const housing=surface(0x495164,.68,.31,{emissive:0x0b0d15});
  const light=new T.MeshBasicMaterial({color:0x83fbff,transparent:true,opacity:.82});
  const shell=new T.Group();shell.userData.cameraOcclusion=false;shell.scale.set(1.4,1,1.4);root.add(shell);
  const field=mirrorField(root),pulses=createGroundPulses(root);
@@ -51,32 +54,72 @@ export function inductionCourt(scene){
  const seals=plates.map(({x,z})=>{
   const b=modelParts(),group=new T.Group(),m=light.clone();
   group.userData.cameraOcclusion=false;
-  root.add(group);group.position.set(x,.018,z);
-  staticPlates.part(jade,new T.CircleGeometry(plateRadius,64).rotateX(-Math.PI/2),x,.018,z);
+  root.add(group);group.position.set(x,.061,z);
+  metalPlate(staticPlates,steel,brass,housing,x,z);
   b.part(m,new T.RingGeometry(plateRadius-.021,plateRadius+.021,80).rotateX(-Math.PI/2),0,.018,0);
+  b.part(m,new T.RingGeometry(.22,.254,40).rotateX(-Math.PI/2),0,.017,0);
+  for(let k=0;k<8;k++){
+   const a=k*Math.PI/4;
+   b.part(m,new T.RingGeometry(.94,.985,10,1,a-.24,.48).rotateX(-Math.PI/2),0,.016,0);
+  }
   b.build(group,'接地印');
   for(const mesh of group.children)mesh.castShadow=false;
   const pulse=new T.Mesh(pulseGeometry,new T.MeshBasicMaterial({color:0xcdffff,transparent:true,depthWrite:false}));
-  pulse.rotation.x=Math.PI/2;pulse.position.y=.08;group.add(pulse);
+  pulse.rotation.x=-Math.PI/2;pulse.position.y=.08;group.add(pulse);
   return {m,pulse};
  });
  const inlays=new T.Group();
  inlays.userData.cameraOcclusion=false;root.add(inlays);
- staticPlates.build(inlays,'接地印 · 雾晶');
+ staticPlates.build(inlays,'接地印 · 金属引流盘');
  for(const m of inlays.children)m.castShadow=false;
  return {root,ready:rim.ready,update(e,time){
   field(e,time);
+  drain(e,time);
+  strike(e,time);
   pulses(e?.groundPulses,time);
   spark(time,!e?.field&&e?.state==='windup'&&e.move?.element==='electric');
   seals.forEach(({m,pulse},i)=>{
    const left=(e?.plateReady?.[i]??0)-time;
+   const age=recharge-left;
    m.color.setHex(left>0?0x465467:0x62fff6);
+   if(left>0&&age<.86)m.color.lerp(light.color,1-T.MathUtils.smoothstep(age,.27,.86));
    const t=left>0?(recharge-left)*1.65:(time*.7)%1;
    pulse.visible=t<1;
    pulse.scale.setScalar(left>0?1+2*t:.72+t*.61);
    pulse.material.opacity=left>0?1-t:.13*Math.sin(t*Math.PI);
   });
  }};
+}
+// One lathed pattern for all four discs. Keep the highlights broad enough to
+// survive mipmapping when the camera rises for the mirror puzzle.
+function brushedSteel(){
+ const size=256,bytes=new Uint8Array(size*size*4);
+ for(let i=0;i<size*size;i++){
+  const x=(i%size+.5)/128-1,z=(Math.floor(i/size)+.5)/128-1;
+  const r=Math.hypot(x,z),a=Math.atan2(z,x);
+  const shine=Math.pow(Math.abs(Math.cos(a+.55)),7);
+  const groove=15*Math.sin(r*152)+9*Math.sin(r*279);
+  const v=110+shine*81+groove+14*Math.cos(4*a);
+  bytes.set([v*.84,v*.95,v+14,255],4*i);
+ }
+ const map=new T.DataTexture(bytes,size,size);
+ map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+ map.needsUpdate=true;
+ return surface(0xe1eeff,.71,.32,{map,emissive:0x283749,emissiveMap:map});
+}
+function metalPlate(b,steel,brass,housing,x,z){
+ const R=plateRadius,flat=g=>g.rotateX(-Math.PI/2);
+ b.part(housing,new T.CylinderGeometry(R,R+.06,.065,80),x,.029,z);
+ b.part(steel,flat(new T.CircleGeometry(1.21,80)),x,.065,z);
+ for(const r of [.32,1.17,1.29])b.part(brass,flat(new T.RingGeometry(r-.016,r+.016,80)),x,.071,z);
+ b.part(housing,new T.CylinderGeometry(.2,.28,.044,16),x,.081,z);
+ b.part(brass,flat(new T.CircleGeometry(.105,12)),x,.106,z);
+ for(let i=0;i<8;i++){
+  const a=i*Math.PI/4,s=Math.sin(a),c=Math.cos(a);
+  b.part(housing,new T.BoxGeometry(.12,.009,.83).rotateY(a),x+.74*s,.069,z+.74*c);
+  b.part(brass,new T.BoxGeometry(.036,.011,.78).rotateY(a),x+.74*s,.072,z+.74*c);
+  b.part(brass,new T.CylinderGeometry(.063,.086,.035,6),x+1.25*s,.076,z+1.25*c);
+ }
 }
 // A thin strip keeps fragment cost proportional to the wave circumference.
 function createGroundPulses(root){

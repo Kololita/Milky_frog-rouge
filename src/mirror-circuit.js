@@ -3,29 +3,30 @@ export const routes=[
 [[-3,0],[-3,-1],[0,-1]],
 [[-2,0],[-2,-3],[-1,-3],[-1,0]],
 [[-3,0],[-3,3],[3,3],[3,1],[0,1]],
-[[-3,0],[-3,-1],[-1,-1],[-1,-3],[1,-3],[1,0]],
-[[-1,0],[-1,-1],[3,-1],[3,1],[2,1],[2,-3],[0,-3]],
+[[-3,0],[-3,-2],[1,-2],[1,0]],
+[[-2,0],[-2,2],[2,2],[2,-1],[0,-1]],
 [[-2,0],[-2,-3],[0,-3]],
 [[-3,0],[-3,3],[-2,3],[-2,0]],
 [[-2,0],[-2,-3],[1,-3],[1,-2],[0,-2]],
-[[-3,0],[-3,-2],[-1,-2],[-1,3],[-2,3],[-2,0]],
-[[-3,0],[-3,-3],[2,-3],[2,-2],[1,-2],[1,3],[0,3]],
+[[-2,0],[-2,3],[-1,3],[-1,0]],
+[[-3,0],[-3,-2],[-1,-2],[-1,1],[0,1]],
 [[-3,0],[-3,3],[0,3]],
 [[-2,0],[-2,-3],[2,-3],[2,0]],
 [[-2,0],[-2,-1],[3,-1],[3,2],[0,2]],
-[[-3,0],[-3,-3],[3,-3],[3,-1],[-1,-1],[-1,0]],
-[[-3,0],[-3,-3],[3,-3],[3,0],[2,0],[2,1],[0,1]],
+[[-1,0],[-1,-3],[2,-3],[2,0]],
+[[-1,0],[-1,-2],[3,-2],[3,-1],[0,-1]],
 [[-1,0],[-1,1],[0,1]],
 [[-1,0],[-1,-1],[3,-1],[3,0]],
 [[-3,0],[-3,3],[1,3],[1,-1],[0,-1]],
-[[-3,0],[-3,-1],[-2,-1],[-2,-2],[-1,-2],[-1,0]],
-[[-2,0],[-2,-1],[-3,-1],[-3,1],[-2,1],[-2,2],[0,2]],
+[[-3,0],[-3,1],[2,1],[2,0]],
+[[-2,0],[-2,3],[1,3],[1,1],[0,1]],
 [[-1,0],[-1,3],[0,3]],
 [[-1,0],[-1,2],[3,2],[3,0]],
 [[-3,0],[-3,3],[-1,3],[-1,1],[0,1]],
-[[-3,0],[-3,1],[-2,1],[-2,3],[2,3],[2,0]],
-[[-3,0],[-3,2],[3,2],[3,-2],[1,-2],[1,-1],[0,-1]]
+[[-2,0],[-2,-2],[3,-2],[3,0]],
+[[-3,0],[-3,2],[2,2],[2,-3],[0,-3]]
 ];
+export const maxMirrors=Math.max(...routes.map(route=>route.length+1));
 const towerRadius=17.78;
 const rotate=(x,z,turn)=>[{x,z},{x:-z,z:x},{x:-x,z:-z},{x:z,z:-x}][turn%4];
 const axes=[[1,0],[0,1],[-1,0],[0,-1]],diagonals=[[1,1],[-1,1],[-1,-1],[1,-1]];
@@ -80,6 +81,15 @@ export function turnMirror(e,m){
  Object.assign(e.field,trace(e.field.mirrors));
  if(e.field.solved)e.field.brokenAt=e.elapsed;
 }
+// Keep the two-second puzzle resolution independent of frame rate.
+export const breakTiming=Object.freeze({shock:1.14,drop:1.60,land:2});
+export function mantisHeight(age){
+ const {shock,drop,land}=breakTiming;
+ if(age<shock)return 5.8;
+ if(age<drop)return 5.8+.24*Math.sin(Math.PI*(age-shock)/(drop-shock));
+ const t=Math.min(1,(age-drop)/(land-drop));
+ return 5.8*(1-t*t);
+}
 const RECHARGE_DELAY=30, RETRY_INTERVAL=6, CHARGE_CHANCE=.4, HEAL_PER_SECOND=.007;
 const FREE_STATES=new Set(['idle','chase','circle']);
 
@@ -109,10 +119,15 @@ export class MantisCircuit{
   if(this.phase!=='charging')return false;
   const f=e.field,t=Math.min(1,e.elapsed/1.3),u=t*t*(3-2*t);
   e.x=f.x*(1-u);e.z=f.z*(1-u);
-  const fall=f.brokenAt==null?0:e.elapsed-f.brokenAt;
-  e.height=5.8*u*(1-Math.min(1,fall/2)**3);
+  const age=f.brokenAt==null?0:e.elapsed-f.brokenAt;
+  e.height=u*mantisHeight(age);
+  if(age>=breakTiming.shock&&!f.shocked){
+   f.shocked=true;
+   battle.emit('mantisShock',{x:e.x,z:e.z});
+  }
   if(f.brokenAt==null)e.health=Math.min(e.maxHealth,e.health+dt*HEAL_PER_SECOND*e.maxHealth);
-  if(fall>=2-1e-9){
+  if(age>=breakTiming.land-1e-9){
+   e.mantisCrashAt=battle.enemyTime;
    this.phase='rebooting';
    e.height=0;e.field=null;battle.stunEnemy(e,6);
    battle.emit('mantisCrash',{x:e.x,z:e.z});
