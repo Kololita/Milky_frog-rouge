@@ -305,10 +305,14 @@ for(const [ratio,offset,levels] of [[.7,6,[1,1,0]],[.25,18,[1,1,1]]]){
   assert(stems.every(n=>n.offset===offset&&n.at===stems[0].at));
   const hits=nodes.filter(n=>!n.loop&&n.at===stems[0].at);
   assert.equal(hits.length,2);
-  assert(hits.some(n=>n.offset===cues.stoneTap[0]&&n.playbackRate.value===.8));
-  assert(hits.some(n=>n.output.output===falls.output.output));
+  const impact=hits.find(n=>n.offset===cues.stoneTap[0]);
+  const downbeat=hits.find(n=>n.output.output===falls.output.output);
+  assert(impact&&downbeat&&impact!==downbeat);
+  assert.equal(impact.playbackRate.value,.8);
+  assert.equal(downbeat.at,impact.at);
+  assert.equal(downbeat.at,stems[0].at);
   assert.deepEqual(gains(stems),levels);
   assert(!falls.stopped&&falls.output.gain.value===1);
   for(let i=0;i<300&&fight.enemy.move?.motion==='earthsplit';i++)step();
 }
-console.log('Audio OK: 13 themes, 45 cues, swing timing, stone recovery events, continuous music ducking, stage changes, break laugh, synchronized stems and cancellation.');
+console.log('Audio OK: 13 themes, 45 cues, swing timing, stone recovery events, continuous music ducking, stage changes, break laugh, synchronized hammer, drum and stems, and cancellation.');
