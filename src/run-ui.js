@@ -28,7 +28,8 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  const mapTools=createMapTools(doc,scroll,canvas,doc.getElementById('run-map-tools'));
  const zoomOut=doc.getElementById('run-map-zoom-out'),zoomReset=doc.getElementById('run-map-zoom-reset'),zoomIn=doc.getElementById('run-map-zoom-in');
  const minZoom=.4,maxZoom=1.8;
- let zoom=1;
+ let zoom=1,openingPending=false,introFrame=null;
+ const win=doc.defaultView;
  function setZoom(value,x,y){
   const next=Math.min(maxZoom,Math.max(minZoom,Math.round(value*100)/100));
   if(next===zoom)return;
@@ -48,7 +49,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   if(zoomIn)zoomIn.disabled=zoom===maxZoom;
  }
  scroll.addEventListener('wheel',event=>{
-  if(!event.deltaY||event.shiftKey)return;
+  if(introFrame!=null||!event.deltaY||event.shiftKey)return;
   event.preventDefault();
   setZoom(zoom*Math.exp(-Math.sign(event.deltaY)*.10),event.clientX,event.clientY);
  },{passive:false});
@@ -344,7 +345,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  }
  function travel(node){
   if(!run||run.aftermath||!run.select(node.id))return;
-  closeMapPreview(false);screen.hidden=true;onMap();mountToolbar(toolbarHome);
+  closeMapPreview(false);detachMini();screen.hidden=true;onMap();mountToolbar(toolbarHome);
   enterNode(run.selected);
  }
  function enterNode(node){
@@ -414,6 +415,15 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   screen.hidden=true;onMap();mountToolbar(toolbarHome);
   if(run.status==='map')stage({type:'exit',guideId:run.guidedRoute[1],room:run.map.nodes.find(node=>node.id===run.path.at(-1))?.type,nodes:run.available().slice().sort((a,b)=>a.x-b.x),go:travel});
   if(save)checkpoint();
+  if(atFirstGates()){
+   const play=openingPending;
+   openingPending=false;
+   if(play&&win?.requestAnimationFrame&&!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)openRouteIntro();
+   else showMini();
+  }
+ }
+ function atFirstGates(){
+  return run?.status==='map'&&!run.selected&&!run.path.length&&run.layer===0;
  }
  function centerMap(){
   const row=run.map.rows[Math.min(run.layer,run.map.rows.length-1)];
@@ -424,14 +434,42 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   const centerX=focus.reduce((sum,node)=>sum+node.x,0)/focus.length;
   scroll.scrollLeft=Math.max(0,centerX*zoom-scroll.clientWidth/2);
  }
- const mini=doc.getElementById('victory-minimap');
+ // The modal freezes journey input and movement until its map returns to the HUD.
+ const skip=doc.createElement('button');
+ skip.type='button';skip.textContent='跳过';skip.className='map-intro-skip';
+ skip.addEventListener('click',()=>closeMapPreview(false));
+ mapPreview.append(skip);
+ function openRouteIntro(){
+  viewMap();
+  mapPreview.classList.add('route-intro');
+  canvas.style.zoom=Math.min(1.12,scroll.clientWidth/MAP_LAYOUT.width);
+  scroll.scrollTop=0;
+  skip.focus({preventScroll:true});
+  let start;
+  function slide(now){
+   start??=now;
+   const elapsed=now-start;
+   const t=Math.min(1,Math.max(0,(elapsed-380)/2050));
+   scroll.scrollTop=(scroll.scrollHeight-scroll.clientHeight)*t*t*(3-2*t);
+   if(elapsed>=2790){closeMapPreview(false);return;}
+   introFrame=win.requestAnimationFrame(slide);
+  }
+  introFrame=win.requestAnimationFrame(slide);
+ }
+ function stopRouteIntro(){
+  if(introFrame==null)return;
+  win.cancelAnimationFrame(introFrame);introFrame=null;
+  mapPreview.classList.remove('route-intro');
+  canvas.style.zoom=zoom;
+ }
+ const mini=doc.getElementById('victory-minimap'),miniHome=mini?.parentElement;
+ const hasMini=()=>Boolean(run?.aftermath)||atFirstGates();
  function fitMini(){
-  if(!mini||mini.hidden||!run?.aftermath)return;
+  if(!mini||mini.hidden||!hasMini())return;
   const here=run.selected??run.map.nodes.find(n=>n.id===run.path.at(-1));
-  if(!here)return;
   const byId=new Map(run.map.nodes.map(node=>[node.id,node]));
-  const rooms=new Set([here]);
-  let frontier=[here];
+  let frontier=here?[here]:run.available();
+  const rooms=new Set(frontier);
   for(let step=0;step<2;step++){
    frontier=frontier.flatMap(node=>node.next.map(id=>byId.get(id))).filter(Boolean);
    for(const node of frontier)rooms.add(node);
@@ -439,16 +477,19 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   const xs=Array.from(rooms,node=>node.x);
   const left=Math.min(...xs),right=Math.max(...xs);
   const top=Math.min(...Array.from(rooms,node=>node.y));
+  const bottom=here?.y??Math.max(...Array.from(rooms,node=>node.y));
   const w=mini.clientWidth,h=mini.clientHeight;
   // Reserve the shortcut strip below the player and a full icon margin on every side.
   const usable=h-mini.lastElementChild.offsetHeight;
-  const scale=Math.min(w/420,usable/560,w/(right-left+132),usable/(here.y-top+132));
+  const scale=Math.min(w/420,usable/560,w/(right-left+132),usable/(bottom-top+132));
   const x=w/2-(left+right)*scale/2;
-  const y=Math.max((66-top)*scale,usable*.87-here.y*scale);
+  const y=Math.max((66-top)*scale,usable*.87-bottom*scale);
   canvas.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
  }
  function showMini(){
-  if(!mini||!run?.aftermath||mapPreview.open)return;
+  if(!mini||!hasMini()||mapPreview.open)return;
+  // The victory panel is hidden before battle. Reuse its map without revealing the victory label.
+  if(atFirstGates())miniHome.before(mini);
   render();
   mini.firstElementChild.append(canvas);
   mini.hidden=false;
@@ -457,6 +498,7 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  function detachMini(){
   if(!mini||mini.hidden)return;
   mini.hidden=true;
+  if(mini.parentElement!==miniHome)miniHome.append(mini);
   canvas.style.transform='';
   scroll.append(canvas);
  }
@@ -490,13 +532,14 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  }
  function closeMapPreview(restoreFocus=true){
   if(!previewOrigin)return;
+  stopRouteIntro();
   const {host,hidden}=previewOrigin;
   previewOrigin=null;
   if(mapPreview.open)mapPreview.close();
   screen.hidden=hidden;
   mapPreview.before(screen);
   mountToolbar(host);
-  if(run?.aftermath)showMini();
+  if(hasMini())showMini();
   if(restoreFocus)(run?.aftermath&&!loot.open&&mini?mini:mapButton).focus({preventScroll:true});
  }
  const api={jump(target){
@@ -520,12 +563,12 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
   return true;
  },get run(){return run;},get opened(){return !screen.hidden;},
  start(seed,setup){
-  api.abandon();run=new RunProgress(seed,setup);onNew(null,run);map();
+  api.abandon();openingPending=true;run=new RunProgress(seed,setup);onNew(null,run);map();
   if(run.status==='startingReward'){screen.hidden=true;showLoot();}
  },
  resume(save){
   const restored=RunProgress.restore(save.run);
-  api.abandon();run=restored;onNew(save,run);map({save:false});
+  api.abandon();openingPending=restored.status==='startingReward'&&!restored.path.length;run=restored;onNew(save,run);map({save:false});
   if(run.aftermath){
    screen.hidden=true;mountToolbar(toolbarHome);
    showAftermath(run.selected,run.aftermath,true);showMini();
@@ -537,8 +580,8 @@ export function createRunUI(doc,{eventState=()=>({}),applyEvent=()=>{},onNew=()=
  save:saveProgress,
  viewMap,openAftermath,leaveAftermath:node=>leaveAftermath(node),
  refreshEvent(){eventUI.refresh();},
- hide(){closeMapPreview(false);screen.hidden=true;},
- abandon(){closeMapPreview(false);detachMini();leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
+ hide(){closeMapPreview(false);detachMini();screen.hidden=true;},
+ abandon(){openingPending=false;closeMapPreview(false);detachMini();leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
  exit(){api.abandon();onExit();},
  tick(battle){
   if(run?.aftermath&&performance.now()>=rewardAt)revealRewards();

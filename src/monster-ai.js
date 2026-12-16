@@ -146,7 +146,7 @@ export function updateMonster(battle,dt,pose){
   const hitAt=e.hitAt??e.telegraph+e.swingDuration*MOB_RULES.hitProgress;
   if(e.move.kind!=='channel'&&!e.hitResolved&&e.elapsed>=hitAt-1e-9){
    const canRelease=e.move.kind!=='projectile'||!battle.canEnemyAttack||battle.canEnemyAttack(e,e.move);
-   e.hitResolved=true;if(e.move.dealsDamage&&canRelease)battle.emit('monsterSwing',{label:e.move.label,x:e.x,z:e.z});
+   e.hitResolved=true;if(e.move.dealsDamage&&canRelease)battle.emit('monsterSwing',{motion:e.move.motion,label:e.move.label,x:e.x,z:e.z});
    if(e.move.kind==='melee')e.hasMeleeBeat=true;
    if(e.move.lockRecovery??stats.ai?.lockRecovery)e.actionReadyAt=battle.enemyTime+Math.max(0,e.windup-e.elapsed)+e.move.recovery;
    if(e.move.kind==='aura'){
@@ -206,6 +206,7 @@ export function updateMonster(battle,dt,pose){
   }
   if(release?.water&&!e.recoveryWaterResolved&&e.elapsed>=waterAt-1e-9){
    e.recoveryWaterResolved=true;
+   battle.emit('fissureSpray');
    battle.strikePlayer(pose,release.water,impactLag(waterAt),e.recoveryTarget);
    if(e.state!=='recover')return;
   }

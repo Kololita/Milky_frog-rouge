@@ -164,6 +164,7 @@ export function createBoilerRoom(scene,doc){
  }
  function setQuality(lighting,reflections){
   lightingQuality=lighting;
+  interior.atmosphere.setQuality(lighting);
   const tier={low:0,medium:1,high:2}[lighting];
   for(const child of root.children){
    if(child.userData.lightingTier!=null)child.visible=child.userData.lightingTier<=tier;

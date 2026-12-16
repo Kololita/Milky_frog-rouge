@@ -26,11 +26,28 @@
             <button id="home-practice" type="button" disabled>正在加载角色…</button>
             <button id="home-tutorial" type="button" disabled>新手教程</button>
             <button id="home-arena" type="button">竞技场 <small>Boss挑战</small></button>
+            <button id="home-wardrobe" type="button" aria-haspopup="dialog" disabled>衣橱 <small>自由搭配</small></button>
             <button id="home-settings" type="button">设置</button>
           </nav>
-          <div class="home-version"><b>%GAME_VERSION%</b></div>
+          <div class="home-version"><b>%GAME_VERSION%</b><span id="audio-hint">点击或按键开启声音</span></div>
         </div>
       </section>
+      <dialog id="wardrobe" aria-labelledby="wardrobe-title">
+        <div class="wardrobe-layout">
+          <figure>
+            <strong id="wardrobe-name"></strong>
+            <canvas width="768" height="768" id="wardrobe-preview" tabindex="0" aria-label="角色试穿预览，左右拖动或按方向键旋转"></canvas>
+            <figcaption>左右拖动旋转<button id="wardrobe-turn" type="button">正反面切换</button></figcaption>
+          </figure>
+          <section class="wardrobe-body">
+            <h2 id="wardrobe-title">衣橱</h2>
+            <p id="wardrobe-note" aria-live="polite"></p>
+            <div role="group" aria-label="穿搭部位" id="wardrobe-slots"></div>
+            <div role="group" aria-label="可选款式" id="wardrobe-items"></div>
+            <footer><button type="button" id="wardrobe-cancel">取消</button><button type="button" id="wardrobe-save">保存穿搭</button></footer>
+          </section>
+        </div>
+      </dialog>
       <dialog id="new-game-dialog" class="home-game-dialog" aria-labelledby="new-game-title">
         <h2 id="new-game-title">开始新游戏</h2>
         <div class="new-game-options">
@@ -163,7 +180,7 @@
         <div class="settings-heading"><div><span class="eyebrow">PREFERENCES</span><h2 id="settings-title">游戏设置</h2></div><button id="settings-close" type="button">返回游戏 · Esc</button></div>
         <form id="settings-form" onsubmit="return false">
           <fieldset><legend>画面与性能</legend>
-            <label>渲染分辨率<select data-setting="resolution"><option value="native">自动 · 原生（最高2倍像素）</option><option value="1920x1080">1920 × 1080</option><option value="1600x900">1600 × 900</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></label>
+            <label>渲染分辨率<select data-setting="resolution"><option value="native">自动 · 最高 2 倍像素</option><option value="1920x1080">1920 × 1080</option><option value="1600x900">1600 × 900</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></label>
             <p class="settings-note">按窗口比例适配所选像素预算，保持画面比例。</p>
             <label>垂直同步<input type="checkbox" checked disabled></label><p class="settings-note">由浏览器与显示器控制，网页无法强制关闭。帧率上限可单独调整。</p>
             <label>帧率上限<select data-setting="fps"><option value="display">跟随显示器</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option></select></label>
@@ -179,8 +196,14 @@
             <label>镜头距离<select data-setting="camera"><option value="near">近</option><option value="medium">中</option><option value="far">远</option></select></label>
             <label>鼠标灵敏度<input type="range" data-setting="sensitivity" min="0.25" max="2.5" step="0.05"></label>
             <label>反转水平视角<input type="checkbox" data-setting="invert"></label>
+            <label title="仅在自动分辨率下生效。战斗持续掉帧时降低 3D 渲染分辨率，离场恢复。">首领与精英自适应画质<input type="checkbox" data-setting="adaptiveArena"></label>
             <label>冲击镜头晃动<input type="checkbox" data-setting="shake"></label>
             <label>显示UI程度<select data-setting="ui"><option value="none">无</option><option value="simple">简略</option><option value="detailed">详细</option></select></label>
+          </fieldset>
+          <fieldset class="sound-field"><legend>声音</legend>
+            <label>音乐<input type="range" min="0" max="1" step="0.01" data-setting="musicVolume"></label>
+            <label>音效与语音<input type="range" min="0" max="1" step="0.01" data-setting="effectVolume"></label>
+            <label>全部静音<input type="checkbox" data-setting="muted"></label>
           </fieldset>
           <fieldset class="bindings-field"><legend>键位调整</legend><p id="binding-message" class="settings-note">点击按键后输入新键；鼠标按键也可调整。</p><div id="key-bindings"></div></fieldset>
           <fieldset class="developer-field"><legend>开发者模式</legend>

@@ -33,6 +33,8 @@ function hairLock(i){
 }
 
 const palettes = {
+  starlight:[[0x26345e,.84,0],[0xecbb62,.34,.36]],
+  plum:[[0x912644,.83,0],[0xffdcc1,.84,0]],
   metal: [[0xb66d20,.36,.4],[0xffd681,.3,.29]],
   wood: [[0x788354,.86,0],[0xbac18a,.82,0]],
   water: [[0x294e70,.74,0],[0x59c6c4,.25,.08]],
@@ -70,7 +72,7 @@ export function createProfessionAppearance(model, bounds) {
   const center = bounds.getCenter(new Vector3());
   const outfits = new Map();
   const anchors = new Map();
-  let current;
+  let current,custom=null,dirty=true;
   const getBone = name => model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
   const garments = createFrogGarments(model,bounds,
     ['spine','spine.001','spine.002','spine.003','spine.004'].map(getBone));
@@ -109,7 +111,9 @@ export function createProfessionAppearance(model, bounds) {
     const groundMaterials = new Map();
     const parts = [];
     outfits.set(id, parts);
-    function register(mesh) {
+    let section='coat';
+    function register(mesh,slot=section) {
+      mesh.userData.outfitSlot=slot;
       mesh.userData.professionOutfit = id;
       mesh.visible = false;mesh.castShadow=true;mesh.receiveShadow=false;
       parts.push(mesh);
@@ -126,7 +130,7 @@ export function createProfessionAppearance(model, bounds) {
       mesh.scale.fromArray(scale).multiplyScalar(size);
       mesh.rotation.set(...rotation);
       group.add(mesh);
-      register(mesh);return mesh;
+      register(mesh,bone===head?'head':bone.startsWith('forearm.')?'wrist':'coat');return mesh;
     }
     function cloth(color,curve,columns=24,rows=7,follow=true) {
       register(garments.patch(groundMaterial(color),{curve,columns,rows,follow}));
@@ -137,6 +141,37 @@ export function createProfessionAppearance(model, bounds) {
     }
 
     const head = 'spine.006';
+    if(id==='starlight'){
+      // A turned brim and an offset, drooping tip, with a little brass star.
+      const profile=[[0,-.02],[.187,-.025],[.203,-.018],[.165,-.006],[.127,.008],[.112,.046],[.074,.118],[.036,.166],[.014,.177],[0,.164]];
+      const hat=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),36);
+      const p=hat.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const h=Math.max(0,p.getY(i))/.177;
+        p.setX(i,p.getX(i)-.103*h**3);
+        p.setZ(i,p.getZ(i)-.04*h*h);
+      }
+      hat.computeVertexNormals();
+      part(hat,0,head,[0,1.004,.014],[1,1,1],[0,0,.06],true);
+      part(new CylinderGeometry(.110,.124,.023,32),1,head,[0,1.031,.013],[1,1,1],[0,0,.06],true);
+      const star=new THREE.Shape();
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5,r=i%2 ? .015:.036;
+        star[i?'lineTo':'moveTo'](r*Math.sin(a),r*Math.cos(a));
+      }
+      part(new THREE.ExtrudeGeometry(star,{depth:.007,bevelEnabled:false}),gilt,head,[.027,1.033,.135],[1,1,1],[0,.2,.12],true);
+      part(sphere,1,head,[-.117,1.17,-.026],[.021,.021,.021],[0,0,0],true);
+    }
+    if(id==='plum'){
+      part(sphere,0,head,[.018,.995,.012],[.163,.074,.149],[-.14,0,-.18],true);
+      part(band,0,head,[0,1.068,0],[.012,.031,.012],[0,0,.1],true);
+      part(band,1,head,[0,.974,.021],[.136,.014,.137],[-.09,0,-.11],true);
+      for(let i=0;i<5;i++){
+        const a=i*2*Math.PI/5;
+        part(sphere,1,head,[-.096+.023*Math.sin(a),1.01+.023*Math.cos(a),.127+.008*Math.sin(a)],[.015,.019,.01],[0,-.3,-a],true);
+      }
+      part(sphere,gilt,head,[-.096,1.01,.14],[.012,.012,.012],[0,0,0],true);
+    }
 
     for (const [side, sign] of [['L',1],['R',-1]]) {
       const shoulder='upper_arm.'+side;
@@ -169,7 +204,7 @@ export function createProfessionAppearance(model, bounds) {
         part(rock,0,toe,joint.clone().add(new Vector3(sign*.023,.026,.012)).toArray(),[.048,.036,.047],[0,.16,sign*.22]);
         part(plate,1,toe,joint.clone().add(new Vector3(sign*.026,.030,.032)).toArray(),[.038,.011,.031],[Math.PI/3,0,sign*.35]);
       }
-      if(['rage','water','fistwind','metal','earth'].includes(id)){
+      if(['rage','water','fistwind','metal','earth','starlight','plum'].includes(id)){
         const start=location(forearm),wrist=location('hand.'+side);
         const axis=wrist.clone().sub(start).normalize();
         const cuff=start.clone().lerp(wrist,id==='rage'?.64:.76);
@@ -198,14 +233,17 @@ export function createProfessionAppearance(model, bounds) {
     }
 
     // Torso panels use a continuous back and an arm opening on each side.
+    section='waist';
+    const tailored=id==='plum'||id==='starlight';
     const waistRise=a=>.023*Math.max(0,Math.cos(a))**2;
-    if(['metal','water','earth'].includes(id)){
+    if(['metal','water','earth','starlight','plum'].includes(id)){
       const belt=fabric('belt');
       const height=id==='metal'?.082:id==='earth'?.072:.101;
       cloth(belt,(u,v)=>{
         const a=u*Math.PI*2;
         const wave=id==='water'?.032*Math.sin(a+.6):0;
-        return [a,.434+waistRise(a)+wave-v*height,.021+.005*Math.sin(v*Math.PI)+.01*Math.sin(a)**4];
+        const gap=tailored ? .012+.003*Math.sin(a)**4:.021+.01*Math.sin(a)**4;
+        return [a,.434+waistRise(a)+wave-v*height,gap+.005*Math.sin(v*Math.PI)];
       },72,8);
       for(const [c,r,d] of [[gilt,.039,.027],[0,.031,.031],[id==='water'?gem:1,.018,.037]]){
         cloth(c,(u,v)=>[(id==='water'?.96:0)+(u-.5)*8*r*Math.sin(v*Math.PI),.454-height*.5+r*Math.cos(v*Math.PI),d+(id==='water'?.021:.009)],10,7);
@@ -223,6 +261,7 @@ export function createProfessionAppearance(model, bounds) {
         cloth(sign>0?1:0,(u,v)=>[a+sign*(v*.26+.043)+(u-.5)*(.28-.17*v),.414-v*(sign>0?.154:.129)+u*.014,.048+.048*v],9,6,true);
       }
     }
+    section='coat';
     if(id==='rage'){
       // The wrap and its tails share the skull pivot, including on inverted poses.
       const wrap=fabric('belt');
@@ -254,7 +293,19 @@ export function createProfessionAppearance(model, bounds) {
           .039+.053*Math.sin(v*3.1)+.031*v],10,10);
       }
     }
-    const capeLength={metal:.165,wood:.34,rain:.315,thunder:.34,electric:.367}[id];
+    if(tailored){
+      // Short wrap front. The opening sits below the shoulder joints so
+      // raising the arms does not lift the whole tunic.
+      const front=(u,v,offset=0)=>{
+        const a=(u-.5)*(1.48+1.05*v);
+        return [a,.711-.289*v-.012*Math.cos(3*a),.007+offset];
+      };
+      cloth(0,front,36,11);
+      for(const sign of [-1,1]){
+        cloth(1,(u,v)=>front(.5+sign*(.32-v*.33)+.024*(u-.5),v,.003),4,12);
+      }
+    }
+    const capeLength={plum:.244,starlight:.336,metal:.165,wood:.34,rain:.315,thunder:.34,electric:.367}[id];
     const hasCape=!!capeLength;
     const long=capeLength>.2;
     const coat=id==='electric';
@@ -354,17 +405,31 @@ export function createProfessionAppearance(model, bounds) {
         mesh.removeFromParent();parts.splice(parts.indexOf(mesh),1);
       }
       const merged=new Mesh(geometry,first.material);
-      parent.add(merged);register(merged);
+      parent.add(merged);register(merged,first.userData.outfitSlot);
     }
   }
   garments.dispose();
 
+  const options={head:[],coat:[],waist:[],wrist:[]};
+  for(const [id,parts] of outfits){
+    for(const slot of new Set(parts.map(p=>p.userData.outfitSlot)))options[slot].push(id);
+  }
   return {
+    options,
+    wear(choice){
+      custom=choice;
+      dirty=true;
+      this.set(current);
+    },
     set(id) {
-      if (id === current) return;
-      for (const part of outfits.get(current) ?? []) part.visible = false;
-      for (const part of outfits.get(id) ?? []) part.visible = true;
-      current = id;
+      if(!dirty&&current===id)return;
+      for(const [source,parts] of outfits){
+        for(const part of parts){
+          const slot=part.userData.outfitSlot;
+          part.visible=source===(custom?custom[slot]:id);
+        }
+      }
+      current=id;dirty=false;
     },
   };
 }

@@ -1,4 +1,7 @@
+import {createGameAudio} from './game-audio.js';
 import {createJourneyStage} from './journey-stage.js';
+import {arenaResolution} from './arena-resolution.js';
+import {createWardrobe} from './wardrobe.js';
 import {createProfessionAppearance} from './profession-appearance.js';
 import {deriveSeed,seededRandom} from './run-random.js';
 import {GOLD_SKILLS,DEFAULT_GOLD_SKILL} from './gold-skills.js';
@@ -24,6 +27,7 @@ import {loadEnemyModels} from './enemy-models.js';
 import * as THREE from 'three';
 import { FROG_HIT_ANIMATION_URL, loadAnimatedModel } from './assets.js';
 import './style.css';
+import './wardrobe.css';
 import { nextBlinkDelay, movementInput, jumpForMovement, advanceMovement } from './movement.js';
 import { AttackCombo } from './attack-combo.js';
 import { CHARACTER_HEIGHT, DODGE_NAMES, planDodge, planDirectionalDodge, dodgeProgress, dodgeVisualTurn, dodgeEndHeading } from './dodge.js';
@@ -288,8 +292,12 @@ function refreshHomeArt(){
 refreshHomeArt();
 let inPractice=!homeScreen;
 const practiceButton=document.getElementById?.('home-practice');
+const gameAudio=createGameAudio(window,document);
+const arenaPixels=arenaResolution();
 const settings=createSettings(document,window,{
+  applyAudio:gameAudio.configure,
   apply(values){
+    gameAudio.configure(values);
     targetDistance=({near:3.5,medium:5.5,far:8})[values.camera]??5.5;
     camera.fov=48;camera.updateProjectionMatrix();
     renderer.toneMappingExposure=Number(values.brightness)||1.12;
@@ -305,6 +313,7 @@ const settings=createSettings(document,window,{
     });
     arenaView.boiler.setQuality(values.lightingQuality,values.reflectionQuality);
     mirrorReflections.setQuality(values.reflectionQuality);
+    arenaPixels.reset();
     foundryPost.setQuality(values.postQuality);
     arenaView.boiler.setRefraction(values.waterQuality==='high');
     const mode=values.ui??'simple';
@@ -353,7 +362,7 @@ function showHome(){
   orbit.yaw=Math.PI;orbit.distance=5.5;updateCamera();
   document.getElementById('home-practice').focus();
 }
-function enterArena(mode='practice',{run=false,floor=0}={}){
+function enterArena(mode='practice',{run=false,floor=0,resumed=false}={}){
   if(!loaded)return;
   closeStage();if(!run)runGame?.abandon();restSite.close();document.getElementById?.('app')?.classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
@@ -363,6 +372,7 @@ function enterArena(mode='practice',{run=false,floor=0}={}){
   if(mapRun)for(const enemy of battle.enemies)enemy.seed=deriveSeed(mapRun.seedFor('enemy-ai'),enemy.id);
   blinkRandom=mapRun?seededRandom(mapRun.seedFor('blink')):Math.random;
   blinkCountdown=nextBlinkDelay(blinkRandom);
+  if(!resumed)gameAudio.entrance();
   arenaView.setMode(mode);inPractice=true;if(homeScreen)homeScreen.hidden=true;document.getElementById?.('app')?.classList.remove('on-home');
   returnToOrigin();orbit.yaw=heading;updateCamera();
 }
@@ -442,7 +452,7 @@ runGame=createRunUI(document,{
   showAftermath(node,state,resumed){
    if(resumed){
     const health=battle.player.health,potions=battle.player.potions;
-    enterArena(node.encounter,{run:true,floor:node.layer+1});
+    enterArena(node.encounter,{run:true,floor:node.layer+1,resumed:true});
     battle.player.health=health;battle.player.potions=potions;
     for(const enemy of battle.enemies){enemy.state='dead';enemy.health=0;enemy.elapsed=1;}
    }
@@ -504,6 +514,8 @@ const customGameForm=document.getElementById('custom-game-form');
 const customGameSeed=document.getElementById('custom-game-seed');
 const customGameError=document.getElementById('custom-game-error');
 const runStart=createRunStartUI(document,{
+  onPreview:()=>gameAudio.say(3),
+  onConfirm:()=>gameAudio.say(4),
   offer({back,...options}){
    showStage({...options,type:'boon',back:()=>{closeStage();document.getElementById('app').classList.add('on-home');back();}});
   },
@@ -709,7 +721,7 @@ function dispatchBinding(event,down,physical) {
   if(settings.opened||equipmentMenu.opened||!inPractice)return;
   if(physical==='KeyE'&&down){
     const mirror=nearestMirror(battle.enemy,player.position);
-    if(mirror){if(!event.repeat)turnMirror(battle.enemy,mirror);event.preventDefault();return;}
+    if(mirror){if(!event.repeat){turnMirror(battle.enemy,mirror);gameAudio.sound('loot',.4,1.15);}event.preventDefault();return;}
   }
   const aftermath=runGame?.run?.aftermath;
   if(aftermath){
@@ -724,7 +736,7 @@ function dispatchBinding(event,down,physical) {
       if(down&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
         const target=victoryScene.nearest(player.position);
         if(target?.id!=null){clearInput();runGame.leaveAftermath(target);}
-        else if(target)runGame.openAftermath();
+        else if(target&&runGame.openAftermath())gameAudio.sound('loot',.64);
       }
       return;
     }
@@ -855,7 +867,7 @@ function resize(values) {
   const resolution=values?.resolution??settings?.values.resolution??'native';
   let ratio=Math.min(window.devicePixelRatio||1,2);
   if(resolution!=='native'){const [width,height]=resolution.split('x').map(Number);ratio=Math.min(width/window.innerWidth,height/window.innerHeight);}
-  renderer.setPixelRatio(ratio);
+  renderer.setPixelRatio(ratio*arenaPixels.scale);
   renderer.setSize(window.innerWidth,window.innerHeight,false);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -984,6 +996,7 @@ function startJump() {
   combo.reset();
   commandBuffer.clear();
   characterState.reset();
+  gameAudio.sound('jump',.39);
   activeJump = { name, action: actions[name],elapsed:0,height:0 };
   if(currentAction===actions[name])currentAction=undefined;
   switchAction(name, true);
@@ -1003,6 +1016,7 @@ function startEnergyAbsorption() {
 }
 function completeJump() {
   if(!activeJump)return;
+  gameAudio.sound('land',.44);
   const name=activeJump.name;
   activeJump=undefined;
   modelPivot.position.y=0;
@@ -1200,6 +1214,7 @@ function triggerGesture(spec, capturedAim = undefined) {
   if(battle.counterCharge&&spec.name!=='Attack'&&!spec.overlay)cancelHeldCounterCharge();
   if(spec.name==='Attack'&&battle.player.counterReady&&!activeJump&&!activeDodge&&!activeAirAttack&&(!activeGesture||activeGesture.persistent||activeGesture.name==='Block')) {
     if(!battle.beginCounterCharge())return;
+    gameAudio.sound('charge',.38);
     blockHeldAt=null;blockReleaseUntil=null;blockButtonHeld=false;blockQueuedAt=null;readyCommand=undefined;
     switchAction('CounterWave',true);currentAction.paused=true;currentAction.time=0;
     characterState.begin('Charge');activeGesture={name:'Charge',persistent:true,action:currentAction};
@@ -1318,6 +1333,10 @@ function updateLocomotion(input,dt) {
   const obstacle=victoryScene.obstacle;
   const obstacles=obstacle?[...battle.movementObstacles,obstacle]:battle.movementObstacles;
   const travel=moveActorMotion(player.position,{x:player.position.x+step.dx*moveScale,z:player.position.z+step.dz*moveScale},obstacles,PLAYER_STATS.radius);
+  if(!activeJump&&!activeDodge&&dt>0){
+    const speed=Math.hypot(travel.x-player.position.x,travel.z-player.position.z)/dt;
+    gameAudio.walk(speed,dt,wading);
+  }
   player.position.x=travel.x;player.position.z=travel.z;
   const updatedAim=targetAim ? lockedTargetAim() : null;
   if(updatedAim)heading=Math.atan2(updatedAim.x,updatedAim.z);
@@ -1496,6 +1515,7 @@ function updateBattle(dt) {
   }
   if(arenaView.stonePlatform.visible&&battle.enemy.alive)arenaView.stonePlatform.userData.checkSurges(battle,pose);
   const events=battle.takeEvents();
+  gameAudio.combat(events);
   for(const event of events) {
     if(arenaView.stonePlatform.visible&&(event.type==='terrainFissure'||event.type==='stoneUpheaval'))arenaView.stonePlatform.userData.surge(event);
     if(event.type==='stoneUpheaval'&&arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.upheaval.trigger(event);
@@ -1686,7 +1706,7 @@ async function loadPlayer() {
       showStartupProgress(86,'正在预热锅炉房画面…');
       placeWarmupPlayer('cinderWarden');
       arenaView.boiler.update(battle,player.position,settings.values.bindings,camera);
-      const unusedInFoundry=new Set([arenaView.group,arenaView.stonePlatform,ground,grid,
+      const unusedInFoundry=new Set([arenaView.group,arenaView.stonePlatform,arenaView.reedField.root,arenaView.court.root,ground,grid,
         ...enemyViews.slice(1).map(view=>view.group)]);
       for(const entry of Object.values(enemyView.monsterVisuals.entries)){
         if(!entry.root.visible)unusedInFoundry.add(entry.root);
@@ -1721,6 +1741,7 @@ async function loadPlayer() {
     renderer.render(scene,camera);
     await waitForStartupGpu(renderer);
     showStartupProgress(100,'加载完成');
+    createWardrobe(document,window,renderer,asset.model,professionAppearance);
     loaded = true;
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
     const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;
@@ -1766,6 +1787,10 @@ let previousTime = performance.now();
 let nextFrameAt=previousTime;
 renderer.setAnimationLoop(time => {
   profile?.raf(time);
+  if(loaded)gameAudio.frame(battle,inPractice,runGame?.run,journey?.state?.type,settings.opened||equipmentMenu.opened);
+  if(loaded&&!inPractice&&arenaPixels.scale!==1){
+    arenaPixels.reset();foundryPost.setQuality(settings.values.postQuality);resize(settings.values);
+  }
   if(!combatPointerActive()){
     if(pointerRetryTimer!==undefined)cancelPointerRetry();
     if(document.pointerLockElement===canvas){
@@ -1781,6 +1806,7 @@ renderer.setAnimationLoop(time => {
     if(!step){journey.pause();return;}
     professionAppearance.set(journey.state.ultimate??battle.professionId);
     const moving=journey.update(step,camera.aspect);
+    gameAudio.walk(moving?3:0,step);
     if(!journey.state)return;
     if(!journey.state.seated)switchAction(moving?'Walk':'Idle');
     bodyBlend.update(Math.min(step,.1));mixer.update(Math.min(step,.1));
@@ -1793,6 +1819,13 @@ renderer.setAnimationLoop(time => {
   }
   const frameLimit=Number(settings.values.fps);
   if(frameLimit>0){if(time<nextFrameAt-.1)return;const interval=1000/frameLimit;nextFrameAt=Math.max(nextFrameAt+interval,time-interval*.5);}else nextFrameAt=time;
+  const quality=settings.values;
+  if(loaded&&!document.hidden&&arenaPixels.sample(battle.mode,time,quality,window.innerHeight*Math.min(window.devicePixelRatio||1,2))){
+    // Reducing multisampling and the bloom pyramid also saves bandwidth in the foundry.
+    const lowerPost=battle.mode==='cinderWarden'&&arenaPixels.scale<1&&quality.postQuality==='high';
+    foundryPost.setQuality(lowerPost?'medium':quality.postQuality);
+    resize(quality);
+  }
   const dt = Math.min(Math.max((time - previousTime) / 1000, 0), 0.05);
   previousTime = time;
   profile?.begin(time);

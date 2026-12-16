@@ -5,6 +5,14 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {createLoadingBudget} from './loading-budget.js';
 import {compileSceneInBatches,compileStartupQuad,compileStartupTarget,waitForStartupGpu} from './startup-warmup.js';
+// The composer sizes every pass on resize. Scale only the bloom pyramid,
+// leaving the scene, output, HUD and transmission at their original sizes.
+export class FoundryBloomPass extends UnrealBloomPass{
+ scale=1;
+ setSize(width,height){
+  super.setSize(Math.max(16,Math.round(width*this.scale)),Math.max(16,Math.round(height*this.scale)));
+ }
+}
 /** Only the foundry uses this restrained HDR glow; menus and other maps keep their renderer. */
 export function createFoundryPost(renderer,scene,camera){
  const compileDirect=(onProgress,options)=>compileSceneInBatches(renderer,scene,camera,onProgress,options);
@@ -14,7 +22,7 @@ export function createFoundryPost(renderer,scene,camera){
  const target=new WebGLRenderTarget(1,1,{type:HalfFloatType,samples:Math.min(2,renderer.capabilities.maxSamples)});
  const composer=new EffectComposer(renderer,target);composer.setPixelRatio(1);
  const base=new RenderPass(scene,camera);
- const bloom=new UnrealBloomPass(new Vector2(1,1),.18,.45,1.6);
+ const bloom=new FoundryBloomPass(new Vector2(1,1),.18,.45,1.6);
  const output=new OutputPass();
  const passes=[['scene',base],['bloom',bloom],['output',output]];
  for(const [,pass] of passes)composer.addPass(pass);
@@ -81,6 +89,11 @@ export function createFoundryPost(renderer,scene,camera){
   return compileStartupTarget(renderer,composer.readBuffer,scene,camera,onProgress,options);
  },setQuality(level){
   quality=level;
+  const scale=level==='high'?1:.65;
+  if(scale!==bloom.scale){
+   bloom.scale=scale;
+   if(width&&height)bloom.setSize(width,height);
+  }
   const samples=level==='high'?Math.min(2,renderer.capabilities.maxSamples):0;
   for(const buffer of [composer.renderTarget1,composer.renderTarget2]){
    if(buffer.samples!==samples){buffer.dispose();buffer.samples=samples;}

@@ -36,7 +36,28 @@ function ribbon(rows, columns, sample) {
  return g;
 }
 
-export function addWetland(field,clock,impacts) {
+// A single bounding sphere around a 76 m ribbon can include the whole arena.
+// Test overlapping sections in local coordinates before invoking the mirror pass.
+export function createRiverVisibility(channel,columns){
+ const bounds=[],point=new THREE.Vector3(),stride=columns+1;
+ const positions=channel.attributes.position;
+ const step=12*stride;
+ for(let start=0;start<positions.count-stride;start+=step){
+  const box=new THREE.Box3();
+  const end=Math.min(positions.count,start+step+stride);
+  for(let i=start;i<end;i++)box.expandByPoint(point.fromBufferAttribute(positions,i));
+  bounds.push(box.expandByScalar(.02));
+ }
+ const clip=new THREE.Matrix4(),frustum=new THREE.Frustum();
+ return function inView(camera,world){
+  clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(world);
+  frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+  for(const box of bounds)if(frustum.intersectsBox(box))return true;
+  return false;
+ };
+}
+
+export function addWetland(field,clock,impacts,ripples) {
  const meadow=colorTexture('meadow',true), gravel=colorTexture('riverbed',true);
  const valley=colorTexture('valley',false);
  valley.mapping=THREE.EquirectangularReflectionMapping;
@@ -70,7 +91,8 @@ export function addWetland(field,clock,impacts) {
  });
  const ground=new THREE.Mesh(terrain,soil);ground.receiveShadow=true;field.add(ground);
 
- const channel=ribbon(240,8,(z,u)=>[streamCenter(z)+(u*2-1)*streamWidth(z),0,1-(u*2-1)**2]);
+ const columns=8;
+ const channel=ribbon(240,columns,(z,u)=>[streamCenter(z)+(u*2-1)*streamWidth(z),0,1-(u*2-1)**2]);
  channel.rotateX(Math.PI/2);
  const river=new Reflector(channel,{textureWidth:896,textureHeight:512,clipBias:.002,multisample:0});
  river.rotation.x=-Math.PI/2;river.position.y=.003;
@@ -83,12 +105,12 @@ export function addWetland(field,clock,impacts) {
  // The bed is locally shallow. Intersect the refracted view ray with it in world
  // coordinates so the stream stays sharp even at the viewport edge.
  water.onBeforeCompile=s=>{
-  s.uniforms.wetlandTime=clock; s.uniforms.footImpulses={value:impacts};
+  s.uniforms.wetlandTime=clock; s.uniforms.footImpulses={value:impacts}; s.uniforms.hasRipples=ripples;
   s.uniforms.riverGravel={value:gravel};
   s.uniforms.riverMirror=reflection.tDiffuse;s.uniforms.riverMatrix=reflection.textureMatrix;
   s.vertexShader='uniform mat4 riverMatrix; varying vec4 reflectedUV; varying vec3 riverPoint; varying float riverDepth;\n'+s.vertexShader.replace('#include <begin_vertex>',
    '#include <begin_vertex>\n riverPoint=(modelMatrix*vec4(position,1.)).xyz; reflectedUV=riverMatrix*vec4(position,1.); riverDepth=color.r;');
-  s.fragmentShader='uniform vec4 footImpulses[16]; uniform sampler2D riverMirror; varying vec4 reflectedUV; uniform float wetlandTime; uniform sampler2D riverGravel; varying vec3 riverPoint; varying float riverDepth;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  s.fragmentShader='uniform bool hasRipples; uniform vec4 footImpulses[16]; uniform sampler2D riverMirror; varying vec4 reflectedUV; uniform float wetlandTime; uniform sampler2D riverGravel; varying vec3 riverPoint; varying float riverDepth;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec2 p=riverPoint.xz;
    float drift=wetlandTime*.9;
    float bend=.46*cos(.16*p.y+.4)+.29*cos(.37*p.y);
@@ -98,7 +120,7 @@ export function addWetland(field,clock,impacts) {
    float capillary=1.-smoothstep(.02,.13,length(fwidth(p)));
    vec2 slope=along*(.067*cos(q.y*10.+phase-drift*2.8)+.031*cos(q.y*18.-q.x*4.-drift*3.9))
              +across*(.05*cos(q.x*7.+q.y*3.+drift)+capillary*.031*cos(q.x*39.+phase+q.y*19.-drift*4.));
-   for(int i=0;i<16;i++){
+   if(hasRipples)for(int i=0;i<16;i++){
     vec4 hit=footImpulses[i];float age=wetlandTime-hit.z;
     if(age<0.||age>2.3)continue;
     vec2 d=p-hit.xy;float r=length(d);float front=r-age*1.85;
@@ -125,9 +147,11 @@ export function addWetland(field,clock,impacts) {
  water.vertexColors=true;
  river.material=water;
  const reflect=river.onBeforeRender;
+ const inView=createRiverVisibility(channel,columns);
  let lastRefresh=-Infinity,lastCamera=null;
  river.onBeforeRender=function(renderer,scene,camera){
   if(camera!==lastCamera || clock.value<lastRefresh || clock.value-lastRefresh>=1/24){
+   if(!inView(camera,this.matrixWorld))return;
    reflect.call(this,renderer,scene,camera);lastRefresh=clock.value;lastCamera=camera;
   }
  };

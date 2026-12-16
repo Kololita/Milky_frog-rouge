@@ -1,0 +1,189 @@
+// One AudioContext for the whole game. Music stems are started together, even
+// when inaudible, so a phase change never restarts a phrase or loses the beat.
+const layers={samurai:2,stonekeeper:2,scythemoth:2,cinderWarden:1};
+const root='/audio/';
+export function createMixer(win,doc){
+  let ctx,music,sfx,master,duck,settings,paused=false;
+  let wanted='',stage=0,playing,revision=0,cues,bank,speaker,voiceKey=0,voiceTicket=0;
+  let lastLine=-Infinity;
+  const clips=new Map(),tones=new Map(),last=new Map(),live=new Set();
+  const report=error=>console.warn('音频加载失败',error);
+  function bus(parent,value=1){
+    const node=ctx.createGain();
+    node.gain.value=value;
+    node.connect(parent);
+    return node;
+  }
+  function fade(node,value,speed=.04){
+    node.gain.setTargetAtTime(value,ctx.currentTime,speed);
+  }
+  function configure(values){
+    settings=values;
+    if(!ctx)return;
+    if(voiceKey&&(values.muted||!values.effectVolume))silence();
+    fade(master,values.muted?0:.85);
+    fade(music,values.musicVolume);
+    fade(sfx,values.effectVolume);
+  }
+  function duckMusic(){
+    if(ctx)fade(duck,(paused ? .48:1)*(voiceKey ? .52:1),voiceKey ? .045:.18);
+  }
+  function pause(value){
+    if(paused===value)return;
+    paused=value;
+    if(speaker&&voiceKey===1)fade(speaker.gain,paused?0:.63);
+    duckMusic();
+  }
+  async function fetchFile(path){
+    const res=await win.fetch(root+path);
+    if(!res.ok)throw Error(path+' '+res.status);
+    return res;
+  }
+  async function decode(path){
+    return ctx.decodeAudioData(await (await fetchFile(path)).arrayBuffer());
+  }
+  function getVoice(id){
+    if(!clips.has(id))clips.set(id,decode('voice/'+id+'.ogg').catch(e=>{
+      clips.delete(id);report(e);
+    }));
+    return clips.get(id);
+  }
+  function prime(){
+    if(!ctx||bank)return;
+    bank=Promise.all([fetchFile('effects.json').then(r=>r.json()),decode('effects.ogg')])
+      .then(([index,buffer])=>{cues={index,buffer};})
+      .catch(e=>{report(e);bank=null;});
+    for(const id of [1,3,4,5,6,7,8,9,10,11,12])getVoice(id).then(buffer=>{
+      if(id>=8&&buffer)tones.set(id,buffer);
+    });
+  }
+  function unlock(){
+    if(doc.hidden)return;
+    if(!ctx){
+      const Context=win.AudioContext??win.webkitAudioContext;
+      if(!Context)return;
+      try{ctx=new Context({sampleRate:32000,latencyHint:'interactive'});}
+      catch{try{ctx=new Context();}catch{return;}}
+      doc.getElementById?.('audio-hint')?.remove();
+      const limiter=ctx.createDynamicsCompressor();
+      limiter.threshold.value=-9;limiter.knee.value=9;limiter.ratio.value=7;
+      limiter.attack.value=.004;limiter.release.value=.18;
+      limiter.connect(ctx.destination);
+      master=bus(limiter,0);
+      music=bus(master);duck=bus(music);sfx=bus(master);
+      configure(settings);duckMusic();
+      if(wanted)loadScore(wanted,++revision);
+    }
+    if(ctx.state!=='running')ctx.resume().catch(report);
+    prime();
+  }
+  for(const type of ['pointerdown','keydown'])win.addEventListener(type,unlock,true);
+  doc.addEventListener('visibilitychange',()=>{
+    if(!ctx)return;
+    if(doc.hidden)ctx.suspend().catch(report);
+    else unlock();
+  });
+  win.addEventListener('pagehide',()=>ctx?.suspend().catch(report));
+  win.addEventListener('pageshow',()=>{if(ctx)unlock();});
+
+  function arrange(){
+    if(playing?.name!==wanted)return;
+    playing.tracks.forEach(({gain},i)=>fade(gain,i===0?1:stage&(1<<(i-1))?1:0,.21));
+  }
+  function stopScore(){
+    revision++;
+    wanted='';
+    if(!playing)return;
+    fade(playing.volume,0,.06);
+    for(const track of playing.tracks)track.src.stop(ctx.currentTime+.42);
+    playing=null;
+  }
+  async function loadScore(name,ticket){
+    try{
+      const buffers=await Promise.all(Array.from({length:1+(layers[name]??0)},(_,i)=>
+        decode('music/'+name+(i?'-'+i:'')+'.ogg')));
+      if(ticket!==revision)return;
+      const at=ctx.currentTime+.04;
+      if(playing){
+        fade(playing.volume,0,.16);
+        for(const track of playing.tracks)track.src.stop(at+1);
+      }
+      const volume=bus(duck,0);
+      const length=Math.min(...buffers.map(b=>b.duration));
+      const tracks=buffers.map((buffer,i)=>{
+        const src=ctx.createBufferSource(),gain=bus(volume,i?0:1);
+        src.buffer=buffer;src.loop=true;src.loopEnd=length;
+        src.connect(gain);src.start(at);
+        return {src,gain};
+      });
+      playing={name,volume,tracks};
+      arrange();
+      fade(volume,1,.19);
+    }catch(error){if(ticket===revision)report(error);}
+  }
+  function score(name,mask=0){
+    if(wanted===name&&stage===mask)return;
+    stage=mask;
+    if(wanted!==name){
+      wanted=name;revision++;
+      if(ctx&&playing?.name!==name)loadScore(name,revision);
+    }
+    arrange();
+  }
+  function sound(key,volume=.6,speed=1,spacing=.065,pan=0){
+    if(!ctx||doc.hidden||settings.muted||!settings.effectVolume)return;
+    if(!cues){
+      const then=ctx.currentTime;
+      bank?.then(()=>{if(cues&&ctx.currentTime-then<.22)sound(key,volume,speed,spacing,pan);});
+      return;
+    }
+    const now=ctx.currentTime;
+    const tone=tones.get(key);
+    if((!cues.index[key]&&!tone)||now-(last.get(key)??-Infinity)<spacing||live.size>=24)return;
+    last.set(key,now);
+    const [start,duration]=tone?[0,tone.duration]:cues.index[key],src=ctx.createBufferSource();
+    src.buffer=tone??cues.buffer;src.playbackRate.value=speed;
+    const level=bus(sfx,volume);
+    if(pan&&ctx.createStereoPanner){
+      const p=ctx.createStereoPanner();p.pan.value=pan;src.connect(p);p.connect(level);
+    }else src.connect(level);
+    live.add(src);
+    src.onended=()=>live.delete(src);
+    src.start(now,start,duration);
+  }
+  function silence(){
+    voiceTicket++;
+    if(speaker){
+      speaker.gain.gain.cancelScheduledValues(ctx.currentTime);
+      fade(speaker.gain,0,.022);
+      speaker.src.stop(ctx.currentTime+.12);
+      speaker=null;
+    }
+    voiceKey=0;duckMusic();
+  }
+  async function say(id,priority=false){
+    if(!ctx||doc.hidden||settings.muted||!settings.effectVolume)return;
+    if(id!==1&&voiceKey===1)return;
+    if(id>=5&&!priority){
+      if(voiceKey||ctx.currentTime-lastLine<5)return;
+      lastLine=ctx.currentTime;
+    }
+    silence();
+    const ticket=voiceTicket;
+    voiceKey=id;duckMusic();
+    const buffer=await getVoice(id);
+    if(ticket!==voiceTicket)return;
+    if(!buffer||doc.hidden){silence();return;}
+    const src=ctx.createBufferSource(),gain=bus(sfx,id===1 ? (paused?0:.63):.74);
+    src.buffer=buffer;src.loop=id===1;src.connect(gain);
+    if(!src.loop){
+      const end=ctx.currentTime+buffer.duration;
+      gain.gain.setValueAtTime(.74,end-.036);
+      gain.gain.linearRampToValueAtTime(0,end-.002);
+    }
+    speaker={src,gain};
+    src.onended=()=>{if(ticket===voiceTicket){speaker=null;voiceKey=0;duckMusic();}};
+    src.start();
+  }
+  return {configure,pause,score,stopScore,sound,say,silence,get voiceKey(){return voiceKey;}};
+}

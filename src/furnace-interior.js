@@ -34,7 +34,7 @@ export function createFurnaceInterior(root,add,lava,stream){
  const roofMaterial=dark.clone();roofMaterial.side=T.DoubleSide;
  const roof=add(new T.ConeGeometry(11.75,2.1,24,1,true),roofMaterial,0,7.55,0);roof.name='pitched-foundry-roof';roof.castShadow=false;roof.userData.cameraOcclusion=false;
  const {x,z,radius}=MOLTEN_POOL;
- createFoundryAtmosphere(root,MOLTEN_POOL,lava.uniforms.clock);
+ const atmosphere=createFoundryAtmosphere(root,MOLTEN_POOL,lava.uniforms.clock);
  const geo=new T.PlaneGeometry(4.4,4.4,48,48);geo.rotateX(-Math.PI/2);
  const pool=add(geo,lava,x,.68,z);pool.name='low-molten-reservoir';pool.userData.cameraFadeGroup='molten-reservoir';
  const bottom=.70,outlet=3.6;
@@ -47,7 +47,7 @@ export function createFurnaceInterior(root,add,lava,stream){
    part.material=part.material.clone();
    part.material.emissiveIntensity*=.8;
   });
- for(let i=0;i<24;i++){const a=i*Math.PI/12;if(i%3===0){const frame=cloneFoundryProp('window');frame.position.set(Math.sin(a)*11.27,3.7,Math.cos(a)*11.27);frame.rotation.y=a;frame.userData.cameraOcclusion=false;root.add(frame);}if(i%3===1){const lamp=cloneFoundryProp('wall-lantern');lamp.position.set(Math.sin(a)*11.03,3.1,Math.cos(a)*11.03);lamp.rotation.y=a;lamp.userData.cameraOcclusion=false;root.add(lamp);}}
+ addFoundryRim(root,cloneFoundryProp('window'),cloneFoundryProp('wall-lantern'));
  for(const a of FOUNDRY_CONTROL_ANGLES){
   const control=cloneFoundryProp('control');
   control.position.set(Math.sin(a)*10.65,0,Math.cos(a)*10.65);control.rotation.y=a;
@@ -76,5 +76,38 @@ export function createFurnaceInterior(root,add,lava,stream){
  feed.traverse(part=>{if(part.isMesh)part.userData.cameraFadeGroup='molten-reservoir';});
  root.add(feed);
  });
- return {ready};
+ return {ready,atmosphere};
+}
+
+// Only the opaque, non-interactive fixtures share geometry. Keep controls,
+// valves and reservoirs independent for fading, collision and state changes.
+export function addFoundryRim(root,frame,lamp){
+ const groups=new Map(),placement=new T.Matrix4(),matrix=new T.Matrix4();
+ for(const [model,start,radius,height] of [[frame,0,11.27,3.7],[lamp,1,11.03,3.1]]){
+  model.updateMatrixWorld(true);
+  for(let bay=0;bay<2;bay++){
+   const angle=(start+3*bay)*Math.PI/12;
+   placement.makeRotationY(angle).setPosition(Math.sin(angle)*radius,height,Math.cos(angle)*radius);
+   model.traverseVisible(mesh=>{
+    if(!mesh.isMesh)return;
+    if(!groups.has(mesh.material))groups.set(mesh.material,[]);
+    const geometry=mesh.geometry.clone().applyMatrix4(matrix.multiplyMatrices(placement,mesh.matrixWorld));
+    groups.get(mesh.material).push(geometry);
+   });
+  }
+ }
+ // Reuse a single quarter turn of the room; culling still rejects the far side.
+ for(const [material,parts] of groups){
+  const geometry=mergeGeometries(parts);
+  for(const part of parts)part.dispose();
+  geometry.computeBoundingSphere();
+  for(let i=0;i<4;i++){
+   const mesh=new T.Mesh(geometry,material);
+   mesh.name='foundry-wall-fixtures';
+   mesh.rotation.y=i*Math.PI/2;
+   mesh.castShadow=mesh.receiveShadow=true;
+   mesh.userData.cameraOcclusion=false;
+   root.add(mesh);
+  }
+ }
 }

@@ -16,7 +16,7 @@ export function createReedField(scene){
  scene.add(field);
  const clock={value:0};
  const footsteps=createFootWater(field,clock,bankDistance);
- const meadow=addWetland(field,clock,footsteps.impacts);
+ const meadow=addWetland(field,clock,footsteps.impacts,footsteps.ripples);
 
  // The foothills begin at the same contour used by the movement boundary.
  const mountain=new THREE.BufferGeometry();
@@ -163,6 +163,7 @@ export function createReedField(scene){
     vec2 path=body.xy-reedTrails[i];
     float along=clamp(dot(anchor-reedTrails[i],path)/max(dot(path,path),.0001),0.,1.);
     vec2 away=anchor-(reedTrails[i]+along*path);
+    if(dot(away,away)>=body.w*body.w)continue;
     float contact=(1.-smoothstep(.04,body.w,length(away)))*(1.-smoothstep(0.,stalkHeight,body.z));
     vec2 direction=away+path*.65;
     push+=contact*mix(.42,1.,along)*direction/max(length(direction),.07);
@@ -173,9 +174,9 @@ export function createReedField(scene){
    transformed.y-=bend*.38*dot(push,push);
   `);
  };
- const reeds=new THREE.InstancedMesh(reed,material,4800);
+ // Submit only visible patches, using the same seeds and shared geometry.
+ const patches=new Map(),patchSize=10;
  const pose=new THREE.Object3D(),tint=new THREE.Color();
- let count=0;
  for(let i=0;i<950;i++){
   const a=random()*Math.PI*2;
   const interior=i<210;
@@ -189,13 +190,34 @@ export function createReedField(scene){
    const size=interior?.11+random()*.14:.33+random()*.44;
    pose.scale.set(size*(.65+random()*.45),size,size);
    pose.updateMatrix();
-   reeds.setMatrixAt(count,pose.matrix);
-   reeds.setColorAt(count++,tint.setScalar(.68+random()*.32));
+   const key=Math.floor(pose.position.x/patchSize)+16*Math.floor(pose.position.z/patchSize);
+   if(!patches.has(key))patches.set(key,[]);
+   patches.get(key).push({matrix:pose.matrix.clone(),value:.68+random()*.32});
   }
  }
- reeds.count=count;
- reeds.userData.cameraOcclusion=false;
- field.add(reeds);
+ for(const patch of patches.values()){
+  const reeds=new THREE.InstancedMesh(reed,material,patch.length);
+  reeds.name='reed-patch';
+  patch.forEach(({matrix,value},i)=>{
+   reeds.setMatrixAt(i,matrix);
+   reeds.setColorAt(i,tint.setScalar(value));
+  });
+  // The default sphere grows incrementally in insertion order. Center it
+  // on the patch instead and include each plant's maximum animated reach.
+  reeds.computeBoundingBox();
+  const sphere=new THREE.Sphere(reeds.boundingBox.getCenter(new THREE.Vector3()),0);
+  const stalk=new THREE.Sphere();
+  if(!reed.boundingSphere)reed.computeBoundingSphere();
+  for(const {matrix} of patch){
+   stalk.copy(reed.boundingSphere).applyMatrix4(matrix);
+   // Wind, contact and vertical movement at unit scale are bounded by 1.92 m.
+   sphere.radius=Math.max(sphere.radius,sphere.center.distanceTo(stalk.center)+stalk.radius+1.92*matrix.getMaxScaleOnAxis());
+  }
+  reeds.boundingSphere=sphere;
+  reeds.matrixAutoUpdate=false;
+  reeds.userData.cameraOcclusion=false;
+  field.add(reeds);
+ }
  return {root:field,boundaryRadius:reedFieldRadius,update(time,hero,foe){
   if(field.visible)clock.value=time;
   trackContact(0,hero,.72,time);

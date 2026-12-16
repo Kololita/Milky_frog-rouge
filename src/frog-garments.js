@@ -7,7 +7,10 @@ const bodyMaterials = new Set(['Original frog baked colors', 'Frog golden skin']
 const bodyRayMaterial = new MeshBasicMaterial();
 
 export function createFrogGarments(model, frame, bones) {
-  model.updateWorldMatrix(true, true);
+  // Flush bindMatrixInverse after scaling the player. updateWorldMatrix alone
+  // skips SkinnedMesh.updateMatrixWorld and can sample the wrong torso.
+  model.updateWorldMatrix(true, false);
+  model.updateMatrixWorld(true);
   const size = frame.max.y - frame.min.y;
   const origin = frame.getCenter(new Vector3());
   origin.y = frame.min.y;

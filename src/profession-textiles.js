@@ -2,6 +2,8 @@ import {CanvasTexture,SRGBColorSpace} from 'three';
 
 // Patterns are laid out in garment space, so the thread follows the skin weights.
 const fabrics={
+ starlight:['#142044','#435e94','#ffdc87','#101938'],
+ plum:['#7c1d3b','#d45865','#ffe4be','#4d1a35'],
  metal:['#8d4820','#e5a340','#ffedaa','#452910'],
  wood:['#244334','#72a564','#f7de88','#153428'],
  water:['#102d68','#236caf','#8cfaf7','#091c53'],
@@ -84,7 +86,17 @@ export function textile(id,layout='mantle'){
     g.rotate(Math.PI/8);circle(0,-106,k%4===3?8:3,thread);
    }
    circle(0,0,93,shadow);
-   if(id==='wood'){
+   if(id==='starlight'){
+    stroke('M-2 -69 C-82 -12 -10 69 65 24 C14 123 -119 19 -49 -50 Z',thread,3,true);
+    stroke('M26 -68 L33 -39 L57 -32 L33 -24 L26 4 L18 -24 L-7 -32 L18 -39 Z',thread,3,true);
+    for(const [x,y,r] of [[-34,-69,4],[61,-9,3],[2,-56,3],[3,6,4]])circle(x,y,r,thread);
+   }else if(id==='plum'){
+    for(let k=0;k<5;k++){
+     g.rotate(2*Math.PI/5);
+     stroke('M0 -12 C-65 -59 -12 -87 0 -69 C12 -87 65 -59 0 -12',thread,2,true);
+    }
+    circle(0,0,12,'#ffbb59');
+   }else if(id==='wood'){
     stroke('M-49 53 Q-86 -24 58 -69 Q87 47 -49 53',thread,5,true);
     stroke('M-54 71 Q-23 15 46 -52 M-17 24 L-30 -13 M1 6 L35 0 M12 -8 L8 -30',shadow,6);
    }else if(id==='thunder'||id==='electric'){

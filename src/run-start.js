@@ -49,7 +49,7 @@ const classSummaries={
 export const runClasses=()=>EQUIPMENT.filter(item=>item.slot==='ultimate'&&ASSEMBLY_BOARDS.has(item.id)&&professionFor(item.id))
  .sort((a,b)=>(classRank.get(a.id)??classRank.size)-(classRank.get(b.id)??classRank.size));
 
-export function createRunStartUI(doc,{start,back,offer}){
+export function createRunStartUI(doc,{start,back,offer,onPreview=()=>{},onConfirm=()=>{}}){
  const get=id=>doc.getElementById(id);
  const classScreen=get('run-class-screen');
  if(!classScreen)return null;
@@ -99,6 +99,7 @@ export function createRunStartUI(doc,{start,back,offer}){
   if(attributeSelect)attributeSelect.value=assemblyAttribute;
   const profile=professionFor(option.id);
   pendingClass=option.id;
+  onPreview(option.id);
   detail.style?.setProperty('--class-accent',option.accent??(option.id==='fistwind'?'#bcece2':'#f5ca78'));
   get('run-class-detail-title').textContent=option.profession;
   get('run-class-ultimate-icon').src=equipmentIconUrl(option.icon);
@@ -142,6 +143,7 @@ export function createRunStartUI(doc,{start,back,offer}){
  get('run-class-detail-confirm').addEventListener('click',()=>{
   if(classScreen.hidden||!detail.open||!pendingClass)return;
   ultimate=pendingClass;
+  onConfirm(ultimate);
   assemblyAttribute=attributeSelect?.value||'health';
   detail.close();
   classScreen.hidden=true;

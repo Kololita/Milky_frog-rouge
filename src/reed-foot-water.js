@@ -3,8 +3,8 @@ import * as THREE from 'three';
 export function createFootWater(field, clock, bankDistance){
  const count=16;
  const impacts=Array.from({length:count},()=>new THREE.Vector4(0,0,-100,0));
- const tracks=[{},{}];
- let next=0,last=-Infinity;
+ const tracks=[{},{}],ripples={value:false};
+ let next=0,last=-Infinity,lastSplash=-Infinity;
  const coords=[];
  for(let i=0;i<count;i++)for(let k=0;k<18;k++)coords.push(i,k*2.39996,(k*13%19)/19);
  const geometry=new THREE.BufferGeometry();
@@ -22,7 +22,7 @@ export function createFootWater(field, clock, bankDistance){
    }`,
   fragmentShader:`varying float fade;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.85,.95,1.,fade*(1.-smoothstep(.18,.5,d)));}`
  });
- const drops=new THREE.Points(geometry,material);drops.frustumCulled=false;drops.renderOrder=3;field.add(drops);
+ const drops=new THREE.Points(geometry,material);drops.frustumCulled=false;drops.renderOrder=3;drops.visible=false;field.add(drops);
  function track(actor,state,time){
   if(!actor){state.ready=false;return;}
   const {x,z,heading=0,height=0}=actor;
@@ -36,6 +36,7 @@ export function createFootWater(field, clock, bankDistance){
     const px=x+Math.cos(heading)*.14*state.side,pz=z-Math.sin(heading)*.14*state.side;
     if(bankDistance(px,pz)<0){
      impacts[next].set(px,pz,time,Math.min(1.8,.45+travel/Math.max(.01,time-last)*.14+(state.height>.13?.65:0)));
+     lastSplash=time;
      next=(next+1)%count;
     }
     state.distance=0;
@@ -43,9 +44,16 @@ export function createFootWater(field, clock, bankDistance){
   }
   Object.assign(state,{ready:true,x,z,wet,height});
  }
- return {impacts,update(time,hero,foe){
-  if(time<last||!field.visible){for(const hit of impacts)hit.z=-100;for(const state of tracks)state.ready=false;}
+ return {impacts,ripples,update(time,hero,foe){
+  if(time<last||!field.visible){
+   if(Number.isFinite(lastSplash))for(const hit of impacts)hit.z=-100;
+   lastSplash=-Infinity;
+   for(const state of tracks)state.ready=false;
+  }
   if(field.visible){track(hero,tracks[0],time);track(foe,tracks[1],time);}
+  // Maximum airborne time is 2.3 * sqrt(1.8) / 4.9 seconds.
+  drops.visible=time-lastSplash<.64;
+  ripples.value=time-lastSplash<=2.3;
   last=time;
  }};
 }

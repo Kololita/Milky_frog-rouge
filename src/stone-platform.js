@@ -813,16 +813,23 @@ export function createStonePlatform(scene){
   for(let i=0;i<nextFault;i++){
    const hit=intersection(faults[i],faultState[i].y,event,group.userData.hasWaterAt);
    if(!hit)continue;
-   pulses[i].set(hit.origin,hit.at);pulses[i].hit=false;
+   pulses[i].set(hit.origin,hit.at);pulses[i].hit=false;pulses[i].pendingAudio=true;
    bankWave.value=hit.at+.55;
   }
  };
  group.userData.checkSurges=(battle,pose)=>{
-  for(let i=0;i<nextFault;i++)surgeContact(faults[i],faultState[i].y,pulses[i],battle.enemyTime,pose,battle,group.userData.hasWaterAt);
+  for(let i=0;i<nextFault;i++){
+   const pulse=pulses[i];
+   if(pulse.pendingAudio&&battle.enemyTime>=pulse.y){
+    pulse.pendingAudio=false;
+    battle.emit('stoneSurge');
+   }
+   surgeContact(faults[i],faultState[i].y,pulse,battle.enemyTime,pose,battle,group.userData.hasWaterAt);
+  }
  };
  group.userData.clearFaults=()=>{
   bankWave.value=-100;
-  for(const pulse of pulses)pulse.set(0,-100);
+  for(const pulse of pulses){pulse.set(0,-100);pulse.pendingAudio=false;}
   upheaval.clear();
   for(const mesh of mouths)mesh.visible=false;
   drainSlot=-1;basin.reset();hydro.set(0,0,0,0);

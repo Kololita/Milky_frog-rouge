@@ -116,6 +116,10 @@ html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 #victory-minimap .run-node.room-current svg{filter:drop-shadow(0 0 8px #d6761f)}
 .victory-map-hint{position:absolute;right:0;bottom:0;padding:4px 8px;border-radius:9px 0 0;background:#30261cdb;font-size:12px;}
 .run-map-preview{transform-origin:0 0;overflow:hidden}
+.map-intro-skip,.route-intro :is(.run-toolbar,.run-map-zoom,.run-plans){display:none}
+.route-intro #run-map-scroll{overflow:hidden;pointer-events:none}
+.route-intro .map-intro-skip{display:block;position:absolute;right:22px;bottom:22px;z-index:38;border:1px solid #b1945d;border-radius:18px;background:#fff4dbed;color:#503e25;padding:7px 20px;font:inherit;cursor:pointer}
+#app>#victory-minimap{z-index:10;color:#fff4dc}
 #victory-hud.is-trophy .victory-map-hint{display:none;}
 #victory-hud.reward-claimed>strong{display:none;}
 .interaction-prompt{z-index:10;pointer-events:none;color:#fff4dc;white-space:nowrap}
@@ -340,7 +344,10 @@ h1 { margin: 8px 0; font-size: 25px; font-weight: 650; letter-spacing: 1px; }
 #settings-form select { max-width:64%;font-size:12px; }
 #settings-form input { accent-color:#648c73;max-width:52%; }
 .settings-note { color:#71847b;font-size:11px;line-height:1.7;margin:8px 0; }
-.bindings-field { grid-column:1/-1; }
+.bindings-field,.sound-field { grid-column:1/-1; }
+#settings-form .sound-field { display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:0 26px; }
+#settings-form .sound-field label { margin:6px 0; }
+#settings-form .sound-field input[type=range] { width:54%;max-width:54%; }
 #key-bindings { display:grid;grid-template-columns:1fr 1fr;gap:8px 24px; }
 .binding-row { display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px; }
 .binding-row button { min-width:88px; }

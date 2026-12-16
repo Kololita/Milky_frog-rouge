@@ -7,8 +7,8 @@ import {SAMURAI_STATS,updateSamuraiPhase} from '../src/samurai.js';
 import {BACK_THROW} from '../src/back-throw.js';
 const read=path=>fs.readFile(new URL(`../${path}`,import.meta.url),'utf8');
 const doc=await read('docs/战斗数值.md');
-const multipliers={Attack1:1,Attack2:1.2,Attack3:.8,Attack4:4,CounterWave:4,RunAttack:1.2,AirAttack:3};
-const labels={Attack1:'左直拳',Attack2:'跨步右直拳',Attack3:'左右左三连拳',Attack4:'蓄力重推掌 / 金光反击近身推掌',RunAttack:'跑步双掌',AirAttack:'跳跃下砸'};
+const multipliers={Attack1:1,Attack2:1.2,Attack3:.8,Attack4:4,CounterWave:2,RunAttack:1.2,AirAttack:3};
+const labels={Attack1:'左直拳',Attack2:'跨步右直拳',Attack3:'左右左三连拳',Attack4:'蓄力重推掌',CounterWave:'金光反击近身推掌',RunAttack:'跑步双掌',AirAttack:'跳跃下砸'};
 assert.equal(PLAYER_STATS.attackPower,10);assert.equal(BACK_THROW.motionMultiplier,7.5);assert.equal(WAVE_STATS.motionMultiplier,3.6);
 for(const [name,value] of Object.entries(multipliers)){
  assert.equal(ATTACK_STATS[name].motionMultiplier,value,`Wrong player multiplier: ${name}`);
@@ -36,7 +36,7 @@ for(const energy of [0,99]){
 }
 {
  const b=new Battle();b.enemy.z=.8;b.enemy.superArmor=true;b.beginAttack('CounterWave');b.resolveAttack(.54,pose);b.updateWaves(.2);
- assert.equal(b.enemy.maxHealth-b.enemy.health,70,'Counter must be 40 melee + 30 wave');
+ assert.equal(b.enemy.maxHealth-b.enemy.health,56,'Counter must be 20 melee + 36 wave');
  b.reset('samurai');b.enemy.health=1100.01;updateSamuraiPhase(b);assert.equal(b.enemy.phase,1);b.enemy.health=1100;updateSamuraiPhase(b);assert.equal(b.enemy.phase,2);
 }
-console.log('BALANCE_VALUES_VERIFIED: user-authored multipliers, full combo 86/103.2, counter 40+30, all eight enemy HP baselines, boss phase and synchronized monster docs');
+console.log('BALANCE_VALUES_VERIFIED: user-authored multipliers, full combo 86/103.2, counter 20+36, all eight enemy HP baselines, boss phase and synchronized monster docs');

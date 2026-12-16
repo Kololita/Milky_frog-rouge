@@ -13,9 +13,9 @@ for(const [name,frames] of Object.entries({DodgeSideL:14,DodgeSideR:14,DodgeRoll
 }
 for(const fps of [30,60,144]){
  const b=new Battle();b.enemy.z=1;b.enemy.superArmor=true;b.beginAttack('CounterWave');b.resolveAttack(.54,neutral);
- assert.equal(b.enemy.health,b.enemy.maxHealth-40);assert.equal(b.waves.length,1);assert.equal(b.waves[0].damage,36);
+ assert.equal(b.enemy.health,b.enemy.maxHealth-20);assert.equal(b.waves.length,1);assert.equal(b.waves[0].damage,36);
  for(let i=0;i<fps;i++)b.update(1/fps,neutral);
- assert.equal(b.enemy.health,b.enemy.maxHealth-76,'Palm and wave do not deal independent damage');assert.equal(b.waves.length,0);
+ assert.equal(b.enemy.health,b.enemy.maxHealth-56,'Palm and wave do not deal independent damage');assert.equal(b.waves.length,0);
  const pass=new Battle();const targets=[2,4].map((z,index)=>Object.assign(pass.createEnemy(pass.encounter,index),{z,superArmor:true}));pass.launchWave(neutral);
  for(let i=0;i<fps;i++){pass.time+=1/fps;pass.updateWaves(1/fps,targets);}
  assert(targets.every(enemy=>enemy.health===enemy.maxHealth-36),'Wave cannot pierce multiple enemies');

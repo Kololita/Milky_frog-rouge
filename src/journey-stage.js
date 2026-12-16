@@ -204,7 +204,7 @@ function shrineProps(scene){
  return props;
 }
 
-const CHOICE_TIME=4, PAD_RADIUS=1.42;
+const CHOICE_TIME=2.5, PAD_RADIUS=1.42;
 function divineFrog(parent,asset){
  const spirit=new T.Group(),body=clone(asset.model);
  spirit.add(body);parent.add(spirit);

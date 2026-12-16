@@ -38,7 +38,7 @@ export const IMPACT_LEVELS=tunable('IMPACT_LEVELS',{
   3:Object.freeze({stun:.2,knockback:1.2,knockDuration:.2,daze:1}),
 });
 export const ATTACK_STATS=tunable('ATTACK_STATS',{
-  CounterWave:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.55,heightMax:1.35,label:'气功推掌',motionMultiplier:4,times:[.54],range:1.17*1.2,halfAngle:Math.PI*.34,impactLevel:2},
+  CounterWave:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.55,heightMax:1.35,label:'气功推掌',motionMultiplier:2,times:[.54],range:1.17*1.2,halfAngle:Math.PI*.34,impactLevel:2},
   Attack1:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.65,heightMax:1.2,label:'左直拳',motionMultiplier:1,times:[.27],range:.96*1.2,halfAngle:Math.PI*.29,impactLevel:1},
   Attack2:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.65,heightMax:1.2,label:'跨步右直拳',motionMultiplier:1.2,times:[.42],range:1.04*1.2,halfAngle:Math.PI*.29,impactLevel:1},
   Attack3:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.6,heightMax:1.25,label:'三连拳',motionMultiplier:.8,times:[.18,.41,.65],range:1.02*1.2,halfAngle:Math.PI*.31,impactLevel:0},
