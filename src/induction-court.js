@@ -1,7 +1,7 @@
 import {createInductionRim} from './induction-rim.js';
 import {mirrorField} from './mirror-field-view.js';
 import * as T from 'three';
-import {groundDischarge} from './induction-discharge.js';
+import {groundDischarge,mantisStrike} from './induction-discharge.js';
 import {modelParts,surface} from './celestial-model.js';
 
 import {plates,plateRadius,recharge,pulseSpec} from './induction.js';
@@ -9,7 +9,7 @@ export function inductionCourt(scene){
  const root=new T.Group();
  root.visible=false;scene.add(root);
  const rim=createInductionRim(root);
- const drain=groundDischarge(root);
+ const drain=groundDischarge(root),strike=mantisStrike(root);
  const steel=brushedSteel(),brass=surface(0xd8ac64,.66,.26,{emissive:0x372310});
  const housing=surface(0x495164,.68,.31,{emissive:0x0b0d15});
  const light=new T.MeshBasicMaterial({color:0x83fbff,transparent:true,opacity:.82});
@@ -75,6 +75,7 @@ export function inductionCourt(scene){
  return {root,ready:rim.ready,update(e,time){
   field(e,time);
   drain(e,time);
+  strike(e,time);
   pulses(e?.groundPulses,time);
   spark(time,!e?.field&&e?.state==='windup'&&e.move?.element==='electric');
   seals.forEach(({m,pulse},i)=>{

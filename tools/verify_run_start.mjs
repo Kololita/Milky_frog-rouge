@@ -438,9 +438,11 @@ function element(){
 }
 const ids=['class-screen','class-roster','class-scroll','class-detail','class-back','class-detail-title','class-ultimate-name','class-ultimate-description','class-element','class-detail-portrait','class-stat-list','class-detail-close','class-detail-confirm','class-ultimate-icon'];
 const elements=Object.fromEntries(ids.map(name=>[`run-${name}`,element()]));
+let confirmLook;
 const starts=[],characterEvents=[];let exits=0,offering,stage;
 const ui=createRunStartUI({getElementById:id=>elements[id],createElement:element},{
  onPreview:id=>characterEvents.push(['preview',id]),
+ customize:(id,done)=>{assert.equal(id,characterEvents.at(-1)[1]);confirmLook=done;},
  onConfirm:id=>characterEvents.push(['confirm',id]),
  offer:options=>{offering=options;},start:(...args)=>starts.push(args),back:()=>exits++,
 });
@@ -474,11 +476,13 @@ for(const mapSeed of [undefined,seed]){
  assert.equal(statList.children.at(-1).children[1].children[1].textContent,'20%');
  closeDetail.click();assert(!detail.open&&!classes.hidden);
  portrait.click();confirmClass.click();
+ assert(detail.open&&!classes.hidden);confirmLook();
  assert.deepEqual(characterEvents.splice(0),[['preview','rage'],['preview','fistwind'],['preview','fistwind'],['confirm','fistwind']]);
  assert(classes.hidden);
  assert.deepEqual(offering.options,rollRunBoons(offering.seed));
  offering.back();assert(!classes.hidden);
  portrait.click();confirmClass.click();
+ assert(detail.open&&!classes.hidden);confirmLook();
  assert.deepEqual(characterEvents.splice(0),[['preview','fistwind'],['confirm','fistwind']]);
  const before=starts.length;
  offering.choose(offering.options[2]);
@@ -489,7 +493,7 @@ for(const mapSeed of [undefined,seed]){
  if(mapSeed)assert.equal(actualSeed,mapSeed);
  assert.deepEqual(setup,{ultimate:'fistwind',boon:rollRunBoons(actualSeed)[2].id,assemblyAttribute:'health'});
 }
-ui.open(seed);roster.children[3].children[1].click();confirmClass.click();
+ui.open(seed);roster.children[3].children[1].click();confirmClass.click();confirmLook();
 offering.choose(offering.options[0]);
 assert.equal(starts.at(-1)[0],seed);
 assert.equal(starts.at(-1)[1].ultimate,'rage');

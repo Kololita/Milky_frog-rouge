@@ -49,15 +49,22 @@ court.update(grounded,1.23);
 assert(drain.visible);
 assert(drain.children.every(m=>m.count===144));
 court.update(grounded,2);assert(!drain.visible);
+const strike=court.root.getObjectByName('镜阵 · 雷落');
 const burst=court.root.getObjectByName('镜阵 · 雷击破盾');
 const mirrors=layout(0),field={mirrors,...trace(mirrors),brokenAt:4};
-for(const age of [.1,.3,.6,1.1,1.7]){
+for(const age of [.1,.3,.6,1.1,1.25,1.7]){
  court.update({field,elapsed:4+age,x:0,z:0,height:5.8,health:1},6+age);
  assert.equal(burst.visible,age<1.45);
+ assert.equal(strike.visible,age>=1.14);
+ if(age===1.25)assert.equal(strike.children[0].count,182);
  burst.traverseVisible(mesh=>{
   for(const a of Object.values(mesh.geometry?.attributes??{}))assert(a.array.every(Number.isFinite));
  });
 }
+court.update({mantisCrashAt:8},8.08);
+assert(strike.visible&&!burst.parent.visible);
+court.update({mantisCrashAt:8},8.5);
+assert(!strike.visible);
 court.update({},0);
 const coils=court.root.getObjectByName('引雷柱 · 供电晶簇');
 const corona=court.root.getObjectByName('雷阙 · 沿柱电弧');

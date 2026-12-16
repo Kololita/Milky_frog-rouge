@@ -57,6 +57,7 @@
               <p id="outfit-status" role="status"></p>
             </section>
             <p id="wardrobe-note" aria-live="polite"></p>
+            <button type="button" id="profession-outfit" aria-pressed="true" hidden>使用当前职业穿搭</button>
             <div role="group" aria-label="穿搭部位" id="wardrobe-slots"></div>
             <div role="group" aria-label="可选款式" id="wardrobe-items"></div>
             <footer><button type="button" id="face-reset">重置脸部</button><button type="button" id="wardrobe-cancel">取消</button><button type="button" id="wardrobe-save">保存并使用</button></footer>
@@ -126,8 +127,7 @@
               <div class="class-assembly-select"><select id="run-class-assembly-attribute"></select></div>
             </div>
             <div class="class-buttons">
-              <button id="class-customize" type="button" aria-haspopup="dialog">更改形象</button>
-              <button id="run-class-detail-confirm" class="run-start-primary" type="button">确认职业</button>
+              <button id="run-class-detail-confirm" aria-haspopup="dialog" class="run-start-primary" type="button">确认职业</button>
             </div>
           </footer>
         </dialog>

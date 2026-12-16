@@ -58,7 +58,18 @@ for(const fps of [30,60,144]){
  assert(e.field.solved);
  assert.equal(b.mirrorMoveScale,2);
  assert.equal(lock.toggle(e),false);
- for(let k=0;k<2*fps+1;k++)step();
+ const health=e.health;
+ b.takeEvents();
+ for(let k=1;k<=2*fps+1;k++){
+  step();
+  if(k/fps<=1.1)assert.equal(e.height,5.8);
+  if(k/fps>1.2&&k/fps<1.5)assert(e.height>5.8);
+  if(k/fps>=1.8&&k/fps<1.82)assert(e.height>3.9&&e.height<4.4);
+  if(k/fps<2)assert.equal(e.state,'charging');
+  if(k/fps===2)assert.equal(e.height,0);
+ }
+ assert.equal(e.health,health);
+ assert.deepEqual(b.takeEvents().map(e=>e.type).filter(type=>type.startsWith('mantis')),['mantisShock','mantisCrash']);
  assert.equal(b.mirrorMoveScale,1);
  assert(lock.toggle(e));
  assert.equal(e.state,'dazed');assert(!e.field);

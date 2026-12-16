@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5174/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5175/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -533,9 +533,10 @@ try {
     await click('#home-new-game');await click('#home-random-game');
     await click('.run-class-card button');
     await shot('class');
-    await click('#class-customize');
+    await click('#run-class-detail-confirm');
     assert.deepEqual(await ui(),saved);
-    await click('#wardrobe-save');
+    assert(await evaluate("document.querySelector('#wardrobe-cancel').hidden && document.querySelector('#wardrobe-save').textContent==='开始战斗'"));
+    await evaluate("document.querySelector('#wardrobe').close()");
     assert(await evaluate("document.getElementById('run-class-detail').open"));
     await click('#run-class-detail-close');await click('#run-class-back');await click('#new-game-cancel');
     await click('#home-arena');
@@ -581,6 +582,24 @@ try {
       await click('[data-class="'+id+'"] button');
       await wait(130);
       await click('#run-class-detail-confirm');
+      assert(await evaluate("document.querySelector('#wardrobe').open && document.querySelector('#profession-outfit').ariaPressed==='true'"));
+      if(id===ids[0]){
+        await snap('edit');
+        await click('#edit-clothes');
+        await click('#wardrobe-items [data-id="plum"]');
+        assert(await evaluate("document.querySelector('#profession-outfit').ariaPressed==='false'"));
+        await click('#profession-outfit');
+        await wait(220);await snap('outfit');
+      }
+      // Time the dialog itself. A slow GPU screenshot may finish after it closes.
+      await evaluate(`(()=>{
+        const dialog=document.querySelector('#character-reveal');
+        window.revealDuration=0;
+        const start=performance.now();
+        dialog.addEventListener('close',()=>{window.revealDuration=performance.now()-start;},{once:true});
+      })()`);
+      await click('#wardrobe-save');
+      assert(await evaluate("JSON.parse(localStorage.getItem('milk-heroes-looks-v1')).profiles[0].clothes===null"));
       assert(await opened(),id+' did not open');
       await until(()=>evaluate("document.querySelector('#character-reveal strong').style.opacity==='1'"),5000);
       assert(await evaluate("document.querySelector('#character-reveal strong').textContent===document.querySelector('#run-class-detail-title').textContent"));
@@ -591,9 +610,10 @@ try {
         await wait(250);await click('#character-reveal button');
       }else{
         await wait(1150);await snap(id);
-        assert(await opened(),id+' ended early');
+
       }
       await until(async()=>!(await opened()),5000);
+      if(id!=='rage')assert(await until(()=>evaluate('window.revealDuration'),2000)>=1490,id+' ended early');
       assert(await evaluate("document.querySelector('#app').classList.contains('on-journey')"));
       await click('.journey-hud button');
     }

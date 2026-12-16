@@ -66,7 +66,7 @@ import {createDeveloperSettings} from './developer-settings.js';
 
 const canvas = document.querySelector('#scene');
 const scene = new THREE.Scene();
-import {nearestMirror,turnMirror} from './mirror-circuit.js';
+import {nearestMirror,turnMirror,breakTiming} from './mirror-circuit.js';
 const mirrorPrompt=document.createElement('div');
 mirrorPrompt.className='interaction-prompt';mirrorPrompt.hidden=true;
 mirrorPrompt.textContent='按 E 旋转镜子';document.getElementById('app').append(mirrorPrompt);
@@ -106,7 +106,7 @@ scene.add(grid);
 const player = new THREE.Group();
 player.userData.cameraOcclusion=false;
 scene.add(player);
-let professionAppearance,journey,showCharacter;
+let professionAppearance,journey,wardrobe;
 function closeStage(){
  if(!journey?.state)return;
  journey.close();
@@ -535,10 +535,10 @@ const customGameError=document.getElementById('custom-game-error');
 const runStart=createRunStartUI(document,{
   onPreview:gameAudio.entrance,
   onConfirm:gameAudio.entrance,
+  customize:(id,done)=>wardrobe.editLook(id,done),
   offer({back,...options}){
    const next=()=>showStage({...options,type:'boon',back:()=>{closeStage();document.getElementById('app').classList.add('on-home');back();}});
-   if(showCharacter)showCharacter(options.ultimate,next,document.getElementById('run-class-detail-title').textContent);
-   else next();
+   wardrobe.reveal(options.ultimate,next,document.getElementById('run-class-detail-title').textContent);
   },
   start(seed,setup){
     if(!loaded||runSave.read()){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
@@ -1426,17 +1426,20 @@ function updateCamera(dt=0) {
   if(victoryScene.showingExit)cameraPose.target.y+=.15*orbit.distance;
   const {position,target} = combatCamera.update(cameraPose,orbit,player.position,focusEnemy,dt);
   if(focusEnemy?.field){
-    const blend=THREE.MathUtils.smoothstep(focusEnemy.height,0,5.8);
+    const broken=focusEnemy.field.brokenAt;
+    const age=focusEnemy.elapsed-broken;
+    // Ease the camera back before the plunge so the fall reads against the arena.
+    const blend=broken==null?THREE.MathUtils.smoothstep(focusEnemy.height,0,5.8):
+      1-THREE.MathUtils.smoothstep(age,breakTiming.shock+.12,breakTiming.land);
     const x=player.position.x*.49,z=player.position.z*.49;
     const distance=13+Math.hypot(x,z)*.43;
     position.x+=(x-Math.sin(orbit.yaw)*distance-position.x)*blend;
     position.z+=(z-Math.cos(orbit.yaw)*distance-position.z)*blend;
     position.y+=(16+Math.hypot(x,z)*.86-position.y)*blend;
     target.x+=(x-target.x)*blend;target.z+=(z-target.z)*blend;
-    const broken=focusEnemy.field.brokenAt;
-    const age=focusEnemy.elapsed-broken;
-    const lift=broken==null?0:THREE.MathUtils.smoothstep(age,0,.23)*(1-THREE.MathUtils.smoothstep(age,.55,1.65));
+    const lift=broken==null?0:THREE.MathUtils.smoothstep(age,0,.23)*(1-THREE.MathUtils.smoothstep(age,breakTiming.drop-.1,breakTiming.land));
     target.y+=(2.25+lift*1.8-target.y)*blend;
+    if(broken!=null)target.y+=1.8*(1-blend)*focusEnemy.height/5.8;
   }
   const shake=settings.values.shake?impactFeedback.sample():{x:0,y:0,z:0,pitch:0,roll:0};
   camera.position.set(position.x+shake.x,position.y+shake.y,position.z+shake.z);
@@ -1777,7 +1780,7 @@ async function loadPlayer() {
     renderer.render(scene,camera);
     await waitForStartupGpu(renderer);
     showStartupProgress(100,'加载完成');
-    showCharacter=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound,applyFace,settings);
+    wardrobe=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound,applyFace,settings);
     loaded = true;
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
     const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;

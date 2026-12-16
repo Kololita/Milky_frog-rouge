@@ -166,7 +166,8 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         case 'stoneUpheaval':case 'terrainFissure':case 'stoneSurge':case 'fissureSpray':
           sound(...stoneSounds[e.type]);break;
         case 'groundDischarge':sound('staticArc',.52,.86);break;
-        case 'mantisCrash':sound('shatter',.68);break;
+        case 'mantisShock':sound('staticArc',.63,.94);sound('thunder',.32,1.47);break;
+        case 'mantisCrash':sound('heavy',.64,.8);sound('shatter',.36,.91);break;
         case 'enemyAuraStarted':sound('fire',.65);break;
         case 'coolingActivated':sound('water',.8);break;
       }

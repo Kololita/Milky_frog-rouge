@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {breakTiming} from './mirror-circuit.js';
 import {arcRibbon} from './arc-effects.js';
 import {plates,recharge} from './induction.js';
 
@@ -50,6 +51,52 @@ export function groundDischarge(root){
    if(end===1)bolts.strand(tx,.096,tz,plate.x,.093,plate.z,6,a+age*21,.054);
   }
   bolts.draw(fade,.063);
+ };
+}
+
+// Separate from the mirror field: the landing ripples out after the puzzle despawns.
+export function mantisStrike(root){
+ const group=new T.Group();group.visible=false;group.name='镜阵 · 雷落';root.add(group);
+ const bolts=lightning(group,224);
+ const ring=new T.Mesh(new T.RingGeometry(.934,1,64),new T.MeshBasicMaterial({
+  color:0xa9edff,transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide
+ }));
+ ring.rotation.x=-Math.PI/2;ring.position.y=.09;group.add(ring);
+ return (e,now)=>{
+  const age=e?.field?.brokenAt!=null?e.elapsed-e.field.brokenAt:-1;
+  const hit=age-breakTiming.shock,land=now-e?.mantisCrashAt;
+  const grounded=land>=0&&land<.42;
+  group.visible=grounded||hit>=0;
+  if(!group.visible)return;
+  ring.visible=grounded;
+  if(grounded){
+   const t=land/.42,r=.6+3.7*(1-(1-t)**2);
+   ring.scale.setScalar(r);ring.material.opacity=.82*(1-t)**2;
+   for(let i=0;i<16;i++){
+    const a=i*tau/16,d=r*(.68+.28*Math.cos(i*13)),h=.08+3.1*t*(1-t);
+    bolts.strand(.4*Math.sin(a),.15,.4*Math.cos(a),d*Math.sin(a),h,d*Math.cos(a),6,i*8,.18);
+   }
+   bolts.draw((1-t)**2,.088);return;
+  }
+  const y=e.height+.96,seed=Math.floor(hit*25)*5.61;
+  if(age<breakTiming.drop){
+   const power=1-smooth(hit,.2,breakTiming.drop-breakTiming.shock);
+   // One hard overhead stroke, a pair of forks and short arcs across the shell.
+   bolts.strand(.58,16,-.5,0,y,0,32,seed,.5);
+   for(const side of [-1,1])bolts.strand(side*2.8,12,side,0,y,0,21,seed+side,.44);
+   for(let i=0;i<9;i++){
+    const a=i*tau/9+hit*2;
+    bolts.strand(0,y+.17,0,1.56*Math.sin(a),y+.88*Math.sin(3*a),1.56*Math.cos(a),12,seed+i,.37);
+   }
+   bolts.draw(power*1.05,.13);
+  }else{
+   const trail=6.76-y;
+   for(let i=0;i<6;i++){
+    const a=i*tau/6,x=.62*Math.sin(a),z=.62*Math.cos(a);
+    bolts.strand(x,y,z,x*1.42,y+trail*.68,z*1.42,9,i*19,.1);
+   }
+   bolts.draw(.75*smooth(trail,0,.84),.054);
+  }
  };
 }
 
