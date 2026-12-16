@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5181/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5182/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -184,7 +184,25 @@ try {
     }finally{await send('IO.close',{handle});}
     await writeFile(output+'.trace.json.gz',gzipSync(Buffer.concat(chunks)));
   }
-  if(bakeReflections){
+  if(process.argv.includes('--compare-arenas')){
+    const rows={};
+    for(const mode of ['cinderWarden','one','four','stonekeeper','samurai','scythemoth']){
+      const wet=mode==='one'||mode==='four';
+      if(!wet)await evaluate("window.naiwaProfile.start("+JSON.stringify(mode)+")");
+      else await evaluate("window.naiwaProfile.breakValves("+(mode==='one'?1:4)+");window.naiwaProfile.setValveDuration(60)");
+      await wait(1350);
+      const shot=await send('Page.captureScreenshot',{format:'jpeg',quality:91,fromSurface:true});
+      await writeFile(output+'.'+mode+'.jpg',Buffer.from(shot.data,'base64'));
+      await evaluate('window.naiwaProfile.reset()');
+      await wait(6000);
+      const result=await evaluate('window.naiwaProfile.snapshot(true)');
+      const state=await evaluate('window.naiwaProfile.encounterState()');
+      rows[mode]={...result,state};
+      console.log(mode,result.renderer,result.width,result.height,result.count,result.summary.frameMs,result.summary.calls?.p50,result.summary.triangles?.p50);
+      await writeFile(output,JSON.stringify({startupMs,rows,errors},null,2));
+    }
+    assert.deepEqual(errors,[]);
+  }else if(bakeReflections){
     const results=[];
     for(const tier of ['low','medium','high']){
       const response=await send('Runtime.evaluate',{expression:`(async()=>{

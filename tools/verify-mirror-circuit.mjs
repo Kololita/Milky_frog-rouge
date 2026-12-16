@@ -6,6 +6,18 @@ import {groundFold} from '../src/induction.js';
 import {intersection,surgeContact} from '../src/stone-surge.js';
 import {faultCenter} from '../src/stone-fissure-effects.js';
 
+for(const hit of [{source:'melee'},{source:'wave',delivery:'ranged'},{source:'siphon',ignoreReduction:true},{source:'thorns',credited:false}]){
+ const b=new Battle();b.reset('scythemoth');
+ const e=b.enemy,strike=()=>b.damageEnemy(e,20,{impactLevel:0,...hit});
+ const shielded=strike();
+ e.circuit.onStun(b.enemyTime,e.health);
+ const exposed=strike();
+ assert(exposed>0&&Math.abs(shielded-exposed*.1)<.006);
+ e.field={};assert.equal(strike(),0);e.field=null;
+ e.circuit.phase='rebooting';assert.equal(strike(),exposed);
+ e.circuit.onWake();assert.equal(strike(),shielded);
+}
+
 assert.equal(routes.length,25);
 assert.equal(new Set(routes.map(JSON.stringify.bind(JSON))).size,25);
 for(let i=0;i<25;i++){

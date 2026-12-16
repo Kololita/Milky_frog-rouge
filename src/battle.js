@@ -641,7 +641,9 @@ export class Battle {
   damageEnemy(enemy,damage,{label,impactLevel,origin,attackName,source='attack',strong=impactLevel>=2,credited=true,ignoreReduction=false,delivery='melee',element='normal',attackStart=origin,punch=false}){
     if(enemy.field)return 0;
     const before=enemy.health;
-    const rain=this.rainAt(enemy),reduction=ignoreReduction?1:enemy.damageTakenMultiplier??1;
+    // Circuit armour also attenuates siphons that bypass move-specific protection.
+    const rain=this.rainAt(enemy);
+    const reduction=(enemy.powered ? .1 : 1)*(ignoreReduction?1:enemy.damageTakenMultiplier??1);
     const parts=credited&&source!=='reflectedProjectile'?playerDamageComponents(damage,element,this.passives):[{element,amount:damage}];
     const hitState=credited&&this.runTalents&&this.runTalents.threeBeat?this.talentStateFor(enemy):null;
     const activeBeat=hitState&&this.time<hitState.beatUntil;

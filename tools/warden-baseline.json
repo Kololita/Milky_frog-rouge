@@ -1,0 +1,182 @@
+{
+  "near-30": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "0f7f31f90c73870e4f8e2d2543e60dd272f247a64fb88021bdb2a3183a971de3"
+  },
+  "far-30": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "712aa0fc443268da5fa6882c7f9c6f902c030d3da48c35a04e70cc1a82af49d3"
+  },
+  "cross-30": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "193e1bfc6ea3f6d15296343218d6866e806ad8d2366590164c87ef74cc2bffbc"
+  },
+  "cool-30": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam",
+      "boiler-retreat"
+    ],
+    "digest": "a7103fcfe48ead3facaee888b7c622fd0a080c5e8e8aa44235ac48d142369911"
+  },
+  "interrupted-30": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "aae3c54abb8fcdce6d8af78647f7d1526b931e740f69bd827f8c56dcdd7421b1"
+  },
+  "near-60": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "b4db645a54634d00e93b389b12b0e03c2a842a6d4a8c17e1dc30481e685f44ce"
+  },
+  "far-60": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "e95880da6b7b0dfa5fe15b1712a7014ccc27f47a8514ff650abdc41517329770"
+  },
+  "cross-60": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "215cfdf06143cc86dc8dbbbb461593641818b603e06771395cb34c4b98ec36d9"
+  },
+  "cool-60": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam",
+      "boiler-retreat"
+    ],
+    "digest": "3ccdbc523e22e7c2775f77940caf19eb2d20b946b646eaaa7593387c886d149f"
+  },
+  "interrupted-60": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "7e60a5a9955ec46457365465649e04f933e8d6237a9dbbcfff3a9e608e6bfacf"
+  },
+  "near-120": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "9c213c9da13b72f5ae2f505950abe95aa10fc0c6d94e520684bd7a7aaac7b0fb"
+  },
+  "far-120": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "0b5b3af565458366763d7a32f2cfb0d8b7a01897bfd2a71f0dda6dd48fe52efd"
+  },
+  "cross-120": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "ac2f6d3298da07e8ecfe51f4f57d5a055e5147258719e945de23f20cfadfecb1"
+  },
+  "cool-120": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam",
+      "boiler-retreat"
+    ],
+    "digest": "9cb22a36c451cec5c1173cd0c36c0ea0bd31cab5714fd651c610e7ea9cf0c531"
+  },
+  "interrupted-120": {
+    "moves": [
+      "ignite-ring",
+      "tongs-sweep",
+      "boiler-headbutt",
+      "boiler-retreat",
+      "furnace-breath",
+      "tongs-thrust",
+      "tongs-slam"
+    ],
+    "digest": "ce125bb136b375b3e50fd1728f0949dbb603d1db500b99d235414dea95c1d82e"
+  }
+}
