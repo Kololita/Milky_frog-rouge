@@ -522,7 +522,7 @@ export class Battle {
           this.damageEnemy(enemy,damage,{...damageType,label:stats.name,impactLevel:0,origin:effect,source:'ultimate'});
       }else if(effect.id==='thunder'&&target.alive){
         const multiplier=stats.multipliers[effect.strikes++];
-        this.emit('elementalLightning',{x:target.x,z:target.z,height:target.bodyHeight});
+        this.emit('elementalLightning',{strike:effect.strikes,x:target.x,z:target.z,height:target.bodyHeight});
         if(target.damageable){
           const damageType=COMBAT_DAMAGE_TYPES.thunder;
           this.damageEnemy(target,this.playerDamage(multiplier,damageType),{...damageType,label:stats.name,impactLevel:0,origin:target,attackStart:effect,source:'ultimate'});
@@ -686,7 +686,7 @@ export class Battle {
     enemy.health=roundDamage(Math.max(0,enemy.health-damage));enemy.flash=.16;if(credited)this.healRageHit(damage);
     const level=origin?.ignoreImpactResistance?impactLevel:effectiveImpactLevel(enemy,impactLevel),impact=IMPACT_LEVELS[level];
     const impacted=this.impactEnemy(impactLevel,origin,source,enemy);
-    this.emit(credited?'enemyHit':'environmentDamage',{enemy,damage,source,attackName,label,delivery,element,components,impactLevel:level,dazed:impacted&&Boolean(impact.daze),dazeDuration:impact.daze??0,x:enemy.x,z:enemy.z,strong:strong&&level>=2});
+    this.emit(credited?'enemyHit':'environmentDamage',{enemy,damage,source,ultimateId:source==='ultimate'?this.elementalUltimate?.id:undefined,attackName,label,delivery,element,components,impactLevel:level,dazed:impacted&&Boolean(impact.daze),dazeDuration:impact.daze??0,x:enemy.x,z:enemy.z,strong:strong&&level>=2});
     if(before>0&&!enemy.health){
       if(!this.backThrow||enemy!==this.backThrow.target){enemy.state='dead';enemy.elapsed=0;}
       enemy.dazeUntil=0;enemy.knockX=0;enemy.knockZ=0;this.defeated++;this.emit('enemyDefeated');

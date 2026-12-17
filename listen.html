@@ -2,12 +2,12 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f4e8;color:#193f37;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{width:min(850px,93%);margin:auto;padding:22px 0 48px}h1{font-size:clamp(25px,4vw,36px);margin:0;letter-spacing:.03em}h2{font-size:17px;margin:16px 0 8px}header{display:flex;align-items:center;justify-content:space-between}a{color:#126958}p{margin:5px 0 14px;color:#526960;font-size:14px}button{cursor:pointer;color:inherit;border:1px solid #cdd9cd;border-radius:12px;background:#fffef9;font:inherit;padding:8px 14px}button.on,button:hover{background:#17483d;color:white}section{display:flex;gap:7px;flex-wrap:wrap}article{padding:12px 0;display:flex;align-items:center;gap:12px;border-bottom:1px solid #cdd9cd}article b{min-width:79px}aside{position:sticky;top:0;z-index:1;background:#163f36;color:#fdfaf1;border-radius:17px;padding:15px;display:flex;flex-wrap:wrap;align-items:center;gap:9px 14px}aside strong{flex:auto}aside button{background:#ffdf84;color:#183e36;border:0}input{accent-color:#f2d073;max-width:110px;vertical-align:middle}small{font:13px system-ui;display:block;color:#677e76}.on small,button:hover small{color:inherit}aside span{font-size:12px;color:#ccdfd2} @media(max-width:550px){button{font-size:14px;padding:7px 10px}aside strong{flex-basis:70%}aside button{margin-left:auto}aside label{order:3}article{align-items:flex-start}article b{padding-top:5px}}
 </style>
-<main><header><h1>奶蛙 · 配乐试听</h1><a href="/">进入游戏</a></header>
+<main><header><h1>奶蛙 · 配乐试听</h1><a href="/skills.html">技能试听</a><a href="/">进入游戏</a></header>
 <p>点击演出自动播放，或在下方逐段对比。Esc 压低或恢复音乐。</p>
 <aside><strong id="now">选一首开始试听</strong><label>音量 <input type="range" id="vol" value="48" min="0" max="100"></label><button type="button" id="stop">停止</button></aside>
 <h2>转阶段演出 · 实战混音</h2>
 <section id="demo"></section>
-<p>三阶段连听在约 6 秒、16 秒时落锤，瀑布不断。新版落锤时用一记重鼓开启新乐句。单次对照约第 3 秒落锤，5179 原版没有这记鼓。螳螂约 4 秒后充能，12 秒后破盾。</p>
+<p>三阶段连听在约 6 秒、16 秒时落锤，瀑布不断。新版落锤重鼓提高约 3.5 dB，与砸地声同步开启新乐句。单次对照约第 3 秒落锤，5179 原版没有这记鼓。螳螂约 4 秒后充能，12 秒后破盾。</p>
 <h2>石槌守卫 ·《断层》对比 <small style="display:inline">v%GAME_VERSION%　156 BPM</small></h2>
 <p>点版本开始播放，切换时保持同一拍。默认试听二阶段。先听高弦应答，再点三阶段听铜管和合唱式长音。</p>
 <section id="versions"></section>
@@ -205,10 +205,13 @@ for(const [id,title,options] of [
 for(const [name,title] of Object.entries({home:'主菜单与选人',journey:'远征地图',practice:'练习场',shop:'商店',event:'事件房',rest:'休息处',combat:'普通战斗',victory:'胜利',defeat:'战败'}))
  button(get('scenes'),title,b=>pick(b,name,0,title));
 for(const [key,title,level] of [['coins','宝箱金币',.53],['focus','金光集气',.23],['restore','集气回血',.47],['swing','挥拳',.18],['punch','轻击',.25],['heavy','重击',.32],['hurt','受击',.78],['guard','普通格挡',.19]])
- button(get('sfx'),title,()=>mix.sound(key,level));
-for(const [key,title] of Object.entries({perfect:'完美格挡',shatter:'破防',charge:'蓄力',projectile:'光球',ultimate:'大招',phase:'转阶段',thunder:'落雷',rock:'地裂',water:'冷却水',fire:'火焰',wind:'拳风',heal:'回复',win:'胜利',fall:'倒地',skill:'技能',jump:'起跳',land:'落地',step:'脚步',loot:'拾取',select:'选择',slash:'斩击',8:'08 完美格挡',9:'09 喝药',10:'10 破防',11:'11 倒下',12:'12 胜利'}))
- button(get('sfx'),title,()=>mix.sound(Number(key)||key));
-for(const [id,title] of [[1,'01 绷住条破裂'],[3,'03 查看人物'],[4,'04 确定人物'],[5,'05 技能'],[6,'06 光球'],[7,'07 大招']])
+ button(get('sfx'),title,()=>(key==='coins'?mix.sound:mix.playerSound)(key,level));
+for(const [key,title] of Object.entries({perfect:'完美格挡',shatter:'破防',charge:'蓄力',projectile:'光球',phase:'转阶段',thunder:'落雷',rock:'地裂',water:'冷却水',fire:'火焰',windFist:'拳风',heal:'回复',win:'胜利',fall:'倒地',jump:'起跳',land:'落地',step:'脚步',loot:'拾取',select:'选择',slash:'斩击',8:'08 完美格挡',9:'09 喝药',10:'10 破防',11:'11 倒下',12:'12 胜利'}))
+ button(get('sfx'),title,()=>{
+  const player=Number(key)||['perfect','shatter','charge','projectile','windFist','heal','fall','jump','land','step'].includes(key);
+  (player?mix.playerSound:mix.sound)(Number(key)||key);
+ });
+for(const [id,title] of [[1,'01 绷住条破裂 / 主动大笑'],[3,'03 查看人物'],[4,'04 确定人物'],[5,'05 选人'],[6,'06 选人'],[7,'07 选人']])
  button(get('lines'),title,()=>{clearTimeout(stopLaugh);mix.silence();mix.say(id,true);if(id===1)stopLaugh=setTimeout(mix.silence,6000)});
 get('stop').onclick=()=>{stopCompare();get('seek').value=0;get('sec').textContent='0:00 / 0:49';clearSequence();clearTimeout(stopLaugh);mix.silence();mix.stopScore();playing=false;config();get('now').textContent='已停止';last?.classList.remove('on')};
 </script></html>

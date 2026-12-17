@@ -3,7 +3,7 @@
 const layers={samurai:2,stonekeeper:3,scythemoth:3,cinderWarden:1};
 const root='/audio/';
 export function createMixer(win,doc){
-  let ctx,music,sfx,master,duck,settings,paused=false,equipment=false;
+  let ctx,music,sfx,frog,master,duck,settings,paused=false,equipment=false;
   let wanted='',stage=0,playing,revision=0,cues,bank,speaker,voiceKey=0,voiceTicket=0;
   let lastLine=-Infinity,hammerRaised=false;
   const clips=new Map(),tones=new Map(),last=new Map(),live=new Set();
@@ -20,11 +20,12 @@ export function createMixer(win,doc){
   function configure(values){
     settings=values;
     if(!ctx)return;
-    if(voiceKey&&(values.muted||!values.effectVolume))silence();
+    if(voiceKey&&!voiceEnabled())silence();
     fade(master,values.muted?0:.85);
     fade(music,values.musicVolume);
     fade(sfx,values.effectVolume);
   }
+  const voiceEnabled=()=>settings?.frogVoice!==false&&!settings?.muted&&settings?.effectVolume>0;
   let previewTimer;
   function previewMusic(){
     if(!ctx||!paused)return;
@@ -87,7 +88,7 @@ export function createMixer(win,doc){
       limiter.attack.value=.004;limiter.release.value=.18;
       limiter.connect(ctx.destination);
       master=bus(limiter,0);
-      music=bus(master);duck=bus(music);sfx=bus(master);
+      music=bus(master);duck=bus(music);sfx=bus(master);frog=bus(sfx,.8);
       configure(settings);duckMusic();
       if(wanted)loadScore(wanted,++revision);
     }
@@ -145,7 +146,7 @@ export function createMixer(win,doc){
       if(accent){
         const drum=ctx.createBufferSource();
         drum.buffer=accent;
-        drum.connect(bus(playing.volume,stage===3?1.28:1.1));
+        drum.connect(bus(playing.volume,stage===3?1.92:1.65));
         drum.start(at);
       }
       const offset=playing.length*(stage===3?24:8)/32;
@@ -211,11 +212,14 @@ export function createMixer(win,doc){
     }
     return clip;
   }
-  function sound(key,volume=.6,speed=1,spacing=.065,pan=0,at){
+  // Route by actor, since e.g. the enemy and the player share some samples.
+  const sound=(...args)=>play(false,...args);
+  const playerSound=(...args)=>play(true,...args);
+  function play(player,key,volume=.6,speed=1,spacing=.065,pan=0,at){
     if(!ctx||doc.hidden||settings.muted||!settings.effectVolume)return;
     if(!cues){
       const then=ctx.currentTime;
-      bank?.then(()=>{if(cues&&ctx.currentTime-then<.22)sound(key,volume,speed,spacing,pan,at);});
+      bank?.then(()=>{if(cues&&ctx.currentTime-then<.22)play(player,key,volume,speed,spacing,pan,at);});
       return;
     }
     const now=ctx.currentTime;
@@ -225,13 +229,39 @@ export function createMixer(win,doc){
     last.set(key,now);
     const [start,duration]=tone?[0,tone.duration]:cues.index[key],src=ctx.createBufferSource();
     src.buffer=tone??cues.buffer;src.playbackRate.value=speed;
-    const level=bus(sfx,volume);
+    const level=bus(player?frog:sfx,volume);
     if(pan&&ctx.createStereoPanner){
       const p=ctx.createStereoPanner();p.pan.value=pan;src.connect(p);p.connect(level);
     }else src.connect(level);
     live.add(src);
     src.onended=()=>live.delete(src);
     src.start(at??now,start,duration);
+  }
+  // At most one sustained ultimate is active. Loop just its section of
+  // the decoded bank, never the guard gap or the following cue.
+  let sustain;
+  function sustainSkill(key,volume=0,speed=1){
+    if(!ctx||!cues)return;
+    if(settings.muted||!settings.effectVolume||paused||equipment||doc.hidden)key=null;
+    if(sustain&&sustain.key!==key){
+      fade(sustain.gain,0,.022);
+      sustain.src.stop(ctx.currentTime+.13);
+      sustain=null;
+    }
+    if(!key||!cues.index[key])return;
+    if(!sustain){
+      const [start,duration]=cues.index[key];
+      const src=ctx.createBufferSource(),gain=bus(frog,0);
+      src.buffer=cues.buffer;src.loop=true;src.loopStart=start;src.loopEnd=start+duration;
+      src.playbackRate.value=speed;src.connect(gain);src.start(ctx.currentTime,start);
+      sustain={src,gain,key,speed,volume:0};
+    }
+    if(Math.abs(volume-sustain.volume)>.002){
+      fade(sustain.gain,volume,.038);sustain.volume=volume;
+    }
+    if(Math.abs(speed-sustain.speed)>.012){
+      sustain.src.playbackRate.setTargetAtTime(speed,ctx.currentTime,.062);sustain.speed=speed;
+    }
   }
   function silence(){
     voiceTicket++;
@@ -244,7 +274,7 @@ export function createMixer(win,doc){
     voiceKey=0;duckMusic();
   }
   async function say(id,priority=false){
-    if(!ctx||doc.hidden||settings.muted||!settings.effectVolume)return;
+    if(!ctx||doc.hidden||!voiceEnabled())return;
     if(id!==1&&voiceKey===1)return;
     if(id>=5&&!priority){
       if(voiceKey||ctx.currentTime-lastLine<5)return;
@@ -256,7 +286,7 @@ export function createMixer(win,doc){
     const buffer=await getVoice(id);
     if(ticket!==voiceTicket)return;
     if(!buffer||doc.hidden){silence();return;}
-    const src=ctx.createBufferSource(),gain=bus(sfx,id===1 ? (paused||equipment?0:.63):.74);
+    const src=ctx.createBufferSource(),gain=bus(frog,id===1 ? (paused||equipment?0:.63):.74);
     src.buffer=buffer;src.loop=id===1;src.connect(gain);
     if(!src.loop){
       const end=ctx.currentTime+buffer.duration;
@@ -267,5 +297,11 @@ export function createMixer(win,doc){
     src.onended=()=>{if(ticket===voiceTicket){speaker=null;voiceKey=0;duckMusic();}};
     src.start();
   }
-  return {configure,previewMusic,pause,score,hammer,stopScore,sound,say,silence,get voiceKey(){return voiceKey;}};
+  function stopEffects(){
+    if(!ctx)return;
+    silence();sustainSkill(null);
+    for(const src of live)src.stop();
+    live.clear();last.clear();
+  }
+  return {configure,previewMusic,pause,score,hammer,stopScore,sound,playerSound,sustainSkill,say,silence,stopEffects,get voiceEnabled(){return voiceEnabled();},get ready(){return bank;},get voiceKey(){return voiceKey;}};
 }

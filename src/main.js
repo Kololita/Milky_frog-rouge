@@ -189,6 +189,25 @@ if(profile) {
         state:'windup',elapsed:2.1,telegraph:2,hitAt:2,nextChannelHit:Infinity,
         windup:100,swingDuration:3,activeAura:null,auraCasting:null});
     },
+    junctionPreview(reverse=false,surge=false){
+      if(battle.mode!=='stonekeeper')throw Error('Stone platform only');
+      const preview=camera.clone();
+      preview.position.set(3.9,4.1,-4.6);
+      preview.lookAt(0,-.48,0);
+      const terrace=arenaView.stonePlatform.userData;
+      const headings=[0,Math.PI/2];
+      terrace.clearFaults();
+      for(const heading of reverse?headings.reverse():headings){
+        terrace.openFault({x:0,z:0,heading,length:23.3,impactOffset:0,at:0});
+      }
+      terrace.update(18);
+      if(surge){
+        terrace.surge({x:0,z:0,radius:2,heading:0,at:18});
+        terrace.update(18.4);
+      }
+      renderer.render(scene,preview);
+      return renderer.domElement.toDataURL('image/jpeg',.94);
+    },
     cruciblePreview(){
       const preview=camera.clone();
       const tank=arenaView.boiler.root.getObjectByName('low-molten-reservoir').parent;
@@ -1037,7 +1056,7 @@ function startJump() {
   combo.reset();
   commandBuffer.clear();
   characterState.reset();
-  gameAudio.sound('jump',.39);
+  gameAudio.playerSound('jump',.39);
   activeJump = { name, action: actions[name],elapsed:0,height:0 };
   if(currentAction===actions[name])currentAction=undefined;
   switchAction(name, true);
@@ -1057,7 +1076,7 @@ function startEnergyAbsorption() {
 }
 function completeJump() {
   if(!activeJump)return;
-  gameAudio.sound('land',.44);
+  gameAudio.playerSound('land',.44);
   const name=activeJump.name;
   activeJump=undefined;
   modelPivot.position.y=0;
@@ -1255,7 +1274,7 @@ function triggerGesture(spec, capturedAim = undefined) {
   if(battle.counterCharge&&spec.name!=='Attack'&&!spec.overlay)cancelHeldCounterCharge();
   if(spec.name==='Attack'&&battle.player.counterReady&&!activeJump&&!activeDodge&&!activeAirAttack&&(!activeGesture||activeGesture.persistent||activeGesture.name==='Block')) {
     if(!battle.beginCounterCharge())return;
-    gameAudio.sound('charge',.38);
+    gameAudio.playerSound('charge',.38);
     blockHeldAt=null;blockReleaseUntil=null;blockButtonHeld=false;blockQueuedAt=null;readyCommand=undefined;
     switchAction('CounterWave',true);currentAction.paused=true;currentAction.time=0;
     characterState.begin('Charge');activeGesture={name:'Charge',persistent:true,action:currentAction};
@@ -1795,7 +1814,7 @@ async function loadPlayer() {
     renderer.render(scene,camera);
     await waitForStartupGpu(renderer);
     showStartupProgress(100,'加载完成');
-    wardrobe=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.sound,applyFace,settings);
+    wardrobe=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.playerSound,applyFace,settings);
     loaded = true;
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
     const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;

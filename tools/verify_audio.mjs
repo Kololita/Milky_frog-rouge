@@ -10,7 +10,7 @@ import {DEFAULT_SETTINGS} from '../src/settings.js';
 
 const file=path=>readFileSync(new URL('../public/audio/'+path,import.meta.url));
 const cues=JSON.parse(file('effects.json'));
-assert.equal(Object.keys(cues).length,45);
+assert.equal(Object.keys(cues).length,66);
 let end=0;
 for(const [start,duration] of Object.values(cues)){
   assert(start>=end&&duration>0);
@@ -34,13 +34,15 @@ assert.equal(sceneMusic(battle,true,{status:'lost'}),'defeat');
 
 for(const key of ['roll','hammer','surge','bodyHit','palmHit','fistAir','dive'])assert(!(key in cues));
 const history=[],effects=[],voices=[],levels=[];
-const hammerEvents=[];
+const hammerEvents=[],beds=[];
 const stub={
   hammer:action=>{if(action!=='cancel')hammerEvents.push(action);},
+  sustainSkill:(...args)=>beds.push(args),
   pause(){},score:(...state)=>history.push(state),sound:(key,level)=>{effects.push(key);levels.push(level);},
   say(id){voices.push(id);stub.voiceKey=id;},silence(){stub.voiceKey=0;},
 };
 const doc={addEventListener(){}};
+stub.playerSound=stub.sound;
 const audio=createGameAudio({},doc,stub);
 audio.combat([{type:'playerHit',damage:10},{type:'enemyHit'},{type:'blocked',grade:'normal'}]);
 assert.deepEqual(effects,['hurt','punch','guard']);
@@ -172,12 +174,68 @@ for(const mode of ['stonekeeper','cinderWarden','scythemoth']){
 }
 battle.reset('practice');
 battle.enemy.z=30;
-assert(battle.beginActiveLaugh());tick();battle.endActiveLaugh();
-assert.deepEqual(voices,[]);
+assert(battle.beginActiveLaugh());tick();tick();
+assert.deepEqual(voices,[1]);
+battle.endActiveLaugh();tick();
+assert.equal(stub.voiceKey,0);
+voices.length=0;
 battle.player.pose=0;tick();
 assert.deepEqual(voices,[1]);
 for(let i=0;i<1200&&battle.breakLaugh;i++)tick();
 assert.equal(stub.voiceKey,0);
+
+voices.length=effects.length=0;
+const cast=(slot,id)=>{
+  const b=new Battle();b.reset('practice');
+  b.applyEquipment({[slot]:id});b.player.energy=100;
+  assert(slot==='skill'?b.beginSkill():b.beginUltimate(safe),id);
+  audio.combat(b.takeEvents());
+  return b;
+};
+const expected={
+  skill:{longarm:'armExtend',focus:'goldFocus',shield:'guardSeal',drain:'bloodDrain','relic-lantern':'lanternFlare'},
+  ultimate:{rage:'rageIgnite',fistwind:'windGather',metal:'metalShock',wood:'vineBind',
+    water:'tideWard',earth:'rockForm',rain:'rainOnset',thunder:'stormMark',electric:'arcSnap'}
+};
+for(const [slot,table] of Object.entries(expected))for(const [id,key] of Object.entries(table)){
+  effects.length=0;
+  const b=cast(slot,id);
+  assert(cues[key]);assert.deepEqual(effects,[key],id);
+  const advance=time=>{
+    b.time=time;b.updateElementalUltimate(safe);
+    audio.combat(b.takeEvents());audio.frame(b,true);
+  };
+  if(id==='electric'){
+    advance(.01);assert.equal(beds.at(-1)[0],null);
+    advance(.11);assert.equal(beds.at(-1)[0],'arcLive');
+    const first=beds.at(-1);advance(3.11);
+    assert(beds.at(-1)[1]>first[1]&&beds.at(-1)[2]>first[2]);
+    b.enemy.z=10;advance(3.21);assert.equal(beds.at(-1)[0],null);
+    assert.deepEqual(effects,['arcSnap']);
+    b.enemy.z=2;advance(3.31);assert.deepEqual(beds.at(-1),first);
+    assert(b.beginUltimate(safe));audio.frame(b,true);assert.equal(beds.at(-1)[0],null);
+  }else if(id==='thunder'){
+    for(const t of [1,4,7])advance(t);
+    assert.deepEqual(effects,['stormMark','skyStrike','skyStrike','skyStrike']);
+    const [a,b,c]=levels.slice(-3);assert(a<b&&b<c);
+  }else if(id==='earth'){
+    advance(.01);assert.equal(beds.at(-1)[0],null);
+    b.earthRoll.vx=4;advance(.02);assert.equal(beds.at(-1)[0],'rockRoll');
+    audio.combat([{type:'enemyHit',source:'ultimate',ultimateId:'earth',damage:5}]);
+    assert.equal(effects.at(-1),'rockCrash');
+  }else if(id==='rain'){
+    advance(1);assert.equal(beds.at(-1)[0],'rainBed');
+    audio.frame(b,true,null,null,true);assert.equal(beds.at(-1)[0],null);
+    advance(8);assert.equal(beds.at(-1)[0],null);
+    assert.deepEqual(effects,['rainOnset']);
+  }
+}
+assert.deepEqual(voices,[]);
+for(const [element,layer] of [['water','tideWard'],['electric','arcSnap'],['fire','emberFist']]){
+  audio.combat([{type:'waveReleased',element}]);
+  assert.deepEqual(effects.slice(-2),['projectile',layer]);
+}
+assert.deepEqual(voices,[]);
 
 // Exercise scheduling without requiring a browser or an audio device.
 const nodes=[],listeners={},requests=[];
@@ -279,6 +337,16 @@ mix.pause(false);assert.equal(duck.value,1);
 await mix.say(1);assert.equal(mix.voiceKey,1);
 mix.pause(true);assert.equal(nodes.at(-1).output.gain.value,0);
 mix.pause(false);assert(nodes.at(-2).output.gain.value>0);
+mix.configure({...DEFAULT_SETTINGS,frogVoice:false});assert.equal(mix.voiceKey,0);
+const count=nodes.length;
+await mix.say(1);await mix.say(3,true);
+assert.equal(nodes.length,count);
+mix.playerSound('arcSnap',.43);mix.sound('stoneTap',.31);
+const [playerCue,monsterCue]=nodes.slice(-2);
+assert.equal(playerCue.output.output.gain.value,.8);
+assert.equal(playerCue.output.output.output,monsterCue.output.output);
+assert.equal(monsterCue.output.gain.value,.31);
+mix.configure(DEFAULT_SETTINGS);await mix.say(1);
 mix.configure({...DEFAULT_SETTINGS,muted:true});assert.equal(mix.voiceKey,0);
 // Same order as the live loop: sample the stage, simulate, dispatch contacts.
 mix.configure(DEFAULT_SETTINGS);
@@ -309,10 +377,18 @@ for(const [ratio,offset,levels] of [[.7,6,[1,1,0]],[.25,18,[1,1,1]]]){
   const downbeat=hits.find(n=>n.output.output===falls.output.output);
   assert(impact&&downbeat&&impact!==downbeat);
   assert.equal(impact.playbackRate.value,.8);
+  assert.equal(downbeat.output.gain.value,ratio===.7?1.65:1.92);
   assert.equal(downbeat.at,impact.at);
   assert.equal(downbeat.at,stems[0].at);
   assert.deepEqual(gains(stems),levels);
   assert(!falls.stopped&&falls.output.gain.value===1);
   for(let i=0;i<300&&fight.enemy.move?.motion==='earthsplit';i++)step();
 }
-console.log('Audio OK: 13 themes, 45 cues, swing timing, stone recovery events, continuous music ducking, stage changes, break laugh, synchronized hammer, drum and stems, and cancellation.');
+mix.sustainSkill('arcLive',.21,1);
+const arc=nodes.at(-1);
+assert(arc.loop&&arc.loopStart===cues.arcLive[0]&&arc.loopEnd===arc.loopStart+cues.arcLive[1]);
+mix.sustainSkill('arcLive',.25,1);
+assert.equal(nodes.at(-1),arc);
+mix.pause(true);mix.sustainSkill('arcLive',.25,1);
+assert(arc.stopped);
+console.log('Audio OK: 13 themes, 66 cues, 9 ultimates, 5 skills, active laugh, swing timing, stone recovery events, continuous music ducking, stage changes, break laugh, synchronized hammer, drum and stems, and cancellation.');

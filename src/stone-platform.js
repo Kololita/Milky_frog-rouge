@@ -511,25 +511,24 @@ export function createStonePlatform(scene){
      vec3 p=vec3(faultCenter(z,state.y)+position.x*halfWidth,-.005,z);
      channelPoint=(modelMatrix*vec4(p,1.)).xyz;
      #ifdef WATER_SURFACE
-     channelPoint.y-=${FAULT_WATER_DEPTH};
+     // The second trench bed is offset for depth testing. The two water
+     // meshes instead share a world-space datum, even if their order flips.
+     channelPoint.y=-.005-${FAULT_WATER_DEPTH};
      float settling=all(lessThan(abs(inlets[FAULT_SLOT]),vec2(998.)))?
       smoothstep(.18,2.1,state.x-state.y*${FAULT_TRAVEL_SECONDS_PER_METRE}-${FAULT_WATER_FEED_DELAY})*smoothstep(.0,1.35,state.y-abs(z)):0.;
      float wave=waveAt(z,FAULT_SLOT);
-     settling*=1.-wave;
-     vec4 path=routes[FAULT_SLOT];
-     float dist=abs(z-path.x);
-     float grade=1.-smoothstep(0.,max(.1,state.y-sign(z-path.x)*path.x),dist);
-     float downstream=path.w*(z-path.x);
-     float head=hydro.x-.085;
-     float slope=downstream>0.?head-.09*min(1.,dist/4.):head;
-     channelPoint.y+=wave*mix(slope*grade,hydro.x*(1.-smoothstep(1.,3.5,dist)),smoothstep(.14,.6,hydro.x));
-     channelPoint.y+=wave*.025*sin(dist*9.-time*7.)*exp(-dist);
-     if(spreadAt(z,FAULT_SLOT)>.001){
-      float bank=smoothstep(.53,.85,abs(position.x)*halfWidth/faultWidth(z));
-      channelPoint.y=mix(channelPoint.y,.024+.006*sin(z*8.-time*3.),bank);
-     }
-     channelPoint.y+=(1.-.85*settling)*(.011*sin(dot(channelPoint.xz,vec2(1.7,3.7))-time*5.2)
-                   +.006*sin(dot(channelPoint.xz,vec2(-4.2,6.1))+time*8.));
+     // Spread the pressure head over the reach, not a dome around the join.
+     // Preserve bank overflow only as the basin actually approaches the lip.
+     float flood=smoothstep(.49,.69,hydro.x);
+     float head=mix(clamp(hydro.x*.13,-.03,.038),hydro.x,flood);
+     float reach=max(0.,state.y-abs(z));
+     float bankLevel=wave*head*smoothstep(0.,3.6,reach);
+     float bank=smoothstep(.53,.85,abs(position.x)*halfWidth/faultWidth(z));
+     float overflow=bank*smoothstep(.0,.10,spreadAt(z,FAULT_SLOT));
+     channelPoint.y+=mix(bankLevel,.729,overflow);
+     float ripple=.011*sin(dot(channelPoint.xz,vec2(1.7,3.7))-time*5.2)
+                 +.006*sin(dot(channelPoint.xz,vec2(-4.2,6.1))+time*8.);
+     channelPoint.y+=ripple*mix(1.-.85*settling,.56,wave);
      for(int i=0;i<2;i++){
       if(time-pulses[i].y>4.||faultState[i].x<0.)continue;
       vec2 q=faultLocal(channelPoint.xz,i);
@@ -618,20 +617,20 @@ export function createStonePlatform(scene){
      if(path.w!=0.){
       float downstream=(local.y-path.x)*path.w;
       float wake=exp(-abs(downstream)*.85)*smoothstep(0.,.34,faultState[slot].x-path.z);
-      inlet+=.52*wake;
+      inlet+=.14*wake;
       junction=max(junction,.75*wake);
      }
      float current=metres*${FAULT_TRAVEL_SECONDS_PER_METRE}-time;
      float downstreamFlow=smoothstep(.0,1.,(local.y-path.x)*path.w);
      if(downstreamFlow>0.)current-=hydro.z;
-     float turbulence=connected*exp(-abs(local.y-path.x)*.85)*min(1.,hydro.y+.2);
+     float turbulence=.36*connected*exp(-abs(local.y-path.x)*.85)*min(1.,hydro.y+.2);
      vec2 q=vec2(local.x,local.y-path.x);
      float curl=sin(length(q)*13.-time*6.+atan(q.y,q.x)*2.);
-     normal=normalize(normal+vec3(q.y,.0,-q.x)*turbulence*curl*.67);
+     normal=normalize(normal+vec3(q.y,.0,-q.x)*turbulence*curl*.35);
      vec4 water=shadeWater(channelPoint,normal,u+.09*turbulence*curl,current,float(slot),edge,inlet+collision,0.,max(inlet,junction));
      float froth=turbulence*smoothstep(.34,.83,noise(q*6.+curl*.53+time*.4)+curl*.19);
      water.rgb=mix(water.rgb,vec3(.82,.93,.96),froth*.83);
-     water.a=min(.97,water.a+froth*.5+.12*downstreamFlow*hydro.y);
+     water.a=min(.97,water.a+froth*.24+.045*downstreamFlow*hydro.y);
      if(calm>0.){
       float ripple=noise(channelPoint.xz*3.+vec2(time*.18,-time*.11))-.5;
       vec3 stillNormal=normalize(vec3(ripple*.08,1.,normal.z*.23));

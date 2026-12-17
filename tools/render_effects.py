@@ -5,6 +5,7 @@ import sys, subprocess, json
 from pathlib import Path
 import numpy as np
 from render_combat import combat_effects
+from render_skills import skill_effects
 
 dest=Path(sys.argv[1] if len(sys.argv)>1 else 'public/audio')
 dest.mkdir(parents=True,exist_ok=True)
@@ -90,6 +91,10 @@ sound('restore',.29,n(.26,0,1800,7200,.009),tone(.6,0,1174.66,.045),tone(.78,.04
 for name,data in combat_effects(sr).items():
     # Preserve the random stream of the independent creature recordings.
     if name in ('fistAir','bodyHit','palmHit','dive'):continue
+    index[name]=[sum(map(len,samples))/sr,len(data)/sr]
+    samples.extend((data,np.zeros(int(sr*.10))))
+for name,data in skill_effects(sr).items():
+    assert name not in index
     index[name]=[sum(map(len,samples))/sr,len(data)/sr]
     samples.extend((data,np.zeros(int(sr*.10))))
 subprocess.run(['ffmpeg','-y','-v','error','-ar',str(sr),'-ac','1','-f','f32le','-i','-','-c:a','libvorbis','-q:a','6',str(dest/'effects.ogg')],input=np.concatenate(samples).astype('<f4').tobytes(),check=True)

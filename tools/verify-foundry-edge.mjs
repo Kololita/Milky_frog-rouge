@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5186/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5188/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -204,6 +204,49 @@ try {
   }
   if(process.argv.includes('--check-reward-confirmation')){
     // Reward-only run.
+  }else if(process.argv.includes('--check-skill-sounds')){
+    await evaluate(`{
+      window.voiceLoops=[];
+      const proto=AudioBufferSourceNode.prototype, start=proto.start, stop=proto.stop;
+      proto.start=function(...args){
+        if(this.loop&&!this.loopEnd)voiceLoops.push(this);
+        return start.apply(this,args);
+      };
+      proto.stop=function(...args){this.testStopped=true;return stop.apply(this,args);};
+      window.naiwaProfile.start('practice');
+    }`);
+    async function tap(code){
+      for(const type of ['rawKeyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,code,key:code.slice(-1).toLowerCase(),windowsVirtualKeyCode:code.charCodeAt(3)});
+    }
+    for(const cancel of ['KeyE','KeyW']){
+      const count=await evaluate('voiceLoops.length');
+      await tap('KeyE');
+      await until(()=>evaluate('voiceLoops.length>'+count),8000);
+      await wait(400);
+      assert.equal(await evaluate('voiceLoops.length'),count+1);
+      assert(await evaluate('!voiceLoops.at(-1).testStopped'));
+      await tap(cancel);
+      await until(()=>evaluate('voiceLoops.at(-1).testStopped'),3000);
+      await wait(200);
+    }
+    const voiceControl='document.querySelector("[data-setting=frogVoice]")';
+    await evaluate("document.getElementById('settings-open').click()");
+    assert(await evaluate(voiceControl+'.checked'));
+    await evaluate(voiceControl+'.click()');
+    assert.equal(await evaluate("JSON.parse(localStorage.getItem('milk-heroes-settings')).frogVoice"),false);
+    await evaluate("document.getElementById('settings-close').click()");
+    await tap('KeyE');await wait(450);
+    assert.equal(await evaluate('voiceLoops.length'),2);
+    await tap('KeyE');
+    await evaluate("window.naiwaProfile.start('stonekeeper')");
+    await wait(1600);
+    for(const [name,args] of [['cross',''],['reverse','true'],['surge','false,true']]){
+      const image=await evaluate('window.naiwaProfile.junctionPreview('+args+')');
+      await writeFile(output+'.'+name+'.jpg',Buffer.from(image.split(',')[1],'base64'));
+    }
+    assert.deepEqual(errors,[]);
+    await writeFile(output,JSON.stringify({startupMs,errors,laughLoops:await evaluate('voiceLoops.length')}));
+    console.log('Active laugh starts once, E and movement both stop playback.');
   }else if(process.argv.includes('--compare-arenas')){
     const rows={};
     const stress=process.argv.includes('--quench');

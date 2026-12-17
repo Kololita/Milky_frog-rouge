@@ -1,4 +1,4 @@
-param([string]$Url='http://127.0.0.1:5186/?profile', [string]$ReportPrefix='output/startup-cpu')
+param([string]$Url='http://127.0.0.1:5188/?profile', [string]$ReportPrefix='output/startup-cpu')
 $ErrorActionPreference='Stop'
 Add-Type @'
 using System;
