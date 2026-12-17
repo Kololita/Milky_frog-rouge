@@ -39,6 +39,12 @@ assert.equal(wetRadius.value,COOLING.radius);
 assert.equal(wetCount.value,0);
 const p={x:-6,z:-2,heading:0,height:0,invulnerable:true};
 assert.equal(room.update(b,p),0);
+const molten=['low-molten-reservoir','continuous-molten-inflow','molten-splash'].map(name=>room.root.getObjectByName(name));
+for(const part of molten){
+ assert.equal(part.userData.cameraFadeGroup,'molten-reservoir');
+ assert.equal(part.material.uniforms.clock,molten[0].material.uniforms.clock);
+}
+assert.equal(molten[0].material.uniforms.grain.value,molten[1].material.uniforms.grain.value);
 function budget(){
  let draws=0,triangles=0;
  room.root.traverseVisible(o=>{
@@ -75,6 +81,7 @@ assert(watered([valve],{x:valve.x+4,z:valve.z},4.99));
 assert(!watered([valve],{x:valve.x+4.01,z:valve.z},4.99));
 assert(!watered([valve],p,5));
 b.enemyTime=5;room.update(b,p);
+assert.equal(molten[0].material.uniforms.clock.value,5);
 assert(wetZones.value.every(field=>field.w===0));
 b.enemyTime=0;
 const fire=e.stats.moves[2],fx=createMonsterEffects('cinderWarden');

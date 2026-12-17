@@ -36,6 +36,7 @@ export function createBoilerRoom(scene,load){
  const steam=createSteam(root);
  const warmth=new T.PointLight(0xff761d,0,4.6,2);
  root.add(warmth);
+ let furnacePower=17;
  const valves=[];
  const ready=room.ready.then(buildValve=>{
   for(const v of BOILER_VALVES)valves.push(valveView(root,v,buildValve));
@@ -77,7 +78,7 @@ export function createBoilerRoom(scene,load){
   setQuality(values){
    water.uniforms.inspect.value=values.fluidDebug?1:0;
    water.detail(values.waterQuality==='high');
-   room.glow.intensity=({low:10,medium:14,high:17})[values.lightingQuality]??17;
+   room.glow.intensity=furnacePower=({low:10,medium:14,high:17})[values.lightingQuality]??17;
    room.lamp.intensity=values.postQuality==='off'?310:330;
    room.setSheen(values.reflectionQuality);
    room.lamp.shadow.radius=values.shadowQuality==='high'?2:1;
@@ -86,6 +87,7 @@ export function createBoilerRoom(scene,load){
   update(battle,p,onSteam){
    if(!root.visible)return 0;
    const now=clock.value=battle.enemyTime;
+   room.glow.intensity=furnacePower*(1+.034*Math.sin(4.3*now)+.023*Math.cos(9.2*now));
    for(let i=0;i<valves.length;i++)valves[i].update(battle.coolingValves[i],p,now);
    const count=water.update(now,battle.coolingValves,p,battle.enemy);
    const {burner,fireDir}=water.uniforms,e=battle.enemy;

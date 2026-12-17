@@ -3,31 +3,8 @@ import {loadModel} from './model-loading.js';
 import {MOLTEN_POOL,FOUNDRY_CONTROL_ANGLES} from './cooling.js';
 import {wetSteel,drainWater} from './warden-water.js';
 
-function molten(clock,vertical){
- return new T.ShaderMaterial({
-  uniforms:{clock,vertical:{value:vertical}},
-  vertexShader:`
-   varying vec2 v;
-   void main(){
-    v=uv;
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-   }`,
-  fragmentShader:`
-   varying vec2 v;
-   uniform float clock,vertical;
-   void main(){
-    vec2 p=(v-.5)*vec2(24.,30.);
-    float r=length(p);
-    p+=vertical*vec2(0.,14.*clock);
-    float current=sin(p.x*.93+sin(p.y+clock)*.86)+cos(p.y*.78+sin(.7*p.x-clock));
-    float crust=smoothstep(-1.1,1.65,current+.3*sin(3.*r-clock*4.));
-    float heat=mix(crust,.92,vertical*.66+(1.-vertical)*.75*exp(-r*.48));
-    gl_FragColor=vec4(mix(vec3(.38,.025,.002),vec3(1.,.56,.058),heat),1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-   }`
- });
-}
+import {moltenParts} from './boiler-molten.js';
+
 function crucible(root,shell,clock){
  const {x,z}=MOLTEN_POOL;
  const tank=new T.Group();root.add(tank);tank.position.set(x,0,z);
@@ -41,11 +18,7 @@ function crucible(root,shell,clock){
   tank.userData.cameraHull.push(new T.BoxGeometry(.93,.52,.14).rotateY(a+Math.PI/2)
    .translate(2.716*Math.cos(a),.74,-2.716*Math.sin(a)));
  }
- const pool=new T.Mesh(new T.CircleGeometry(2.24,64).rotateX(-Math.PI/2),molten(clock,0));
- pool.position.y=.68;pool.name='low-molten-reservoir';
- const feed=new T.Mesh(new T.CylinderGeometry(.19,.24,2.92,20),molten(clock,1));
- feed.position.y=2.14;feed.name='continuous-molten-inflow';
- tank.add(shell,pool,feed);
+ tank.add(shell,...moltenParts(clock));
  for(const part of tank.children)part.userData.cameraFadeGroup='molten-reservoir';
 }
 function lightRig(root){

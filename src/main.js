@@ -179,7 +179,7 @@ if(profile) {
       renderer.shadowMap.autoUpdate=feature!=='shadow';
       mirrorReflections.setFrozen(feature==='mirror');
       const room=arenaView.boiler.root;
-      for(const name of ['low-molten-reservoir','continuous-molten-inflow'])room.getObjectByName(name).visible=feature!=='lava';
+      for(const name of ['low-molten-reservoir','continuous-molten-inflow','molten-splash'])room.getObjectByName(name).visible=feature!=='lava';
     },
     // Deterministic effects stress scene, only exposed by the local ?profile build.
     holdBurner(){
@@ -188,6 +188,15 @@ if(profile) {
       Object.assign(e,{x:0,z:0,heading:Math.atan2(7,-3),move:e.stats.moves[2],moveIndex:2,
         state:'windup',elapsed:2.1,telegraph:2,hitAt:2,nextChannelHit:Infinity,
         windup:100,swingDuration:3,activeAura:null,auraCasting:null});
+    },
+    cruciblePreview(){
+      const preview=camera.clone();
+      const tank=arenaView.boiler.root.getObjectByName('low-molten-reservoir').parent;
+      const center=tank.getWorldPosition(new THREE.Vector3());
+      preview.position.copy(center).add(new THREE.Vector3(3.45,3.25,-4.6));
+      preview.lookAt(center.add(new THREE.Vector3(0,1.72,0)));
+      renderer.render(scene,preview);
+      return renderer.domElement.toDataURL('image/jpeg',.94);
     },
     fluidSnapshot:()=>arenaView.boiler.fluid.snapshot(),
     breakValves(count) {

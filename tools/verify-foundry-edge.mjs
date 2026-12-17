@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5185/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5186/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -191,7 +191,20 @@ try {
     }finally{await send('IO.close',{handle});}
     await writeFile(output+'.trace.json.gz',gzipSync(Buffer.concat(chunks)));
   }
-  if(process.argv.includes('--compare-arenas')){
+  if(process.argv.includes('--check-reward-confirmation')||process.argv.includes('--check-ascension')){
+    const result=await send('Runtime.evaluate',{
+      expression:"import('/tools/verify_reward_confirmation.mjs').then(m=>m.checkRewardConfirmation())",
+      awaitPromise:true,returnByValue:true
+    });
+    if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description);
+    assert(result.result.value);
+    assert.deepEqual(errors,[]);
+    console.log('Reward confirmation verified:',result.result.value);
+    if(!process.argv.includes('--check-ascension'))await writeFile(output,JSON.stringify({reward:result.result.value,errors}));
+  }
+  if(process.argv.includes('--check-reward-confirmation')){
+    // Reward-only run.
+  }else if(process.argv.includes('--compare-arenas')){
     const rows={};
     const stress=process.argv.includes('--quench');
     for(const mode of (stress?['cinderWarden','one','four','burner']:['cinderWarden','one','four','stonekeeper','samurai','scythemoth'])){
@@ -230,6 +243,8 @@ try {
       await evaluate("window.naiwaProfile.start('cinderWarden')");
       await wait(400);
       assert(!(await evaluate("window.naiwaProfile.fluidSnapshot()")).live);
+      const frame=await evaluate('window.naiwaProfile.cruciblePreview()');
+      await writeFile(output+'.molten.jpg',Buffer.from(frame.split(',')[1],'base64'));
       console.log('Flow readback, drainage, shutdown and restart verified');
     }
     assert.deepEqual(errors,[]);
@@ -480,9 +495,17 @@ try {
     assert(await evaluate("document.querySelector('.assembly-surface').getBoundingClientRect().bottom<=document.querySelector('.equipment-layout').getBoundingClientRect().bottom+1"));
     assert.equal(await evaluate("document.querySelector('#arena-rank .rank-rule').innerText"),'商店涨价，事件变差，战利品更差');
     for(let i=0;i<4;i++)await click('#arena-rank .rank-prev');
-    assert(await evaluate("document.querySelector('#equipment-effects').textContent.includes('8 / 8')"));
+    await click('#equipment-stats');
+    assert(await evaluate("document.querySelector('#equipment-detail').open&&document.querySelector('#equipment-detail-list').textContent.includes('8 / 8')"));
+    await shot('stats');
+    await click('#equipment-detail-close');
+    await click('#equipment-talents');
+    assert(await evaluate("document.querySelector('#equipment-detail').open&&document.querySelector('#equipment-detail-list').textContent.includes('暂无天赋')"));
+    await click('#equipment-detail-close');
     for(let i=0;i<4;i++)await click('#arena-rank .rank-next');
-    assert(await evaluate("document.querySelector('#equipment-effects').textContent.includes('4 / 4')"));
+    await click('#equipment-stats');
+    assert(await evaluate("document.querySelector('#equipment-detail-list').textContent.includes('4 / 4')"));
+    await click('#equipment-detail-close');
     await click('#equipment-start');
     await wait(950);await click('#settings-open');
     assert.equal(await evaluate("document.querySelector('#settings-rank').textContent"),'进阶 4');
@@ -497,8 +520,12 @@ try {
     assert.equal(await rank(),'2');
     await click('#rank-list li:nth-child(5) button');await click('#rank-confirm');
     await click('#settings-close');
+    const oldPage=await evaluate('performance.timeOrigin');
     await send('Page.reload');
-    await until(()=>evaluate("document.querySelector('#home-practice')?.disabled===false"),150000);
+    await until(async()=>{
+      try{return await evaluate("performance.timeOrigin!=="+oldPage+"&&document.querySelector('#home-practice')?.disabled===false");}
+      catch(error){if(!/context|navigat/i.test(error.message))throw error;return false;}
+    },150000);
     await click('#home-new-game');await click('#home-random-game');
     assert.equal(await rank(),'4');
     assert.deepEqual(errors,[]);

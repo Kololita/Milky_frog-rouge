@@ -1,13 +1,13 @@
 param([switch]$OpenBrowser)
 $ErrorActionPreference = 'Stop'
 $projectPath = Split-Path -Parent $PSScriptRoot
-$webUrl = 'http://127.0.0.1:5185/'
-$listener = Get-NetTCPConnection -LocalPort 5185 -State Listen -ErrorAction SilentlyContinue
+$webUrl = 'http://127.0.0.1:5186/'
+$listener = Get-NetTCPConnection -LocalPort 5186 -State Listen -ErrorAction SilentlyContinue
 if (-not $listener) {
     $nodePath = (Get-Command node.exe -ErrorAction Stop).Source
     $logFolder = Join-Path $projectPath 'output'
     New-Item -ItemType Directory -Path $logFolder -Force | Out-Null
-    Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5185', '--strictPort') -WorkingDirectory $projectPath -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logFolder 'vite-dev.log') -RedirectStandardError (Join-Path $logFolder 'vite-dev.err.log') | Out-Null
+    Start-Process -FilePath $nodePath -ArgumentList @('node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5186', '--strictPort') -WorkingDirectory $projectPath -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logFolder 'vite-dev.log') -RedirectStandardError (Join-Path $logFolder 'vite-dev.err.log') | Out-Null
 }
 $ready = $false
 for ($attempt = 0; $attempt -lt 10; $attempt++) {
@@ -17,6 +17,6 @@ for ($attempt = 0; $attempt -lt 10; $attempt++) {
     } catch {}
     Start-Sleep -Milliseconds 300
 }
-if (-not $ready) { throw 'Web server did not respond. See output/vite-dev.err.log; port 5185 may belong to another application.' }
+if (-not $ready) { throw 'Web server did not respond. See output/vite-dev.err.log; port 5186 may belong to another application.' }
 Write-Output "Web server ready: $webUrl"
 if ($OpenBrowser) { Start-Process $webUrl }

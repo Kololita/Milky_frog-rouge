@@ -7,13 +7,14 @@ import {motionDamage} from '../src/combat-damage.js';
 const battle=new Battle();
 assert.equal(battle.maxPose,50);
 assert.equal(battle.player.pose,50);
-assert.equal(battle.laughRecoveryDuration,1+50/7);
+assert.equal(battle.player.poseRegenRate,10);
+assert.equal(battle.laughRecoveryDuration,1+50/10);
 for(const floor of [0,1,8,16]){
  battle.reset('stonekeeper',{floor});
  const stone=MONSTER_STATS.stonekeeper;
  assert.equal(battle.enemy.maxHealth,stone.health*(1+floor*.02));
  assert.equal(battle.enemy.attackPower,11*(1+floor*.02));
- if(floor===0)assert.equal(motionDamage(battle.enemy,stone.moves[0].motionMultiplier),44);
+ if(floor===0)assert.equal(motionDamage(battle.enemy,stone.moves[0].motionMultiplier),30.8);
 }
 battle.reset('practice',{floor:16});
 assert.equal(battle.enemy.maxHealth,battle.enemy.stats.health);
