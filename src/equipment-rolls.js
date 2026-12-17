@@ -78,6 +78,16 @@ export function formatEquipmentBonus(value){
 }
 const PERCENT_STATS=new Set(['physicalResistance','attackSpeed','energyGain','range','potionHeal']);
 export function upgradeStat(value,level,unit=1){for(let i=0;i<level;i++)value=Math.ceil(value*unit*1.35-1e-9)/unit;return value;}
+export function installedEquipment(loadout,id){
+ const item=resolveEquipment(id,loadout.rolls?.[id],loadout.upgrades?.[id]),scale=loadout.scales?.[id]??1;
+ if(!item||scale===1)return item;
+ const scaleValues=obj=>Object.fromEntries(Object.entries(obj??{}).map(([key,n])=>[key,n*scale]));
+ for(const key of ['health','pose','attack','regen',...PERCENT_STATS])if(item[key]!=null)item[key]*=scale;
+ item.resistances=scaleValues(item.resistances);
+ item.passives=scaleValues(item.passives);
+ item.scale=scale;
+ return item;
+}
 export function equipmentSkillStats(item){
  const source=SKILL_STATS[item?.id];if(!source)return null;
  const result={...source},level=item.skillUpgradeLevel??0;
@@ -86,6 +96,9 @@ export function equipmentSkillStats(item){
  if(result.shield!==undefined)result.shield=upgradeStat(result.shield,level);
  if(result.energyPerSecond!==undefined)result.energyPerSecond=upgradeStat(result.energyPerSecond,level);
  if(result.allyDamageBonus!==undefined)result.allyDamageBonus=upgradeStat(result.allyDamageBonus,level,100);
+ if(item.scale!=null)for(const key of ['rangeBonus','shield','energyPerSecond','allyDamageBonus']){
+  if(result[key]!=null)result[key]*=item.scale;
+ }
  return result;
 }
 export function equipmentDescription(item){

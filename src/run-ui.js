@@ -103,14 +103,18 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   else if(run.aftermath)settleAftermath();
   else {checkpoint();showResult();}
  });
- const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,updateRoute:showMini,saveProgress:checkpoint,awardTalent,reforge:eventReforge,
-  startAmbush(node,progress){
-   detachMini();
-   const eventId=node.eventId;
-   progress.replaceRoom(node,{type:'monster'});
-   node.eventId=eventId;
-   enterNode(node);
-  },
+ function startAmbush(node,progress){
+  detachMini();
+  const eventId=node.eventId;
+  progress.replaceRoom(node,{type:'monster'});
+  node.eventId=eventId;
+  enterNode(node);
+ }
+ function leaveEvent(node){
+  if(run?.eventResult?.ambush)return startAmbush(node,run);
+  if(run?.finishEvent())map();
+ }
+ const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,updateRoute:showMini,saveProgress:checkpoint,awardTalent,reforge:eventReforge,startAmbush,
   openWorkshop:(action,done)=>eventWorkshop?.open({action,done}),
  });
  const shop=doc.createElement('dialog');shop.className='run-room-dialog';doc.body.append(shop);
@@ -375,7 +379,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
     if(node.type==='shop'){showShop();return;}
     if(node.type==='event'){
 
-     checkpoint();screen.hidden=true;eventUI.open(node,run,()=>{if(run?.finishEvent())map();});showMini();return;
+     checkpoint();screen.hidden=true;eventUI.open(node,run,()=>leaveEvent(node));showMini();return;
     }
     if(node.type==='rest'){
 

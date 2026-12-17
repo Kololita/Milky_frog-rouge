@@ -1,6 +1,6 @@
 import {RESISTANCE_LABELS} from './combat-damage.js';
 import {roundEquipmentDisplay} from './equipment-rolls.js';
-import {RUN_TALENTS} from './run-talents.js';
+import {ALL_TALENTS} from './run-talents.js';
 
 export function characterPanelRows(battle){
  const p=battle.player;
@@ -24,8 +24,8 @@ export function characterPanelRows(battle){
   rows.push({key:type,label,value:percent(1-remaining),negative:remaining>1});
  }
  for(const [id,count] of Object.entries(battle.runTalents??{})){
-  const entry=RUN_TALENTS[id];
-  if(entry&&count>0)rows.push({key:`talent-${id}`,label:entry[0],value:`×${count}`,tooltip:entry[1]});
+  const entry=ALL_TALENTS[id];
+  if(entry&&count>0)rows.push({key:`talent-${id}`,label:entry[0],value:`×${count}`,tooltip:entry[1]+(id==='oath'?' 当前攻击力变化 '+(battle.eventStats?.attack??0):'')});
  }
  return rows;
 }

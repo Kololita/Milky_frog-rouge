@@ -22,7 +22,7 @@ export const EQUIPMENT_PASSIVES={
  elementalFury:{name:'元素之怒',max:5,icon:'elemental-fury',effect:l=>`水、火、电属性伤害+${Math.round(l*ELEMENTAL_DAMAGE.furyPerLevel*100)}%`},
  emptyForge:{name:'无中生有',max:1,effect:()=>`每个未占据的开放格提供最大生命+3、物理抗性+${EMPTY_FORGE_PHYSICAL_PER_CELL}%、攻击力+0.7`},
  artisan:{name:'工匠',max:1,effect:()=> '战斗胜利时，若期间未因敌方攻击损失生命，可精简一件装备'}, 
- concentration:{name:'集中',max:3,effect:l=>`蓄力时间缩短${[0,10,25,40][l]}%`},
+ concentration:{name:'集中',max:3,effect:l=>`蓄力时间缩短${Math.round((1-concentrationTimeScale(l))*100)}%`},
  marksman:{name:'射手潜能',max:5,effect:l=>`远程攻击伤害+${l*15}%`},
  sumo:{name:'相扑手',max:3,effect:l=>`背摔伤害+${l*22.5}%`},
  openingStrike:{name:'当头一棒',max:5,effect:l=>`普通攻击第一段伤害+${l*30}%`},
@@ -74,4 +74,7 @@ export function rollEquipmentPassives(item,random,rarity=item?.rarity){
  return passives;
 }
 
-export const concentrationTimeScale=level=>[1,.9,.75,.6][Math.max(0,Math.min(3,Math.floor(level??0)))];
+export const concentrationTimeScale=level=>{
+ const x=Math.max(0,Math.min(3,level??0)),rates=[1,.9,.75,.6],i=Math.floor(x);
+ return rates[i]+(x-i)*((rates[i+1]??rates[i])-rates[i]);
+};

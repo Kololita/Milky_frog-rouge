@@ -75,6 +75,8 @@ export function createBattleHUD(doc,scene=null) {
     renderShortcut('skill',shortcutItems.get(battle.loadout.skill),!busy&&validBindings.skill&&battle.canUseSkill,bindingLabels.skill);
     const cooldown=battle.skillCooldownRemaining;
     const cooling=slots.skill.node;
+    if(cooling&&battle.skillStats?.energyCost)cooling.title='消耗 '+battle.skillStats.energyCost+' 能量';
+    if(slots.ultimate.node&&battle.ultimateCost!=null)slots.ultimate.node.title=battle.ultimateCost?'消耗 '+battle.ultimateCost+' 能量':'持续消耗能量';
     cooling?.classList.toggle('cooling',cooldown>0);
     if(cooldown>0){
       const angle=Math.floor(360*Math.max(0,1-cooldown/(battle.skillStats?.cooldown??SKILL_COOLDOWN)));

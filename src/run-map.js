@@ -166,7 +166,7 @@ export class RunProgress{
    state.lootChoices=state.lootChoices.filter(id=>!ultimateIds.has(id));
    if(!state.lootChoices.length&&!state.talentChoices?.length)state.status='victory';
   }
-  state.talents??={};
+  state.talents??={};state.eventStats??={};
   state.talentChoices??=[];
   state.lootUpgrades??={};
   state.shopPurchases??={};
@@ -185,7 +185,7 @@ export class RunProgress{
   const boon=setup?rollRunBoons(mapSeed).find(option=>option.id===setup.boon):undefined;
   if(setup&&((setup.boon!=null&&!boon)||!runClasses().some(item=>item.id===setup.ultimate)))throw new Error('请选择可用的职业与开局增益');
   this.map=generateRunMap(mapSeed);this.status='map';this.layer=0;this.gold=boon?.loseGold?0:STARTING_GOLD+(boon?.gold??0);this.lastGoldReward=0;this.shopStock=[];this.shopPurchases={};this.path=[];this.selected=null;this.ordinaryBattles=0;this.lastOrdinary=null;
-  this.talents={};this.talentChoices=[];
+  this.eventStats={};this.talents={};this.talentChoices=[];
   this.inventory=setup?[setup.ultimate]:[...STARTING_ITEMS];
   if(setup){this.startingUltimate=setup.ultimate;this.startingAssemblyAttribute=Object.hasOwn(ASSEMBLY_ATTRIBUTES,setup.assemblyAttribute)?setup.assemblyAttribute:'health';this.startingBoonId=boon?.id;}
   this.lootChoices=[];this.lootRolls={};this.lootUpgrades={};this.equipmentRolls={};this.lootProtection=createLootProtection();this.guaranteedEliteSkill=false;this.plans={};this.roomNotices=[];
@@ -205,7 +205,7 @@ export class RunProgress{
  get playerModifiers(){
   const boon=this.startingBoon;
   return {
-   ascension:this.ascension,runTalents:this.talents,
+   ascension:this.ascension,runTalents:this.talents,eventStats:this.eventStats,
    runHealthBonus:boon?.health??0,runHealthScale:boon?.healthScale??1,runPoseBonus:boon?.pose??0,
    runPotionCapacityDelta:(this.eventPotionCapacity??0)+(this.shopPurchases.potion??0)-(boon?.emptyPotions?POTION_STATS.capacity*flaskScale(this.ascension):boon?.potionCapacityLoss??0),
   };
@@ -219,7 +219,7 @@ export class RunProgress{
   const guide=this.plans.guide;
   return guide?[guide.from,...guide.remaining]:[];
  }
- get cachePending(){const cache=this.plans.cache;return cache&&hasLootAtLeast(this.inventory,cache.minimumRarity);}
+ get cachePending(){return Boolean(this.plans.cache);}
  surveyRoute(node){
   const random=seededRandom(deriveSeed(this.map.seed,`survey-route:${node.id}`)),remaining=[];
   for(let step=0;step<4;step++){
@@ -382,21 +382,8 @@ export class RunProgress{
   return true;
  }
  finishShop(){if(this.status!=='shop')return false;this.shopStock=[];delete this.plans.voucher;this.visit(this.selected);this.status='map';this.selected=null;return true;}
- finish(won,enemyCount=1,{healthDamaged=false,aftermath=false,artisan=false}={}){
-  if(this.status!=='battle')return false;
-  if(!won){this.status='lost';return true;}
-  const variedRoute=this.variedRouteReady;
-  this.visit(this.selected);
-  const finalBoss=this.selected.type==='boss'&&this.layer===this.map.rows.length;
-  if(aftermath)this.aftermath={kind:finalBoss?'trophy':'chest',stage:'unopened',artisan};
-  this.lastGoldReward=0;
-  if(this.selected.type==='boss'&&this.cachePending){
-   const id=rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{ascension:this.ascension,count:1,rarities:['purple','gold']})[0];
-   delete this.plans.cache;
-   if(id){this.lootChoices=[id];this.lootRolls={[id]:rollSeededEquipment(id,this.seedFor('cache-shape'))};this.status='reward';return true;}
-  }
-  if(this.selected.type==='boss'){this.status=finalBoss&&!aftermath?'won':'victory';return true;}
-  const {hunt,blessing,cache,cargo}=this.plans,type=this.selected.type;
+ settleBattlePlans(type,healthDamaged){
+  const {hunt,blessing}=this.plans;
   if(hunt?.type===this.selected.type&&hunt.remaining>0){
    if(healthDamaged){hunt.failed=true;hunt.remaining=0;}
    else if(--hunt.remaining===0&&hunt.rewardGold){
@@ -415,7 +402,27 @@ export class RunProgress{
    (this.bonusTalentRewards??=[]).push([id]);delete this.plans.study;
    this.roomNotices.push('自学成才 · 获得随机天赋');
   }
-  const cacheReward=this.cachePending?rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{ascension:this.ascension,count:1,rarities:['purple','gold']})[0]:null;
+ }
+ finish(won,enemyCount=1,{healthDamaged=false,aftermath=false,artisan=false}={}){
+  if(this.status!=='battle')return false;
+  if(!won){this.status='lost';return true;}
+  const variedRoute=this.variedRouteReady;
+  this.visit(this.selected);
+  const finalBoss=this.selected.type==='boss'&&this.layer===this.map.rows.length;
+  if(aftermath)this.aftermath={kind:finalBoss?'trophy':'chest',stage:'unopened',artisan};
+  this.lastGoldReward=0;
+  const {cache,cargo}=this.plans,type=this.selected.type;
+  this.settleBattlePlans(type,healthDamaged);
+  if(this.selected.type==='boss'&&this.cachePending){
+   const id=rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{ascension:this.ascension,count:1,rarities:['purple','gold'],allowCopies:!hasLootAtLeast(this.inventory,'purple')})[0];
+   delete this.plans.cache;
+   if(id){this.lootChoices=[id];this.lootRolls={[id]:rollSeededEquipment(id,this.seedFor('cache-shape'))};this.status='reward';return true;}
+  }
+  if(this.selected.type==='boss'){
+   this.promoteEventTalents();
+   this.status=this.talentChoices.length?'reward':finalBoss&&!aftermath?'won':'victory';return true;
+  }
+  const cacheReward=this.cachePending?rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{ascension:this.ascension,count:1,rarities:['purple','gold'],allowCopies:!hasLootAtLeast(this.inventory,'purple')})[0]:null;
   delete this.plans.cache;
   const skipGold=type==='monster'&&cargo;
   if(type==='monster'){

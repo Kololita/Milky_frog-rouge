@@ -482,9 +482,13 @@ runGame=createRunUI(document,{
   onSaveError:reportSaveError,
   eventState:()=>({health:battle.player.health,maxHealth:battle.maxHealth,potions:battle.player.potions,capacity:battle.potionCapacity,attack:battle.player.attackPower,canReforge:eventReforge.canOpen(),canHinge:eventWorkshop.canOpen('hinge'),canTrim:eventWorkshop.canOpen('trim'),canBoth:eventWorkshop.canOpen('both'),upgradeItems:equipmentMenu.hingeItems().filter(entry=>entry.upgrade&&entry.item.slot!=='skill').map(entry=>entry.item.id),flaskRefillClaims:[...battle.flaskRefillClaims]}),
   applyEvent:effect=>{
+   if(effect.talent==='devil')equipmentMenu.signContract(seededRandom(runGame.run.seedFor('devil')));
+   if(effect.lostHealth)runGame.run.eventStats.lostHealth=effect.lostHealth;
    if(effect.capacity){const run=runGame.run;run.eventPotionCapacity=(run.eventPotionCapacity??0)+effect.capacity;battle.runPotionCapacityDelta=run.playerModifiers.runPotionCapacityDelta;}
-   battle.player.health=effect.health;battle.player.potions=effect.potions;
+   if(effect.talent!=='devil')battle.player.health=Math.min(battle.maxHealth,effect.health);
+   battle.player.potions=Math.min(battle.potionCapacity,effect.potions);
    for(const id of effect.upgraded??[])equipmentMenu.upgradeItem(id);
+   if(effect.upgraded?.length)effect.upgradeNames=Object.fromEntries(equipmentMenu.hingeItems().map(({item})=>[item.id,item.name]));
    battleHUD.update(battle);
   },
   onNew(save,progress){

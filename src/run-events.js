@@ -1,13 +1,14 @@
+import {EQUIPMENT} from './equipment-catalog.js';
 import {priceScale} from './ascension.js';
 import {deriveSeed,seededRandom} from './run-random.js';
 import {resolveEquipment,rollSeededEquipment,nextEquipmentUpgrade} from './equipment-rolls.js';
 import {fillEquipmentRewardCard} from './equipment-reward-view.js';
-import {hasLootAtLeast,hasUnownedSkill,rollLoot} from './loot.js';
+import {hasUnownedSkill,rollLoot} from './loot.js';
 import {SHOP_CATEGORIES} from './run-rules.js';
-import {rollTalentChoices,RUN_TALENTS} from './run-talents.js';
+import {rollTalentChoices,ALL_TALENTS} from './run-talents.js';
 
 const pass={label:'离开'};
-const EVENT_REFORGE_COST=10;
+const EVENT_REFORGE_COST=5;
 const eventPrice=(amount,run)=>Math.round(amount*priceScale(run?.ascension));
 const eventFee=(choice,run)=>choice.plan?.deposit??eventPrice(choice.costGold??0,run);
 const emptyEvent={id:null,name:'此处无事发生',choices:[pass]};
@@ -23,31 +24,30 @@ export const RUN_EVENTS=[
   {label:'装备改装',detail:`支付 ${EVENT_REFORGE_COST} 金币重抽一件装备的被动词条。可保留原词条，或确认采用新词条。`,costGold:EVENT_REFORGE_COST,work:'reforge'},
   pass,
  ]},
- {id:'bond',name:'铜印旅约',available:({state})=>state.gold>=25,choices:[
-  ...[['战胜精英','elite',1,'战胜 1 名精英'],['连续战斗','battle',3,'连续赢得 3 场战斗'],['修养生息','rest',2,'进入 2 个休息处']].map(([label,type,remaining,goal])=>({
-   label,detail:`押下 25 金币。${goal}后取回押金，并获得 60 金币。`,costGold:25,plan:plan('bond',{type,remaining,deposit:25,bonus:60}),
-  })),
+ {id:'devil',name:'恶魔契约',description:'契约一旦签订，本局不可撤销。',choices:[
+  {label:'同意',detail:'随机永久封闭 3 个开放格，装备可跨红格放置。实际效力为绿色占格比例的平方根。',special:'devil'},
+  {label:'拒绝',detail:'本局最大生命值降低 15，至少保留 1 点生命。',lostHealth:15},
  ]},
  {id:'commission',name:'折角铸坊',equipmentChoice:true},
  {id:'apprentice',name:'学徒问道',available:({state,run})=>state.gold>=eventPrice(30,run),choices:[
   {label:'寻求指导',detail:'支付 30 金币，获得 1 个随机天赋。',costGold:30,talent:true},
   {label:'自学成才',detail:'连续赢得 3 场战斗后，获得 1 个随机天赋。',plan:plan('study',{remaining:3})},
  ]},
- {id:'hunt',name:'刻痕誓约',description:'敌方攻击造成生命损失即告失败。护盾完全吸收的伤害不计。',choices:[
-  {label:'伏击誓约',detail:'无伤赢得下一场精英战，获得 60 金币，并使首领最大生命降低 18%。',plan:plan('hunt',{type:'elite',remaining:1,bossHealthFactor:.82,rewardGold:60})},
-  {label:'连胜誓约',detail:'无伤赢得接下来的 3 场普通战斗，获得 40 金币，并使首领最大生命降低 12%。',plan:plan('hunt',{type:'monster',remaining:3,bossHealthFactor:.88,rewardGold:40})},
+ {id:'hunt',name:'刻痕誓约',choices:[
+  {label:'同意誓约',detail:ALL_TALENTS.oath[1],special:'oath'},
+  {label:'拒绝誓约',detail:'失去 1 瓶血瓶。',costPotion:1},
  ]},
- {id:'relay',name:'守夜人的补给',choices:[
+ {id:'relay',name:'守夜人的补给',available:({state})=>state.potions<state.capacity&&state.upgradeItems?.length>=2,choices:[
   {label:'领取药箱',detail:'补充 2 瓶血瓶。',potions:2},
   {label:'布置锻台',detail:'随机升级 2 件可升级的装备。',upgradeCount:2},
  ]},
  {id:'spring',name:'林泉祝福',available:({state})=>state.potions<state.capacity,choices:[
-  {label:'饮泉',detail:'回满生命。下一场战斗开始时获得 30 点护盾。',heal:1,plan:plan('springShield',{shield:30})},
+  {label:'饮泉',detail:'恢复全部生命值。'+ALL_TALENTS.spring[1],heal:1,special:'spring'},
   {label:'灌装',detail:'补充 2 瓶血瓶。',potions:2},
  ]},
  {id:'traveler',name:'行商交易',available:({state})=>state.potions>=1,choices:[
-  {label:'装备',detail:'交出 1 瓶血瓶，获得一件蓝色装备 +1，品质升为紫色。',costPotion:1,gear:{rarity:'blue'},upgrade:true},
-  {label:'金币',detail:'交出 2 瓶血瓶，获得 100 金币。',costPotion:2,gold:100},
+  {label:'装备',detail:'交出 2 瓶血瓶，获得一件升级过的蓝色装备。',costPotion:2,gear:{rarity:'blue'},upgrade:true},
+  {label:'金币',detail:'交出 1 瓶血瓶，获得 100 金币。',costPotion:1,gold:100},
  ]},
  {id:'cache',name:'荆棘封印箱',repeat:.05,choices:[
   {label:'装备',detail:'获得一件蓝色或紫色装备。',gear:{rarities:['blue','purple']}},
@@ -60,7 +60,7 @@ export const RUN_EVENTS=[
  ]},
  {id:'toll',name:'渡夫的交易',choices:[
   {label:'支付摆渡费',detail:'支付 40 金币。血瓶上限提高 1，并获得 1 瓶血瓶。',costGold:40,capacity:1,potions:1},
-  {label:'替渡夫送货',detail:'获得 40 金币。',gold:40},
+  {label:'替渡夫送货',detail:'获得 40 金币，有 50% 概率遭遇普通敌人。',gold:40,delivery:true},
  ]},
  {id:'master',name:'武艺大师',available:({state,run})=>state.gold>=eventPrice(50,run)&&hasUnownedSkill(run.inventory),choices:[
   {label:'学习武艺',detail:'支付 50 金币，从最多 2 个未拥有的随机技能中选 1 个。',costGold:50,skillCount:2},
@@ -80,10 +80,11 @@ export function eventForNode(node,excluded=null,context=null){
   for(const event of RUN_EVENTS.filter(entry=>entry.repeat)){
    const previous=history.lastIndexOf(event.id);
    const misses=history.length-1-previous;
-   const weight=event.id==='ambush'&&context.run.ascension<4 ? .8 : 1;
-   const chance=Math.min(1,event.repeat*weight*(misses+(previous<0?1:0)));
+   const chance=Math.min(1,event.repeat*(misses+(previous<0?1:0)));
    repeatOffers.push({event,chance});
   }
+  const guaranteed=repeatOffers.filter(({chance})=>chance===1);
+  if(guaranteed.length)return guaranteed[Math.floor(roll*guaranteed.length)].event;
   const total=repeatOffers.reduce((sum,offer)=>sum+offer.chance,0);
   roll*=Math.max(1,total);
   for(const {event,chance} of repeatOffers){roll-=chance;if(roll<0)return event;}
@@ -95,14 +96,9 @@ export function eventForNode(node,excluded=null,context=null){
 function planAvailable(run,node,value){
  if(!run||!value)return true;
  if(run.plans[value.key]&&!run.plans[value.key].failed&&run.plans[value.key].remaining!==0)return false;
- if(value.key==='cache')return hasLootAtLeast(run.inventory,value.minimumRarity);
  if(value.key==='guide')return run.surveyRoute(node).length===4;
  if(value.key==='treasure')return node.next.length>0;
- if(value.key!=='hunt')return true;
- const counts=new Map();
- for(const row of run.map.rows.slice(node.layer+1).reverse())for(const room of row)
-  counts.set(room.id,(room.type===value.type?1:0)+Math.max(0,...room.next.map(id=>counts.get(id)??0)));
- return node.next.some(id=>(counts.get(id)??0)>=value.remaining);
+ return true;
 }
 export function resolveRunEvent(node,choice,state,inventory=[],run=null){
  const option=eventForNode(node).choices?.[choice];
@@ -111,7 +107,7 @@ export function resolveRunEvent(node,choice,state,inventory=[],run=null){
  if(option.spar&&((state.attack??0)<20||state.maxHealth<120))return null;
  const seed=deriveSeed(node.eventSeed??node.encounterRoll,`choice:${choice}`);
  const roll=(domain,settings)=>rollLoot('monster',seededRandom(deriveSeed(seed,domain)),inventory,undefined,{...settings,ascension:run?.ascension});
- const gear=option.gear?roll('gear',{...option.gear,count:1})[0]:null;
+ const gear=option.gear?(roll('gear',{...option.gear,count:1})[0]??roll('gear-copy',{...option.gear,count:1,allowCopies:true})[0]):null;
  const skills=option.skillCount?roll('skill',{slot:'skill',count:option.skillCount}):[];
  if(option.gear&&!gear||option.skillCount&&!skills.length)return null;
  const reward=id=>{
@@ -128,18 +124,30 @@ export function resolveRunEvent(node,choice,state,inventory=[],run=null){
   potions:Math.min(state.capacity+(option.capacity??0),state.potions-potionCost+(option.potions??0)),potionCost,
   capacity:option.capacity,plan:option.plan,work:option.work,upgraded,
   rewards:gear?[reward(gear)]:[],choices:skills.map(reward),
-  talent:option.talent?rollTalentChoices(seededRandom(deriveSeed(seed,'talent')))[0]:null};
+  talent:option.special??(option.talent?rollTalentChoices(seededRandom(deriveSeed(seed,'talent')))[0]:null),
+  lostHealth:option.lostHealth,ambush:Boolean(option.delivery&&seededRandom(deriveSeed(seed,'delivery'))()<.5)};
 }
-const WORKSHOP_OFFER_COUNT=4;
-export function rollWorkshopOffers(node,inventory,protection,ascension){
+const grades=['white','green','blue','purple','gold'];
+const gradeNames=['白色','绿色','蓝色','紫色','金色'];
+export function workshopFee(level){return level<4?20+5*level:null;}
+export function rollWorkshopOffers(node,inventory,protection,ascension,level=0){
  const seed=node.eventSeed??node.encounterRoll;
  return SHOP_CATEGORIES.filter(([slot])=>slot!=='skill').map(([slot,label])=>{
-  const random=seededRandom(deriveSeed(seed,`workshop-offers:${slot}`));
-  const ids=rollLoot('monster',random,inventory,{...protection},{ascension,slot,count:WORKSHOP_OFFER_COUNT});
-  const offers=ids.map(id=>{
-   const roll=rollSeededEquipment(id,deriveSeed(seed,`workshop-shape:${id}`));
-   return {item:resolveEquipment(id,roll),roll};
-  });
+  const random=seededRandom(deriveSeed(seed,'workshop-offers:'+slot));
+  const pool=EQUIPMENT.filter(i=>i.slot===slot&&i.droppable!==false);
+  const offers=[];
+  // Fixed random quantiles across payments. The target grade gets the most weight.
+  for(let n=0;n<3;n++){
+   const groups=grades.map((grade,i)=>({items:pool.filter(item=>item.rarity===grade),weight:Math.pow(.24,Math.abs(i-level))})).filter(g=>g.items.length);
+   let roll=random()*groups.reduce((sum,g)=>sum+g.weight,0);
+   const group=groups.find(g=>(roll-=g.weight)<0)??groups.at(-1);
+   const base=group.items[Math.floor(random()*group.items.length)];
+   pool.splice(pool.indexOf(base),1);
+   let id=base.id,copy=0;
+   while(inventory.includes(id))id=base.id+'~'+(++copy);
+   const shape=rollSeededEquipment(id,deriveSeed(seed,'workshop-shape:'+id));
+   offers.push({item:resolveEquipment(id,shape),roll:shape});
+  }
   return {slot,label:slot==='armor'?'护甲':label,offers};
  });
 }
@@ -207,7 +215,7 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
     options.append(card);
    }
    if(result.talent){
-    const talent=RUN_TALENTS[result.talent],card=doc.createElement('p');
+    const talent=ALL_TALENTS[result.talent],card=doc.createElement('p');
     card.textContent=`${talent[0]} · ${talent[1]}`;options.append(card);
    }
    story.textContent=result.message??'';story.hidden=!story.textContent;
@@ -231,10 +239,19 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
    options.append(cards,next);(choices.length?cards.firstElementChild:next)?.focus();
   }
   if(event.equipmentChoice){
-   const categories=rollWorkshopOffers(node,run.inventory,run.lootProtection,run.ascension);
+   let level=node.forgeLevel??0;
    let claimed=false;
    function showCategories(){
     options.replaceChildren();
+    const categories=rollWorkshopOffers(node,run.inventory,run.lootProtection,run.ascension,level);
+    const fee=workshopFee(level);
+    story.hidden=false;
+    story.textContent='当前预期稀有度 · '+gradeNames[level]+'　加工后提高高品质装备的出现概率。';
+    const pay=nextButton(fee==null?'已达最高预期稀有度':'给加工费 · '+fee+' 金币',()=>{
+     if(claimed||fee==null||run.gold<fee||level!==(node.forgeLevel??0))return;
+     run.gold-=fee;node.forgeLevel=++level;refresh();updateToolbar?.();saveProgress();showCategories();
+    },'');
+    pay.disabled=fee==null||run.gold<fee;options.append(pay);
     for(const category of categories){
      const button=nextButton(category.label,()=>showOffers(category),'');
      const detail=doc.createElement('span');
@@ -284,7 +301,7 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
    const choice=event.choices[i];if(run.eventResult?.modify&&choice.work!=='reforge'&&choice!==pass)continue;
    const button=doc.createElement('button'),name=doc.createElement('strong');
    button.type='button';name.textContent=choice.label;button.append(name);
-   const baseDescription=typeof choice.detail==='function'?choice.detail(run,node):choice.detail;
+   const baseDescription=choice.spar&&((state().attack??0)<20||state().maxHealth<120)?'你的实力不足，无法切磋':typeof choice.detail==='function'?choice.detail(run,node):choice.detail;
    const rewardGold=choice.gold??choice.plan?.rewardGold??choice.plan?.bonus??(choice.plan?.key==='treasure'?30:0);
    let description=baseDescription;
    if(choice.costGold)description=description?.replace(`${choice.costGold} 金币`,`${eventFee(choice,run)} 金币`);
@@ -300,9 +317,11 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
      chosen=true;run.gold=effect.gold;apply(effect);
      if(effect.plan)run.setEventPlan(effect.plan);
      if(choice===pass){finish();return;}
-     if(effect.talent){run.talents[effect.talent]=(run.talents[effect.talent]??0)+1;awardTalent(run.talents);}
+     if(effect.talent){run.talents={...run.talents,[effect.talent]:(run.talents[effect.talent]??0)+1};awardTalent(run.talents);}
      for(const reward of effect.rewards)grant(reward);
-     run.eventResult={rewards:effect.rewards,choices:effect.choices,talent:effect.talent,message:description};
+     const upgraded=effect.upgraded.map(id=>effect.upgradeNames?.[id]??resolveEquipment(id,run.equipmentRolls[id])?.name).join('、');
+     const message=upgraded?'已升级 · '+upgraded:effect.ambush?'获得报酬，途中遇袭！确认后准备战斗。':description;
+     run.eventResult={rewards:effect.rewards,choices:effect.choices,talent:effect.talent,message,ambush:effect.ambush};
      showOutcome(run.eventResult);updateToolbar?.();updateRoute();saveProgress();
     };
     if(effect.work){openWorkshop(effect.work,settle);return;}

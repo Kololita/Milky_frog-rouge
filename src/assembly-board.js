@@ -50,7 +50,7 @@ const itemById=equipmentDefinition;
 const copy=value=>JSON.parse(JSON.stringify(value));
 export class AssemblyLoadout{
  constructor(raw={},owned=null){
-  raw=raw&&typeof raw==='object'?raw:{};this.owned=owned;this.ultimate=STARTING_LOADOUT.ultimate;this.boards={};this.rolls={};this.bends={};this.upgrades=copy(raw.upgrades??{});
+  raw=raw&&typeof raw==='object'?raw:{};this.owned=owned;this.sealed=copy(raw.sealed??{});this.ultimate=STARTING_LOADOUT.ultimate;this.boards={};this.rolls={};this.bends={};this.upgrades=copy(raw.upgrades??{});
   for(const [id,roll]of Object.entries(raw.rolls??{}))if(this.has(id)&&validEquipmentRoll(itemById(id),roll))this.rolls[id]=(id==='relic-lantern'||itemById(id).passives?.emptyForge)?{...copy(roll),shapeId:resolveEquipment(id,roll).shapeId}:copy(roll);
   for(const [id,history]of Object.entries(raw.bends??{})){try{if((raw.boardRevision??0)>=8&&this.has(id)&&itemById(id)&&!(itemById(id).passives?.emptyForge&&raw.rolls?.[id]?.shapeId!=='forge-square')&&!(id==='relic-lantern'&&raw.rolls?.[id]?.shapeId!==this.rolls[id]?.shapeId)&&(!raw.rolls?.[id]||validEquipmentRoll(itemById(id),raw.rolls[id]))){replayBends(resolveEquipment(id,this.rolls[id]).shape,history);this.bends[id]=[...history];}}catch{}}
   if(itemById(raw.ultimate)?.slot==='ultimate'&&ASSEMBLY_BOARDS.has(raw.ultimate)&&this.has(raw.ultimate))this.ultimate=raw.ultimate;
@@ -121,7 +121,18 @@ export class AssemblyLoadout{
  }
  has(id){return !this.owned||this.owned.has(id);}
  board(id=this.ultimate){if(!this.boards[id])this.boards[id]={level:0,attribute:'health',placements:[]};return this.boards[id];}
- mask(id=this.ultimate,level=this.board(id).level){return ASSEMBLY_BOARDS.get(id)?.levels[level]??Array(6).fill('......');}
+ mask(id=this.ultimate,level=this.board(id).level){
+  const base=ASSEMBLY_BOARDS.get(id)?.levels[level]??Array(6).fill('......'),sealed=this.sealed[id];
+  if(!sealed)return base;
+  return base.map((row,y)=>[...row].map((c,x)=>sealed.includes(y*row.length+x)?'.':c).join(''));
+ }
+ signContract(random){
+  if(this.sealed[this.ultimate])return false;
+  const cells=[...this.mask().join('')].flatMap((c,i)=>c==='#'?[i]:[]);
+  if(cells.length<3)return false;
+  this.sealed[this.ultimate]=Array.from({length:3},()=>cells.splice(Math.floor(random()*cells.length),1)[0]);
+  return true;
+ }
  name(id=this.ultimate){const item=itemById(id),level=this.board(id).level;return (item?.name??id)+(level?`+${level}`:'');}
  selectUltimate(id){if(itemById(id)?.slot!=='ultimate'||!ASSEMBLY_BOARDS.has(id)||!this.has(id))return false;this.ultimate=id;this.board();return true;}
  check(id,x,y,rotation=0,ultimate=this.ultimate){
@@ -131,9 +142,10 @@ export class AssemblyLoadout{
   if(item.slot==='skill'&&others.some(p=>itemById(p.id)?.slot==='skill'))return {ok:false,reason:'装配台最多安装一个技能'};
   const occupied=new Set(others.flatMap(p=>shapeCells(this.item(p.id).shape,p.rotation).map(([dx,dy])=>`${p.x+dx},${p.y+dy}`)));
   const cells=shapeCells(item.shape,rotation).map(([dx,dy])=>[x+dx,y+dy]);
-  if(cells.some(([cx,cy])=>cx<0||cy<0||cx>=mask[0].length||cy>=mask.length||mask[cy][cx]!=='#'))return {ok:false,reason:'装备只能放入绿色开放格'};
+  if(cells.some(([cx,cy])=>cx<0||cy<0||cx>=mask[0].length||cy>=mask.length||!this.sealed[ultimate]&&mask[cy][cx]!=='#'))return {ok:false,reason:'装备只能放入绿色开放格'};
   if(cells.some(([cx,cy])=>occupied.has(`${cx},${cy}`)))return {ok:false,reason:'装备不能重叠'};
-  return {ok:true,cells};
+  const green=cells.filter(([cx,cy])=>mask[cy][cx]==='#').length;
+  return {ok:true,cells,green,scale:Math.sqrt(green/cells.length)};
  }
  place(id,x,y,rotation=0){const result=this.check(id,x,y,rotation);if(!result.ok)return result;const b=this.board();b.placements=b.placements.filter(p=>p.id!==id);b.placements.push({id,x,y,rotation:((rotation%4)+4)%4});return result;}
  remove(id){const b=this.board(),before=b.placements.length;b.placements=b.placements.filter(p=>p.id!==id);return b.placements.length!==before;}
@@ -156,9 +168,16 @@ export class AssemblyLoadout{
  upgradeChoices(){return EQUIPMENT.filter(item=>item.slot==='ultimate'&&this.has(item.id)&&ASSEMBLY_BOARDS.has(item.id)).map(item=>({item,level:this.board(item.id).level,maxLevel:ASSEMBLY_BOARDS.get(item.id).levels.length-1,name:this.name(item.id)}));}
  get placements(){return copy(this.board().placements);}
  get loadout(){const ids=this.board().placements.map(p=>p.id),skill=ids.find(id=>itemById(id)?.slot==='skill');const open=this.mask().reduce((sum,row)=>sum+[...row].filter(cell=>cell==='#').length,0);
- const used=ids.reduce((sum,id)=>sum+shapeCells(this.item(id).shape).length,0);
- const basicCells=ids.reduce((sum,id)=>{const item=this.item(id);return sum+(item.slot!=='skill'&&['white','green'].includes(item.rarity)?shapeCells(item.shape).length:0);},0);
- return {ultimate:this.ultimate,attribute:this.board().attribute,occupiedCells:used,openCells:open,basicCells,emptyCells:Math.max(0,open-used),...(Object.keys(this.upgrades).length?{upgrades:copy(this.upgrades)}:{}),...(ids.length?{installed:ids}:{}),...(skill?{skill}:{}),...(ids.some(id=>this.rolls[id])?{rolls:Object.fromEntries(ids.filter(id=>this.rolls[id]).map(id=>[id,{...this.rolls[id]}]))}:{})};}
- snapshot(){return copy({boardRevision:ASSEMBLY_BOARD_REVISION,ultimate:this.ultimate,boards:this.boards,rolls:this.rolls,bends:this.bends,upgrades:this.upgrades});}
+ let used=0,basicCells=0;
+ const scales={};
+ for(const {id,x,y,rotation} of this.board().placements){
+  const item=this.item(id),cells=shapeCells(item.shape,rotation),mask=this.mask();
+  const green=cells.filter(([dx,dy])=>mask[y+dy][x+dx]==='#').length,scale=Math.sqrt(green/cells.length);
+  used+=green;
+  if(item.slot!=='skill'&&['white','green'].includes(item.rarity))basicCells+=green;
+  if(scale<1)scales[id]=scale;
+ }
+ return {ultimate:this.ultimate,attribute:this.board().attribute,...(Object.keys(scales).length?{scales}:{}),occupiedCells:used,openCells:open,basicCells,emptyCells:Math.max(0,open-used),...(Object.keys(this.upgrades).length?{upgrades:copy(this.upgrades)}:{}),...(ids.length?{installed:ids}:{}),...(skill?{skill}:{}),...(ids.some(id=>this.rolls[id])?{rolls:Object.fromEntries(ids.filter(id=>this.rolls[id]).map(id=>[id,{...this.rolls[id]}]))}:{})};}
+ snapshot(){return copy({boardRevision:ASSEMBLY_BOARD_REVISION,ultimate:this.ultimate,boards:this.boards,...(Object.keys(this.sealed).length?{sealed:this.sealed}:{}),rolls:this.rolls,bends:this.bends,upgrades:this.upgrades});}
 }
 export {shapeCells,shapeSize};

@@ -26,10 +26,11 @@ export function playerDamageComponents(amount,element,passives){
  if(element!=='normal')return [{element,amount}];
  const converted=Object.entries(ELEMENTAL_SPECIALISTS).filter(([,id])=>passives?.[id]>0);
  if(!converted.length)return [{element,amount}];
- const fraction=Math.min(1,converted.length*ELEMENTAL_DAMAGE.specialistConversion);
- const elementalAmount=amount*fraction/converted.length*elementalFuryMultiplier(passives);
+ const weight=converted.reduce((n,[,id])=>n+passives[id],0);
+ const fraction=Math.min(1,weight*ELEMENTAL_DAMAGE.specialistConversion);
+ const elementalAmount=amount*fraction/weight*elementalFuryMultiplier(passives);
  const parts=fraction<1?[{element:'normal',amount:amount*(1-fraction)}]:[];
- return parts.concat(converted.map(([type])=>({element:type,amount:elementalAmount})));
+ return parts.concat(converted.map(([type,id])=>({element:type,amount:elementalAmount*passives[id]})));
 }
 export const COMBAT_DAMAGE_TYPES={
  punch:{delivery:'melee',element:'normal'},

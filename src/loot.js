@@ -6,9 +6,10 @@ const ELITE_SKILL_CHANCE=.5;
 const canDrop=item=>item.slot!=='ultimate'&&item.droppable!==false;
 const isGear=item=>canDrop(item)&&item.slot!=='skill';
 export const hasUnownedSkill=owned=>EQUIPMENT.some(item=>canDrop(item)&&item.slot==='skill'&&!owned.includes(item.id));
-export const gearCatalog=owned=>{
+export const gearCatalog=(owned,allowCopies=false)=>{
  const gear=EQUIPMENT.filter(isGear);
- return gear.some(item=>!owned.includes(item.id))?gear.filter(item=>!owned.includes(item.id)):gear.map(item=>{
+ return !allowCopies&&gear.some(item=>!owned.includes(item.id))?gear.filter(item=>!owned.includes(item.id)):gear.map(item=>{
+  if(!owned.includes(item.id))return item;
   let copy=1;while(owned.includes(`${item.id}~${copy}`))copy++;
   return {...item,id:`${item.id}~${copy}`};
  });
@@ -25,9 +26,9 @@ export function lootWeights(kind,protection={},ascension=4){
  const weights=logs.map(([grade,value])=>[grade,Math.exp(value-peak)]),sum=weights.reduce((n,[,v])=>n+v,0);
  return Object.fromEntries(weights.map(([grade,value])=>[grade,value/sum]));
 }
-export function rollLoot(kind,random=Math.random,owned=[],protection=createLootProtection(),{ascension,slot,count=3,rarity,minimumRarity,rarities,reserved=[] }={}){
+export function rollLoot(kind,random=Math.random,owned=[],protection=createLootProtection(),{ascension,slot,count=3,rarity,minimumRarity,rarities,reserved=[],allowCopies=false }={}){
  if(!LOOT_WEIGHTS[kind])return [];
- const pool=slot==='skill'?EQUIPMENT.filter(item=>canDrop(item)&&item.slot==='skill'&&!owned.includes(item.id)):gearCatalog(owned);
+ const pool=slot==='skill'?EQUIPMENT.filter(item=>canDrop(item)&&item.slot==='skill'&&!owned.includes(item.id)):gearCatalog(owned,allowCopies);
  const excluded=new Set(reserved),choices=[],appeared=new Set(),weights=lootWeights(kind,protection,ascension);
  const choose=items=>items[Math.min(items.length-1,Math.floor(random()*items.length))];
  for(let i=0;i<count;i++){

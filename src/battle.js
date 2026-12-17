@@ -13,7 +13,7 @@ import {PLAYER_STATS,POSE_STATS,LAUGH_STATS,GUARD_STATS,ENEMY_STATS,ATTACK_STATS
 import {guardTier,dodgeInvulnerable} from './defense.js';
 import {equipmentBonuses,normalizeEquipmentLoadout} from './equipment.js';
 import {STARTING_LOADOUT} from './equipment-catalog.js';
-import {resolveEquipment,equipmentSkillStats} from './equipment-rolls.js';
+import {installedEquipment,equipmentSkillStats} from './equipment-rolls.js';
 import {POTION_STATS} from './battle-values.js';
 import {updateGroundPulses} from './induction.js';
 import {attackHeight,forwardAttackCapsule,overlapsForwardCapsule,overlapsHeight} from './attack-volume.js';
@@ -49,9 +49,10 @@ export function inAttackArea(origin,heading,target,range,halfAngle,targetRadius=
 /** Renderer-independent encounter. Each authored impact can hit at most once. */
 export class Battle {
   constructor(){this.enabled=true;this.flaskRefillClaims=new Set();this.reset();}
-  reset(mode=this.mode??'practice',{ascension=this.ascension??4,floor=this.encounterFloor??0,runHealthBonus=this.runHealthBonus??0,runHealthScale=this.runHealthScale??1,runPoseBonus=this.runPoseBonus??0,runPotionCapacityDelta=this.runPotionCapacityDelta??0,runGold=this.runGold??0,profession=this.professionId??null,runTalents=this.runTalents}={}) {
+  reset(mode=this.mode??'practice',{ascension=this.ascension??4,floor=this.encounterFloor??0,runHealthBonus=this.runHealthBonus??0,runHealthScale=this.runHealthScale??1,runPoseBonus=this.runPoseBonus??0,runPotionCapacityDelta=this.runPotionCapacityDelta??0,runGold=this.runGold??0,profession=this.professionId??null,runTalents=this.runTalents,eventStats=null}={}) {
     this.ascension=rankOf(ascension);
-    this.runTalents=runTalents;
+    this.runTalents=runTalents;this.eventStats=eventStats??{};
+    this.springRecovery=null;this.laughCharges=0;
     this.talentDodgeUntil=-Infinity;
     this.talentParryUntil=-Infinity;
     this.talentLaughReadyUntil=-Infinity;
@@ -111,7 +112,7 @@ export class Battle {
     for(const actor of this.enemies)if(actor instanceof Target&&actor.alive&&actor.applyEffect(effect,this.enemyTime))count++;
     this.emit('monsterEffectApplied',{enemy:this.enemy,effect,count});return count;
   }
-  get potionCapacity(){return Math.max(0,POTION_STATS.capacity*flaskScale(this.ascension)+(this.passives?.flasks??0)+this.runPotionCapacityDelta);}
+  get potionCapacity(){return Math.max(0,POTION_STATS.capacity*flaskScale(this.ascension)+Math.floor(this.passives?.flasks??0)+this.runPotionCapacityDelta);}
   get restPotionGain(){return Math.floor(this.potionCapacity*POTION_STATS.restFraction);}
   talent(id){return talentMultiplier(this.runTalents,id);}
   talentStateFor(enemy){
@@ -120,12 +121,12 @@ export class Battle {
     return state;
   }
   startTalentEncounter(){
-    this.player.shield=roundDamage(Math.min(25,this.runGold*(1-this.talent('goldShield'))));
+    this.player.shield=roundDamage((this.player.shield??0)+Math.min(100,this.runGold*(1-this.talent('goldShield'))));
   }
   readyLaughTalent(){
     const laugh=this.breakLaugh;
     if(this.runTalents?.laughEnergy&&laugh?.active&&!laugh.talentTriggered&&this.time-laugh.start>=2){
-      laugh.talentTriggered=true;
+      laugh.talentTriggered=true;this.laughCharges=2;
       this.talentLaughReadyUntil=this.time+8;
     }
   }
@@ -136,14 +137,15 @@ export class Battle {
     this.player.pose=roundDamage(poseFraction*this.maxPose);
     this.updatePoseRecoveryRate();
   }
+  get simpleBoardActive(){return this.loadout.openCells>0&&this.loadout.basicCells*2>=this.loadout.openCells;}
   updatePoseRecoveryRate(){
     this.player.poseRegenRate=Math.max(.1,this.basePoseRegenRate+this.gear.regen)*this.talent('recovery')*
-      (this.loadout.openCells>0&&this.loadout.basicCells*2>=this.loadout.openCells?this.talent('simpleBoard'):1);
+      (this.simpleBoardActive?this.talent('simpleBoard'):1);
   }
   get maxPose(){return Math.max(1,((this.profession?.pose??PLAYER_STATS.pose)+this.runPoseBonus+(this.gear?.pose??0))*this.talent('pose'));}
-  get maxHealth(){return ((this.profession?.health??PLAYER_STATS.health)*this.runHealthScale+this.runHealthBonus+(this.gear?.health??0))*this.talent('health');}
-  get attackSpeedMultiplier(){return PLAYER_STATS.attackSpeed*(1+(this.gear?.attackSpeed??0))*(this.isRaging()?RAGE_STATS.attackSpeed:1)*(this.passives?.stoneForce?GEAR.stoneSpeed:1);}
-  get meleeIntervalScale(){return this.passives?.stoneForce?GEAR.stoneInterval:1;}
+  get maxHealth(){return Math.max(1,((this.profession?.health??PLAYER_STATS.health)*this.runHealthScale+this.runHealthBonus+(this.gear?.health??0))*this.talent('health')-(this.eventStats?.lostHealth??0));}
+  get attackSpeedMultiplier(){return PLAYER_STATS.attackSpeed*(1+(this.gear?.attackSpeed??0))*(this.isRaging()?RAGE_STATS.attackSpeed:1)*(1+(GEAR.stoneSpeed-1)*(this.passives?.stoneForce??0));}
+  get meleeIntervalScale(){return 1+(GEAR.stoneInterval-1)*(this.passives?.stoneForce??0);}
   get attackIntervalMultiplier(){return PLAYER_STATS.attackInterval*(this.isRaging()?RAGE_STATS.attackInterval:1)*this.meleeIntervalScale;}
   get potionHealRatio(){return (this.ascension===0?1:POTION_STATS.healRatio)*(1+this.gear.potionHeal)*(1+.05*(this.passives?.medicine??0))*this.talent('potion');}
   get canUsePotion(){
@@ -183,7 +185,7 @@ export class Battle {
     this.loadout=normalizeEquipmentLoadout(loadout);
     this.gear=equipmentBonuses(this.loadout);
     const installed=(this.loadout.installed??Object.values(this.loadout).filter(id=>typeof id==='string'))
-      .map(id=>resolveEquipment(id,this.loadout.rolls?.[id],this.loadout.upgrades?.[id])).filter(Boolean);
+      .map(id=>installedEquipment(this.loadout,id)).filter(Boolean);
     this.passives=passiveLevels(installed);
     this.flaskEquipmentIds=installed.filter(item=>item.passives?.flasks>0).map(item=>item.id);
     if(preserve){
@@ -197,10 +199,10 @@ export class Battle {
       }
       this.player.potions=Math.min(this.player.potions,this.potionCapacity);
     }else this.player.potions=this.potionCapacity;
-    this.resolvedSkills=Object.fromEntries(Object.keys(SKILL_STATS).map(id=>[id,resolveEquipment(id,this.loadout.rolls?.[id],this.loadout.upgrades?.[id])]));
+    this.resolvedSkills=Object.fromEntries(Object.keys(SKILL_STATS).map(id=>[id,installedEquipment(this.loadout,id)]));
     if(oldUltimate!==this.loadout.ultimate)this.clearUltimates();
     if(oldSkill!==this.loadout.skill){this.player.longarmUntil=0;this.player.drainUntil=0;}
-    this.player.attackPower=PLAYER_STATS.attackPower+this.gear.attack;
+    this.player.attackPower=Math.max(1,roundDamage(PLAYER_STATS.attackPower+this.gear.attack+(this.eventStats.attack??0)));
     this.updatePoseRecoveryRate();
     this.player.pose=preserve?roundDamage(Math.min(this.maxPose,this.player.pose/oldPose*this.maxPose)):this.maxPose;
     this.player.health=preserve?roundDamage(Math.min(this.maxHealth,this.player.health/oldMax*this.maxHealth)):this.maxHealth;
@@ -248,6 +250,7 @@ export class Battle {
   }
   beginActiveLaugh(){
     if(this.breakLaugh||this.backThrow||this.player.health<=0)return false;
+    this.laughCharges=0;this.talentLaughReadyUntil=-Infinity;
     this.breakLaugh={active:true,start:this.time,duration:this.laughRecoveryDuration,initialPose:this.player.pose};
     this.cancelAbsorption();this.cancelAttack();
     return true;
@@ -321,7 +324,11 @@ export class Battle {
   get goldenGuardResistance(){
     return this.player.health>this.maxHealth*GOLDEN_GUARD.healthThreshold?GOLDEN_GUARD.physicalPerLevel*(this.passives?.golden??0):0;
   }
-  skillStatsFor(id){return equipmentSkillStats(this.resolvedSkills?.[id]);}
+  skillStatsFor(id){
+    const stats=equipmentSkillStats(this.resolvedSkills?.[id]);
+    if(stats?.energyCost)stats.energyCost=roundDamage(stats.energyCost*this.talent('skillCost'));
+    return stats;
+  }
   get skillStats(){return this.skillStatsFor(this.loadout.skill);}
   get attackRangeMultiplier(){return this.player.health>0&&this.time<this.player.longarmUntil?1+this.skillStatsFor('longarm').rangeBonus+(this.gear.range??0)+.03*(this.passives?.reach??0):1+(this.gear.range??0)+.03*(this.passives?.reach??0);}
   applyPlayerStatus(effect){
@@ -329,18 +336,36 @@ export class Battle {
     if(this.player.health>0&&effect&&this.player.effects.apply(effect,this.time))this.emit('statusApplied',{status:effect.type});
   }
   extinguishByDodge(name){if(name==='DodgeRoll'&&this.player.effects.has('burn')){this.player.effects.remove('burn');this.emit('statusRemoved',{status:'burn'});}}
+  changeOathAttack(delta){
+    if(!this.runTalents?.oath)return;
+    const before=this.player.attackPower;
+    this.player.attackPower=Math.max(1,roundDamage(before+delta));
+    this.eventStats.attack=roundDamage((this.eventStats.attack??0)+this.player.attackPower-before);
+  }
+  healSpring(){
+    const r=this.springRecovery,p=this.player;
+    if(!r||p.health<=0)return;
+    const due=roundDamage(r.loss*Math.min(1,(this.time-r.start)/20));
+    p.health=Math.min(this.maxHealth,roundDamage(p.health+due-r.restored));
+    r.restored=due;
+    if(this.time-r.start>=20)this.springRecovery=null;
+  }
   absorbPlayerDamage(damage,enemyAttack=false,element='normal'){
     const p=this.player,before=p.health,absorbed=Math.min(p.shield??0,damage);
     p.shield=Math.max(0,(p.shield??0)-absorbed);
     const healthDamage=(damage-absorbed)*(this.talentFirstDamage?this.talent('firstDamage'):1);
     p.health=roundDamage(Math.max(0,p.health-healthDamage));
+    if(enemyAttack&&damage>0){
+      this.changeOathAttack(-1);
+      if(this.runTalents?.spring)this.springRecovery=before>p.health?{loss:before-p.health,restored:0,start:this.time}:null;
+    }
     if(enemyAttack&&damage>0&&this.passives?.raiderReprisal)this.raiderReprisal=1;
     if(p.health<before){
       this.talentFirstDamage=false;
       p.lastHealthLossAt=this.time;
       if(enemyAttack)this.tookEnemyHealthDamage=true;
       if(enemyAttack&&this.passives?.shellThorns&&this.enemy.damageable){
-        this.damageEnemy(this.enemy,(before-p.health)*GEAR.thorns,{label:'荆棘',impactLevel:0,source:'thorns',credited:false});
+        this.damageEnemy(this.enemy,(before-p.health)*GEAR.thorns*this.passives.shellThorns,{label:'荆棘',impactLevel:0,source:'thorns',credited:false});
       }
     }
   }
@@ -352,8 +377,8 @@ export class Battle {
   get skillCooldownRemaining(){return Math.max(0,(this.player.skillReadyAt??0)-this.time);}
   get canUseSkill(){
     const p=this.player,id=this.loadout.skill,stats=this.skillStats;
-    if(!stats||this.skillCooldownRemaining>0||p.health<=0||this.breakLaugh||this.backThrow||this.absorption)return false;
-    const cost=(stats.energyCost??0)*this.talent('skillCost');
+    if(this.loadout.scales?.[id]===0||!stats||this.skillCooldownRemaining>0||p.health<=0||this.breakLaugh||this.backThrow||this.absorption)return false;
+    const cost=(stats.energyCost??0);
     if(id==='drain')return this.time>=p.drainUntil&&p.health>this.maxHealth*stats.healthRatio;
     if(p.energy<cost)return false;
     if(id==='focus')return !this.counterCharge&&(!p.counterReady||this.time>=p.counterUntil-1e-9);
@@ -368,9 +393,9 @@ export class Battle {
       p.health=roundDamage(p.health-this.maxHealth*stats.healthRatio);
       p.lastHealthLossAt=this.time;p.drainUntil=this.time+stats.duration;p.nextDrainTick=this.time+stats.tick;
     }else{
-      p.energy-=(stats.energyCost??0)*this.talent('skillCost');
+      p.energy-=(stats.energyCost??0);
       if(id==='focus'){
-        p.counterReady=true;p.counterUntil=this.time+GUARD_STATS.counterDuration+(this.passives?.goldDuration??0);
+        p.counterReady=true;p.counterUntil=this.time+(GUARD_STATS.counterDuration+(this.passives?.goldDuration??0))*(this.loadout.scales?.[id]??1);
       }else if(id==='shield')p.shield=stats.shield;
       else if(stats.allyDamageBonus!==undefined){
         const effect={amount:stats.allyDamageBonus,duration:stats.duration,group:'lantern-chant'};
@@ -393,10 +418,10 @@ export class Battle {
     }
     return target;
   }
-  get ultimateCostMultiplier(){return this.loadout.emptyCells>=10?this.talent('emptyBoard'):1;}
+  get ultimateCostMultiplier(){return this.talent('skillCost')*(this.loadout.emptyCells>=10?this.talent('emptyBoard'):1);}
   get ultimateCost(){
     const id=this.loadout.ultimate;
-    return (ELEMENTAL_ULTIMATES[id]?.energyCost??(id==='rage'?RAGE_STATS.energyCost:FISTWIND_ENERGY_COST))*this.ultimateCostMultiplier;
+    return roundDamage((ELEMENTAL_ULTIMATES[id]?.energyCost??(id==='rage'?RAGE_STATS.energyCost:FISTWIND_ENERGY_COST))*this.ultimateCostMultiplier);
   }
   get canUseUltimate(){
     const p=this.player,id=this.loadout.ultimate,elemental=ELEMENTAL_ULTIMATES[id];
@@ -667,16 +692,17 @@ export class Battle {
       if(this.defeated>0)talentDamage*=this.talent('kill');
       if(!this.player.potions)talentDamage*=this.talent('emptyFlasks');
       if(before>enemy.maxHealth*.6)talentDamage*=this.talent('freshTarget');
-      if(enemy.state==='rising')talentDamage*=this.talent('punishRise');
+      if(['knockback','dazed','down','rising'].includes(enemy.state))talentDamage*=this.talent('punishRise');
+      if(this.simpleBoardActive)talentDamage*=1.08**(this.runTalents?.simpleBoard??0);
       if(parryStrike)talentDamage*=this.talent('parryStrike');
       if(delivery==='ranged'&&activeBeat&&hitState.beats>=3)talentDamage*=this.talent('threeBeat');
       if(delivery==='ranged'&&attackStart&&Math.hypot(enemy.x-attackStart.x,enemy.z-attackStart.z)>=4)
         talentDamage*=this.talent('distance');
-      if(this.passives?.stoneForce&&delivery==='melee')talentDamage*=GEAR.stoneDamage;
-      if(this.passives?.raiderReprisal)talentDamage*=this.raiderReprisal;
+      if(this.passives?.stoneForce&&delivery==='melee')talentDamage*=1+(GEAR.stoneDamage-1)*this.passives.stoneForce;
+      if(this.passives?.raiderReprisal)talentDamage*=1+(this.raiderReprisal-1)*this.passives.raiderReprisal;
     }
     if(credited&&damage>0&&before>0&&this.passives?.scytheExecution&&before<enemy.maxHealth*GEAR.scytheThreshold)
-      parts.push({element:'electric',amount:damage*GEAR.scytheDamage});
+      parts.push({element:'electric',amount:damage*GEAR.scytheDamage*this.passives.scytheExecution});
     const components=parts.map(({element,amount})=>({
       element,damage:amount*talentDamage*(credited&&element!=='normal'?this.talent('elemental'):1)*
         rainDamageMultiplier(rain,element)*damageResistanceMultiplier(enemy.resistances,element,delivery)*reduction,
@@ -684,6 +710,7 @@ export class Battle {
     damage=roundDamage(components.reduce((sum,part)=>sum+part.damage,0));
     if(damage>0&&before>0&&credited&&punch&&this.passives?.raiderReprisal)this.raiderReprisal=Math.min(GEAR.raiderComboCap,this.raiderReprisal*GEAR.raiderComboStep);
     if(credited&&damage>0&&before>0){
+      this.changeOathAttack(.3);
       if(parryStrike)this.talentParryUntil=-Infinity;
       if(hitState){
         if(delivery==='melee'){hitState.beats=Math.min(3,(activeBeat?hitState.beats:0)+1);hitState.beatUntil=this.time+10;}
@@ -691,8 +718,10 @@ export class Battle {
       }
     }
     if(source==='melee'&&damage>0&&enemy.health>0&&this.player.health>0){
-      const gain=2*this.energyGainMultiplier+(this.time<this.talentLaughReadyUntil?10*(this.runTalents?.laughEnergy??0):0);
-      this.talentLaughReadyUntil=-Infinity;this.player.energy=Math.min(ENERGY_STATS.max,this.player.energy+gain);if(this.absorption)this.absorption.baseEnergy+=gain;}
+      const boosted=punch&&this.laughCharges>0&&this.time<this.talentLaughReadyUntil&&!this.attack?.laughUsed;
+      const gain=2*this.energyGainMultiplier+(boosted?10*this.runTalents.laughEnergy:0);
+      if(boosted){this.laughCharges--;if(this.attack)this.attack.laughUsed=true;}
+      this.player.energy=Math.min(ENERGY_STATS.max,this.player.energy+gain);if(this.absorption)this.absorption.baseEnergy+=gain;}
     if(damage>0)enemy.lastDamageAt=this.enemyTime;
     enemy.health=roundDamage(Math.max(0,enemy.health-damage));enemy.flash=.16;if(credited)this.healRageHit(damage);
     const level=origin?.ignoreImpactResistance?impactLevel:effectiveImpactLevel(enemy,impactLevel),impact=IMPACT_LEVELS[level];
@@ -708,7 +737,7 @@ export class Battle {
     if(replica)enemy.health=before;
     if(credited&&dealt>0&&this.passives?.cinderFeed){
       const fireDamage=components.filter(part=>part.element==='fire').reduce((sum,part)=>sum+part.damage,0);
-      const gain=Math.min(ENERGY_STATS.max-this.player.energy,fireDamage*GEAR.cinderEnergy*Math.min(1,dealt/damage));
+      const gain=Math.min(ENERGY_STATS.max-this.player.energy,fireDamage*GEAR.cinderEnergy*this.passives.cinderFeed*Math.min(1,dealt/damage));
       this.player.energy+=gain;if(this.absorption)this.absorption.baseEnergy+=gain;
     }
     if(credited&&delivery==='ranged'&&dealt>0&&this.passives?.spitterSplash){
@@ -716,7 +745,7 @@ export class Battle {
         if(other===enemy||!other.damageable||Math.hypot(enemy.x-other.x,enemy.z-other.z)>GEAR.spitterSplashRange)continue;
         for(const part of components){
           if(part.damage<=0||!other.damageable)continue;
-          this.damageEnemy(other,dealt*GEAR.spitterSplash*part.damage/damage,{label:'散矢',impactLevel:0,delivery:'ranged',element:part.element,source:'spitterSplash',credited:false});
+          this.damageEnemy(other,dealt*GEAR.spitterSplash*this.passives.spitterSplash*part.damage/damage,{label:'散矢',impactLevel:0,delivery:'ranged',element:part.element,source:'spitterSplash',credited:false});
         }
       }
     }
@@ -897,7 +926,7 @@ export class Battle {
       inAttackArea(origin,origin.heading,pose,attack.reach,attack.halfAngle,PLAYER_STATS.radius);
     const intersects=bladeContact||(inRange&&overlapsHeight(volume,pose,PLAYER_STATS.bodyHeight));
     if(immune&&pose.dodgeName&&intersects){
-      if(this.runTalents?.dodge)this.talentDodgeUntil=this.time+4;
+      if(this.runTalents?.dodge)this.talentDodgeUntil=this.time+8;
       if(this.runTalents?.dodgePose){
         const gain=5*this.runTalents.dodgePose;
         p.pose=roundDamage(Math.min(this.maxPose,p.pose+gain));
@@ -935,16 +964,17 @@ export class Battle {
       p.lastGuardHit=hitTime;
       if(poseFloor || tier.minimumGuard || p.guard>=poseCost) {
         const before=p.guard;
-        p.guard=roundDamage(Math.max(poseFloor,tier.minimumGuard??0,p.guard-poseCost));
+        const returnPose=tier.name==='perfect'?5*(this.runTalents?.dodgePose??0):0;
+        p.guard=roundDamage(returnPose?Math.min(this.maxPose,before+returnPose):Math.max(poseFloor,tier.minimumGuard??0,before-poseCost));
         this.absorbPlayerDamage(chipDamage,true,damageType.element);if(chipDamage>0)this.applyPlayerStatus(statusOnHit);
         const perfect=tier.name==='perfect';
-        if(perfect&&this.passives?.mirrorReturn&&p.health>0)p.shield+=GEAR.mirrorShield;
+        if(perfect&&this.passives?.mirrorReturn&&p.health>0)p.shield+=GEAR.mirrorShield*this.passives.mirrorReturn;
         if(perfect&&this.runTalents?.parryStrike)this.talentParryUntil=hitTime+5;
         const counterReady=damageType.delivery==='melee'&&(perfect||(this.ascension<2&&tier.name!=='late'));
         if(counterReady){p.counterReady=true;p.counterUntil=hitTime+GUARD_STATS.counterDuration+(this.passives?.goldDuration??0);if(perfect){this.coop?.notify('parry',e);this.impactEnemy(1,pose,'parry');}}
         const pushX=pose.x-origin.x,pushZ=pose.z-origin.z;
         const heading=Math.hypot(pushX,pushZ)>1e-6?Math.atan2(pushX,pushZ):origin.heading;
-        this.emit('blocked',{...damageType,damage:chipDamage,grade:tier.name,label:tier.label,counterReady,guardToken,guardCost:poseCost,poseDamage,poseMultiplier:tier.poseMultiplier,guardSpent:roundDamage(Math.max(0,before-p.guard)),x:pose.x,z:pose.z,impactLevel:attack.impactLevel??0,heading});
+        this.emit('blocked',{...damageType,damage:chipDamage,grade:tier.name,label:tier.label,counterReady,guardToken,guardCost:returnPose?0:poseCost,poseDamage,poseMultiplier:tier.poseMultiplier,guardSpent:roundDamage(Math.max(0,before-p.guard)),x:pose.x,z:pose.z,impactLevel:attack.impactLevel??0,heading});
         if(!p.health){p.deadTime=0;p.energy=0;p.rageUntil=0;this.cancelAbsorption();this.clearCounter();this.cancelAttack();this.emit('playerDefeated');}
         return;
       }
@@ -977,6 +1007,7 @@ export class Battle {
      const skill=this.skillStatsFor('drain');while(this.player.nextDrainTick<=Math.min(this.time+dt,this.player.drainUntil)+1e-9){const gain=skill.energyPerSecond*skill.tick*this.energyGainMultiplier;this.player.energy=Math.min(ENERGY_STATS.max,this.player.energy+gain);if(this.absorption)this.absorption.baseEnergy+=gain;this.player.nextDrainTick+=skill.tick;}
      const due=this.windQueue.filter(w=>w.at<=this.time+dt);this.windQueue=this.windQueue.filter(w=>w.at>this.time+dt);for(const wind of due)this.applyFistWind(wind);
     }else{this.windQueue=[];this.player.fistwindUntil=0;}this.worldTimeScale=clamp(externalTimeScale,0,1);const worldDt=dt*this.worldTimeScale;this.time+=dt;this.enemyTime+=worldDt;
+    this.healSpring();
     // Paired animations may suspend AI updates; timed effects still use world time.
     for(const actor of this.enemies){
       actor.effects.update(this.enemyTime);
