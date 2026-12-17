@@ -32,9 +32,9 @@ export function sceneMusic(battle,inArena,run,room){
 }
 
 const activations={
-  metal:['metalShock',.62],wood:['vineBind',.59],water:['tideWard',.56],
-  rage:['rageIgnite',.62],earth:['rockForm',.61],fistwind:['windGather',.6],
-  rain:['rainOnset',.46],thunder:['stormMark',.53],electric:['arcSnap',.43],
+  wood:['vineBind',.59],water:['tideWard',.56],
+  rage:['rageIgnite',.78],earth:['rockForm',.98],fistwind:['windGather',.6],
+  rain:['rainOnset',.46],thunder:['stormMark',.53],
   focus:['goldFocus',.37],shield:['guardSeal',.46],longarm:['armExtend',.48],
   drain:['bloodDrain',.49],'relic-lantern':['lanternFlare',.49],
 };
@@ -47,7 +47,7 @@ function skillBed(mix,effect,time){
     mix.sustainSkill('rainBed',.165);
   }else if(effect?.id==='earth'&&Math.hypot(effect.vx,effect.vz)>.18){
     const speed=Math.min(1,Math.hypot(effect.vx,effect.vz)/effect.stats.maxSpeed);
-    mix.sustainSkill('rockRoll',.065+.19*speed,.65+.57*speed);
+    mix.sustainSkill('rockRoll',.11+.31*speed,.65+.57*speed);
   }else mix.sustainSkill(null);
 }
 
@@ -131,6 +131,7 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
     playerSound('step',Math.min(.31,.15+speed*.023),1+foot*.06,.14,foot*.13);
   }
   function combat(events){
+    let metalPlayed=false;
     for(const e of events){
       switch(e.type){
         case 'breakLaughStarted':say(1);break;
@@ -148,10 +149,11 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
           // Chain ticks can hit several targets every 100 ms. Their sound
           // comes from the live arc, not one punch per target.
           if(e.source==='ultimate'){
-            if(e.ultimateId==='earth')playerSound('rockCrash',.53,1,.12);
+            if(e.ultimateId==='earth')playerSound('rockCrash',.9,1,.12);
+            if(e.ultimateId==='metal'&&!metalPlayed){playerSound('metalShock',.62);metalPlayed=true;}
             break;
           }
-          if(e.source==='melee'&&e.element==='fire')playerSound('emberFist',.29,1,.094);
+          if(e.source==='melee'&&e.element==='fire')playerSound('emberFist',.37,1,.094);
           const slam=e.attackName==='BackThrow';
           const big=slam||e.strong||e.impactLevel>=2;
           const volume=slam ? .57:e.attackName==='AirAttack' ? .52:e.attackName==='RunAttack' ? .46:big ? .32 : .25;
@@ -183,11 +185,12 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         case 'energyAbsorbing':playerSound('focus',.23);break;
         case 'energyGained':playerSound('restore',.47);break;
         case 'waveReleased':{
-          const color={fire:['emberFist',.38,.84],water:['tideWard',.31,1.55],electric:['arcSnap',.34,1.18]}[e.element];
+          const color={fire:['emberFist',.48,.84],water:['tideWard',.31,1.55],electric:['arcSnap',.34,1.18]}[e.element];
           playerSound('projectile',color ? .33:.56);
           if(color)playerSound(...color);
           break;
         }
+        case 'electricLinked':playerSound('arcSnap',.43);break;
         case 'windShot':playerSound('windFist',.4,e.hand?1.06:.96,.095);break;
         case 'rageStarted':playerSound(...activations.rage);break;
         case 'fistwindStarted':playerSound(...activations.fistwind);break;
@@ -196,7 +199,7 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
           playerSound('skyStrike',.47+.085*index,1.09-.11*index,.22);
           break;
         }
-        case 'earthRollEnded':playerSound('rock',.5,1.42);break;
+        case 'earthRollEnded':playerSound('rock',.8,1.42);break;
         case 'bossTransitionStarted':sound('phase',.8);break;
         case 'bossLightning':sound('thunder',.85);break;
         case 'bossSwing':if(samuraiSwings.has(e.motion))sound('slash',.66,.87+Math.random()*.23);break;

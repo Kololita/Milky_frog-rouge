@@ -607,6 +607,28 @@ for(let i=0;i<4;i++){
  }
 }
 
+// Victory is decided by the last enemy, even during a roll or its exit flip.
+for(const id of ['metal','wood','water','rage','earth','fistwind','rain','thunder','electric','earthExit']){
+ const ultimate=id==='earthExit'?'earth':id;
+ runUI.start(boonSeeds.get('funds'),{ultimate,boon:'funds'});
+ stage.go(stage.nodes[0]);launch();
+ const b=new Battle();b.reset('lantern');
+ b.applyEquipment({ultimate});b.player.energy=100;
+ for(const enemy of b.enemies)enemy.health=enemy.maxHealth=500;
+ assert(b.beginUltimate(),id);
+ if(id==='earthExit'){
+  b.time=b.earthRoll.until;b.updateElementalUltimate({x:0,z:0});assert(b.earthExit);
+ }
+ b.enemies[0].health=0;runUI.tick(b);
+ assert.equal(runUI.run.status,'battle',id);
+ b.enemies[1].health=0;runUI.tick(b);
+ assert.equal(runUI.run.aftermath?.stage,'unopened',id);
+ const reward=runUI.run.aftermath;runUI.tick(b);
+ assert.equal(runUI.run.aftermath,reward);
+ b.clearBattleEffects({preserveScenery:true});
+ assert(!b.elementalUltimate&&!b.earthExit&&!b.isRaging()&&!b.isFistWindActive()&&!b.windQueue.length);
+}
+
 runUI.start(boonSeeds.get('funds'),{ultimate:'rage',boon:'funds'});
 stage.go(stage.nodes[0]);
 launch();

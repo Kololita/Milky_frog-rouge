@@ -604,7 +604,8 @@ export function createRunUI(doc,{preferredRank=()=>4,eventState=()=>({}),applyEv
  tick(battle){
   if(run?.aftermath&&performance.now()>=rewardAt)revealRewards();
   if(run?.status!=='battle')return;
-  if(battle.player.health>0&&(!battle.allDefeated||battle.backThrow||battle.earthRoll||battle.earthExit))return;
+  // Only a paired throw needs its landing. Aftermath resets all ultimate poses.
+  if(battle.player.health>0&&(!battle.allDefeated||battle.backThrow))return;
   const won=battle.player.health>0;
   const healthDamaged=battle.tookEnemyHealthDamage;
   run.finish(won,battle.enemies?.length??1,{healthDamaged,aftermath:won,artisan:Boolean(battle.passives?.artisan&&!healthDamaged)});

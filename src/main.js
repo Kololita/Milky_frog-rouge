@@ -1637,6 +1637,13 @@ function updateBattle(dt) {
       restoreStanding({clearKeys:true});const spawn=battle.enemyStats.playerSpawn??{x:0,z:0,heading:0};player.position.set(spawn.x,0,spawn.z);heading=spawn.heading??0;player.rotation.y=heading;
     }
   }
+  // Standalone arena victories have no expedition aftermath to retire active skills.
+  if(!runGame?.run&&battle.encounter.kind!=='training'&&battle.player.health>0&&
+     events.some(e=>e.type==='enemyDefeated')&&battle.allDefeated){
+    const rolling=battle.earthRoll||battle.earthExit;
+    battle.clearUltimates();
+    if(rolling)restoreStanding({preserveCounter:true});
+  }
   if(battle.breakLaugh&&activeGesture?.forced){
     const phase=(battle.time-battle.breakLaugh.start)/battle.breakLaugh.duration;
     const progress=battle.breakLaugh.active?phase%1:Math.min(1,phase);

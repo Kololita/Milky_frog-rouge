@@ -163,13 +163,17 @@ export class Battle {
   }
   refillPotions(amount=this.restPotionGain){this.player.potions=Math.min(this.potionCapacity,this.player.potions+Math.max(0,Math.floor(amount)));}
   get energyGainMultiplier(){const value=this.player.energyGainMultiplier;return (Number.isFinite(value)?Math.max(0,value):1)*(1+(this.gear?.energyGain??0)+.10*(this.passives?.energy??0));}
+  clearUltimates(){
+    this.player.fistwindUntil=0;this.player.rageUntil=0;this.windQueue=[];
+    this.elementalUltimate=null;this.earthExit=null;
+  }
   clearBattleEffects({preserveScenery=false}={}){
     this.raiderReprisal=1;
     if(!preserveScenery){this.coolingValves=createCoolingState(this.mode);this.sceneryColliders=createFoundryColliders(this.mode);}
     this.player.effects.clear();this.drinking=null;
-    this.cancelAbsorption();this.cancelAttack();this.clearCounter();this.player.energy=0;this.player.fistwindUntil=0;this.windQueue=[];
-    this.player.longarmUntil=0;this.player.drainUntil=0;this.player.rageUntil=0;this.player.invulnerableUntil=0;
-    this.player.energyGainMultiplier=1;this.player.shield=0;this.elementalUltimate=null;this.earthExit=null;
+    this.cancelAbsorption();this.cancelAttack();this.clearCounter();this.player.energy=0;this.clearUltimates();
+    this.player.longarmUntil=0;this.player.drainUntil=0;this.player.invulnerableUntil=0;
+    this.player.energyGainMultiplier=1;this.player.shield=0;
     this.breakLaugh=null;this.waves=[];this.enemyProjectiles=[];for(const e of this.enemies){e.activeAura=null;e.auraCasting=null;e.nextAuraAt=0;e.dazeUntil=0;e.parryFlashUntil=0;e.flash=0;e.effects.clear();}
   }
   applyEquipment(loadout,preserve=true){
@@ -194,7 +198,7 @@ export class Battle {
       this.player.potions=Math.min(this.player.potions,this.potionCapacity);
     }else this.player.potions=this.potionCapacity;
     this.resolvedSkills=Object.fromEntries(Object.keys(SKILL_STATS).map(id=>[id,resolveEquipment(id,this.loadout.rolls?.[id],this.loadout.upgrades?.[id])]));
-    if(oldUltimate!==this.loadout.ultimate){this.player.fistwindUntil=0;this.player.rageUntil=0;this.windQueue=[];this.elementalUltimate=null;this.earthExit=null;}
+    if(oldUltimate!==this.loadout.ultimate)this.clearUltimates();
     if(oldSkill!==this.loadout.skill){this.player.longarmUntil=0;this.player.drainUntil=0;}
     this.player.attackPower=PLAYER_STATS.attackPower+this.gear.attack;
     this.updatePoseRecoveryRate();
@@ -549,6 +553,7 @@ export class Battle {
     if(target!==effect.primary){
       effect.primary=target;
       effect.linkedAt=tickAt;
+      this.emit('electricLinked');
     }
     const stage=electricChainStage(stats,tickAt-effect.linkedAt);
     this.player.energy=roundDamage(Math.max(0,this.player.energy-stats.energyPerTick));

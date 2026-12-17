@@ -201,19 +201,21 @@ const expected={
 for(const [slot,table] of Object.entries(expected))for(const [id,key] of Object.entries(table)){
   effects.length=0;
   const b=cast(slot,id);
-  assert(cues[key]);assert.deepEqual(effects,[key],id);
+  assert(cues[key]);assert.deepEqual(effects,id==='electric'?[]:[key],id);
+  if(id==='earth'||id==='rage')assert.equal(levels.at(-1),id==='earth'?.98:.78);
   const advance=time=>{
     b.time=time;b.updateElementalUltimate(safe);
     audio.combat(b.takeEvents());audio.frame(b,true);
   };
   if(id==='electric'){
-    advance(.01);assert.equal(beds.at(-1)[0],null);
+    advance(.01);assert.equal(beds.at(-1)[0],null);assert.deepEqual(effects,[]);
     advance(.11);assert.equal(beds.at(-1)[0],'arcLive');
     const first=beds.at(-1);advance(3.11);
     assert(beds.at(-1)[1]>first[1]&&beds.at(-1)[2]>first[2]);
     b.enemy.z=10;advance(3.21);assert.equal(beds.at(-1)[0],null);
     assert.deepEqual(effects,['arcSnap']);
     b.enemy.z=2;advance(3.31);assert.deepEqual(beds.at(-1),first);
+    assert.deepEqual(effects,['arcSnap','arcSnap']);
     assert(b.beginUltimate(safe));audio.frame(b,true);assert.equal(beds.at(-1)[0],null);
   }else if(id==='thunder'){
     for(const t of [1,4,7])advance(t);
@@ -222,8 +224,12 @@ for(const [slot,table] of Object.entries(expected))for(const [id,key] of Object.
   }else if(id==='earth'){
     advance(.01);assert.equal(beds.at(-1)[0],null);
     b.earthRoll.vx=4;advance(.02);assert.equal(beds.at(-1)[0],'rockRoll');
-    audio.combat([{type:'enemyHit',source:'ultimate',ultimateId:'earth',damage:5}]);
-    assert.equal(effects.at(-1),'rockCrash');
+    const position={x:0,z:0};Object.assign(b.enemy,{x:3,z:0});
+    b.moveEarthRoll(position,{x:1,z:0},.05);audio.combat(b.takeEvents());
+    assert.deepEqual(effects,['rockForm']);
+    for(let i=0;i<6;i++)b.moveEarthRoll(position,{x:1,z:0},.05);
+    audio.combat(b.takeEvents());
+    assert.deepEqual(effects,['rockForm','rockCrash']);assert.equal(levels.at(-1),.9);
   }else if(id==='rain'){
     advance(1);assert.equal(beds.at(-1)[0],'rainBed');
     audio.frame(b,true,null,null,true);assert.equal(beds.at(-1)[0],null);
@@ -232,6 +238,23 @@ for(const [slot,table] of Object.entries(expected))for(const [id,key] of Object.
   }
 }
 assert.deepEqual(voices,[]);
+for(const hit of [false,true]){
+  for(const id of ['rage','fistwind']){
+    const b=cast('ultimate',id);effects.length=0;
+    Object.assign(b.enemy,{x:0,z:hit?1:15,act(){}});
+    b.beginAttack('Attack1');b.resolveAttack(ATTACK_STATS.Attack1.times[0],safe);
+    audio.combat(b.takeEvents());
+    assert.equal(effects.includes('emberFist'),hit&&id==='rage');
+    assert(!effects.includes('windFist'));
+    b.update(.05,safe);b.update(.05,safe);audio.combat(b.takeEvents());
+    assert.equal(effects.includes('windFist'),id==='fistwind');
+  }
+  const group=new Battle();group.reset('lantern');effects.length=0;
+  group.applyEquipment({ultimate:'metal'});group.player.energy=100;
+  for(const enemy of group.enemies)enemy.z=hit?2:20;
+  assert(group.beginUltimate(safe));audio.combat(group.takeEvents());
+  assert.equal(effects.filter(n=>n==='metalShock').length,hit?1:0);
+}
 for(const [element,layer] of [['water','tideWard'],['electric','arcSnap'],['fire','emberFist']]){
   audio.combat([{type:'waveReleased',element}]);
   assert.deepEqual(effects.slice(-2),['projectile',layer]);

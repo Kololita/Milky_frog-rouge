@@ -7,11 +7,13 @@
 *{box-sizing:border-box}body{margin:0;background:#f3f4e8;color:#183e35;font:16px/1.6 system-ui,'Microsoft YaHei',sans-serif}main{max-width:890px;width:92%;margin:auto;padding:26px 0 60px}header,aside{display:flex;align-items:center;gap:14px;flex-wrap:wrap}h1{font-size:30px;margin:0 auto 0 0}a{color:#246659;font-size:14px}h2{margin:22px 0 9px;font-size:17px}p,small{font-size:14px;color:#56736a}p{margin:6px 0 18px}section{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr))}
 button{font:inherit;color:inherit;border:1px solid #c5d6cb;cursor:pointer;border-radius:14px;background:#fffef8;text-align:left;padding:14px 17px}button:hover{border-color:#186d5a}button[aria-pressed=true]{background:#d9f0da;border-color:#186d5a}small{display:block;margin-top:3px;font-size:13px}
 aside{position:sticky;top:5px;background:#163e36;color:#f7fce8;padding:14px 18px;border-radius:16px;box-shadow:0 4px 18px #12342b14}aside b{margin-right:auto}aside label{font-size:14px}input{vertical-align:middle;width:100px;accent-color:#ffda83}aside button{background:#ffda83;color:#193e36;font-size:14px;padding:5px 14px;border:0}progress{width:100%;height:5px;accent-color:#ffc867}strong{float:right;font-size:11px;padding:5px 0 0 10px;font-weight:500}
+#compare{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 5px}#compare button{padding:5px 15px;border-radius:20px;font-size:14px}#compare small{margin-left:4px}#compare button[aria-pressed=true]{color:white;background:#246659}aside{z-index:1}
 </style>
 <main>
 <header><h1>技能试听</h1><a href="/listen.html">石槌守卫配乐</a><a href="/">进入游戏 ↗</a></header>
 <p>点击招式试听，再点停止。使用游戏内的音效和默认音量，关闭背景音乐，不改动存档。</p>
 <aside><b id="title" aria-live="polite">选择招式</b><label>音效 <input id="level" type="range" min="0" max="100" value="72"></label><button id="stop">停止</button><progress max="1" value="0"></progress></aside>
+<div id="compare" role="group" aria-label="目标位置"><button id="hit" aria-pressed="true">命中</button><button id="miss" aria-pressed="false">打空</button><small>切换后重播当前招式。适用于火、风、土、金、电。</small></div>
 <h2>职业大招</h2><section id="ultimate"></section>
 <h2>装备技能</h2><section id="skill"></section>
 <h2>角色语音</h2><section id="laugh"></section>
@@ -20,6 +22,7 @@ aside{position:sticky;top:5px;background:#163e36;color:#f7fce8;padding:14px 18px
 import {createMixer} from './src/audio-mixer.js';
 import {createGameAudio} from './src/game-audio.js';
 import {Battle} from './src/battle.js';
+import {ATTACK_STATS} from './src/battle-values.js';
 const $=id=>document.getElementById(id);
 const mix=createMixer(window,document);
 mix.score=()=>{};
@@ -27,7 +30,19 @@ const game=createGameAudio(window,new EventTarget(),mix);
 const progress=document.querySelector('progress');
 const configure=()=>mix.configure({musicVolume:0,effectVolume:Number($('level').value)/100,frogVoice:true});
 configure();$('level').oninput=configure;
-let current,frame;
+let current,frame,miss=false;
+const comparable=new Set(['rage','fistwind','earth','metal','electric']);
+for(const mode of ['hit','miss']){
+  $(mode).onclick=()=>{
+    if(miss===(mode==='miss'))return;
+    miss=mode==='miss';
+    $('miss').setAttribute('aria-pressed',String(miss));
+    $('hit').setAttribute('aria-pressed',String(!miss));
+    if(current&&comparable.has(current.id.slice(5))){
+      const replay=current;stop();replay.click();
+    }
+  };
+}
 function stop(){
   cancelAnimationFrame(frame);mix.stopEffects();
   current?.setAttribute('aria-pressed','false');current=null;
@@ -37,15 +52,15 @@ $('stop').onclick=stop;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')stop();});
 const examples=[
-  ['electric','电 · 跃电','接通电弧，持续放电逐档增强',10.3],
+  ['electric','电 · 跃电','接通后逐档增强，超出范围则无声',10.3],
   ['thunder','雷 · 落雷','标记后在第 1、4、7 秒降雷',10],
   ['rain','雨 · 雨幕','雨点落地，持续八秒',8.4],
-  ['rage','火 · 狂暴','爆燃起手，随后两次火拳',2.8],
-  ['fistwind','风 · 拳风','聚风后连续打出两道风刃',2.5],
+  ['rage','火 · 狂暴','爆燃起手，火拳命中时有爆裂声',2.8],
+  ['fistwind','风 · 拳风','出拳后放出风刃，打空也有风声',2.5],
   ['earth','土 · 岩棘','凝岩、加速滚动、撞击、碎裂',5],
-  ['metal','金 · 金震','金属重击与震颤余响',1.9],
+  ['metal','金 · 金震','击中才响，多目标只响一次',1.9],
   ['wood','木 · 缚藤','藤蔓缠绕、木纤维绷紧',1.6],
-  ['water','水 · 净潮','水流卷起并结成护盾',1.9],
+  ['water','水 · 净潮','水浪卷起，水花散落',1.9],
   ['longarm','长臂','伸展与回弹',.8],
   ['drain','汲能','两次低沉心跳',1.3],
   ['shield','护盾','护盾扣合',1.1],
@@ -64,29 +79,35 @@ for(const [i,[id,name,desc,length]] of examples.entries()){
     current=btn;btn.setAttribute('aria-pressed','true');$('title').textContent=name;
     await mix.ready;if(current!==btn)return;
     const b=new Battle();b.reset('practice');
-    const pose={x:0,z:0,heading:0};
+    const pose={x:0,z:0,heading:0,height:0,invulnerable:true};
+    const whiff=miss&&comparable.has(id);
+    const distance=id==='earth'?17:['rage','fistwind'].includes(id)?1:3;
+    Object.assign(b.enemy,{x:0,z:whiff?40:distance,health:1e6,maxHealth:1e6,act(){}});
+    if(whiff)$('title').textContent=name+(['electric','metal'].includes(id)?' · 无目标，静音':' · 打空');
     if(id==='laugh')b.beginActiveLaugh();
     else{
       b.applyEquipment({[slot]:id});b.player.energy=100;
       if(slot==='skill')b.beginSkill();else b.beginUltimate(pose);
     }
-    const start=performance.now();let prev=-1;
+    // Compress the roll duration only. Actual melee frames, delayed gusts and
+    // swept collisions pass through the same simulation as the arena.
+    if(b.earthRoll)b.earthRoll.until=3.7;
+    const start=performance.now(),step=1/120;
+    let strike=0;
     function run(now){
-      const t=(now-start)/1000,at=x=>prev<x&&t>=x;
+      const t=(now-start)/1000;
       if(t>=length){stop();return;}
-      progress.value=t/length;b.time=t;
-      b.updateElementalUltimate(pose);
-      if(id==='earth'){
-        b.earthRoll.vx=t<3.7?Math.min(7,t*3):0;
-        if(at(2.8))b.emit('enemyHit',{damage:5,source:'ultimate',ultimateId:'earth'});
-        if(at(3.7))b.emit('earthRollEnded');
-      }
-      if(at(1.22)||at(1.88)){
-        if(id==='rage')b.emit('enemyHit',{damage:1,source:'melee',element:'fire'});
-        if(id==='fistwind')b.emit('windShot',{hand:t>1.5?1:0});
+      progress.value=t/length;
+      while(b.time+step<=t){
+        if((id==='rage'||id==='fistwind')&&strike<2&&b.time>=1.22+.66*strike){
+          const attack=++strike===1?'Attack1':'Attack2';
+          b.beginAttack(attack);b.resolveAttack(ATTACK_STATS[attack].times[0],pose);b.cancelAttack();
+        }
+        if(b.earthRoll)b.moveEarthRoll(pose,{x:0,z:1},step);
+        b.update(step,pose);
       }
       game.combat(b.takeEvents());game.frame(b,true);
-      prev=t;frame=requestAnimationFrame(run);
+      frame=requestAnimationFrame(run);
     }
     run(start);
   };

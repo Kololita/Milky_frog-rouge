@@ -1,4 +1,6 @@
 """Offline, deterministic skill foley for render_effects.py. Requires only NumPy."""
+from pathlib import Path
+import wave
 import numpy as np
 
 
@@ -115,13 +117,27 @@ def skill_effects(sr):
             layer(level*rand(.18,1),at,.001,.008,f,-f*1.38,.013)
             layer(level*.7,at,.0008,.015,1900,8200)
 
+    # Peludo's CC0 bucket splashes, cut and high-passed (see docs/音频.md).
+    # Tame the close-mic transients before stacking a low swell and its spray.
+    def splash(index, start, speed, gain):
+        path = Path(__file__).resolve().parents[1] / 'assets-source' / 'audio' / f'splash{index}.wav'
+        with wave.open(str(path)) as clip:
+            data = np.frombuffer(clip.readframes(clip.getnframes()), dtype='<i2') / 32768
+            step = speed * clip.getframerate() / sr
+        offset = round(start * sr)
+        t = np.arange(len(y) - offset) * step
+        pressure = np.interp(t, np.arange(len(data)), data, right=0)
+        y[offset:] += gain * np.tanh(pressure * 16)
+
     begin(1.65)
-    layer(1,0,.018,.16,85,380)
-    layer(.7,.04,.072,.28,420,2100)
-    layer(.34,.068,.088,.3,2200,8700)
-    water_drops(125,.89,.48)
-    ring(.17,784,.16,.41,(1,1.5,2.03,3.02))
-    finish('tideWard')
+    splash(2, 0, .72, 1)
+    splash(1, .13, .85, .82)
+    splash(2, .43, 1.17, .32)
+    layer(.44,0,.018,.16,85,380)
+    layer(.21,.04,.072,.28,420,2100)
+    layer(.09,.068,.088,.3,2200,8700)
+    water_drops(125,.89,.15)
+    finish('tideWard', room=.07)
     begin(.96)
     layer(.88,0,.046,.189,97,440)
     layer(.42,.04,.074,.26,800,5700)
