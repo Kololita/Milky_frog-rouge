@@ -1,3 +1,4 @@
+import {stoneFissureSpan} from './stone-terrace.js';
 import {createRankControls} from './ascension-ui.js';
 import {createGameAudio} from './game-audio.js';
 import {createJourneyStage} from './journey-stage.js';
@@ -189,20 +190,20 @@ if(profile) {
         state:'windup',elapsed:2.1,telegraph:2,hitAt:2,nextChannelHit:Infinity,
         windup:100,swingDuration:3,activeAura:null,auraCasting:null});
     },
-    junctionPreview(reverse=false,surge=false){
+    junctionPreview(reverse=false,surge=false,angle=90,x=-2,z=2,low=false){
       if(battle.mode!=='stonekeeper')throw Error('Stone platform only');
       const preview=camera.clone();
-      preview.position.set(3.9,4.1,-4.6);
-      preview.lookAt(0,-.48,0);
+      preview.position.set(x+3.9,low?1.85:5.2,z-4.6);
+      preview.lookAt(x,-.48,z);
       const terrace=arenaView.stonePlatform.userData;
-      const headings=[0,Math.PI/2];
+      const headings=[0,angle*Math.PI/180];
       terrace.clearFaults();
       for(const heading of reverse?headings.reverse():headings){
-        terrace.openFault({x:0,z:0,heading,length:23.3,impactOffset:0,at:0});
+        terrace.openFault({...stoneFissureSpan(x,z,heading),heading,at:0});
       }
       terrace.update(18);
       if(surge){
-        terrace.surge({x:0,z:0,radius:2,heading:0,at:18});
+        terrace.surge({x,z,radius:2,heading:0,at:18});
         terrace.update(18.4);
       }
       renderer.render(scene,preview);

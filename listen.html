@@ -7,7 +7,7 @@
 <aside><strong id="now">选一首开始试听</strong><label>音量 <input type="range" id="vol" value="48" min="0" max="100"></label><button type="button" id="stop">停止</button></aside>
 <h2>转阶段演出 · 实战混音</h2>
 <section id="demo"></section>
-<p>三阶段连听在约 6 秒、16 秒时落锤，瀑布不断。新版落锤重鼓提高约 3.5 dB，与砸地声同步开启新乐句。单次对照约第 3 秒落锤，5179 原版没有这记鼓。螳螂约 4 秒后充能，12 秒后破盾。</p>
+<p>三阶段连听在约 6 秒、16 秒时落锤，瀑布不断。新版落锤重鼓比 5188 再提高约 2.3 dB，与砸地声同步开启新乐句。单次对照约第 3 秒落锤，5179 原版没有这记鼓。螳螂约 4 秒后充能，12 秒后破盾。</p>
 <h2>石槌守卫 ·《断层》对比 <small style="display:inline">v%GAME_VERSION%　156 BPM</small></h2>
 <p>点版本开始播放，切换时保持同一拍。默认试听二阶段。先听高弦应答，再点三阶段听铜管和合唱式长音。</p>
 <section id="versions"></section>
@@ -209,7 +209,8 @@ for(const [key,title,level] of [['coins','宝箱金币',.53],['focus','金光集
 for(const [key,title] of Object.entries({perfect:'完美格挡',shatter:'破防',charge:'蓄力',projectile:'光球',phase:'转阶段',thunder:'落雷',rock:'地裂',water:'冷却水',fire:'火焰',windFist:'拳风',heal:'回复',win:'胜利',fall:'倒地',jump:'起跳',land:'落地',step:'脚步',loot:'拾取',select:'选择',slash:'斩击',8:'08 完美格挡',9:'09 喝药',10:'10 破防',11:'11 倒下',12:'12 胜利'}))
  button(get('sfx'),title,()=>{
   const player=Number(key)||['perfect','shatter','charge','projectile','windFist','heal','fall','jump','land','step'].includes(key);
-  (player?mix.playerSound:mix.sound)(Number(key)||key);
+  if(key==='perfect')fx.combat([{type:'blocked',grade:'perfect'}]);
+  else (player?mix.playerSound:mix.sound)(Number(key)||key,key==='8' ? .195 : undefined);
  });
 for(const [id,title] of [[1,'01 绷住条破裂 / 主动大笑'],[3,'03 查看人物'],[4,'04 确定人物'],[5,'05 选人'],[6,'06 选人'],[7,'07 选人']])
  button(get('lines'),title,()=>{clearTimeout(stopLaugh);mix.silence();mix.say(id,true);if(id===1)stopLaugh=setTimeout(mix.silence,6000)});

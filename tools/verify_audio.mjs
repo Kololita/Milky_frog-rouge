@@ -98,6 +98,7 @@ assert.deepEqual(effects,['slash','bladeAir','projectile']);
 effects.length=0;
 audio.combat([{type:'blocked',grade:'perfect'}]);
 assert.deepEqual(effects,['perfect',8]);
+assert.deepEqual(levels.slice(-2),[.645,.195]);
 for(let i=0;i<25;i++)audio.entrance();
 assert(voices.every((id,i)=>id>=3&&id<=7&&id!==voices[i-1]));
 voices.length=0;
@@ -377,7 +378,7 @@ for(const [ratio,offset,levels] of [[.7,6,[1,1,0]],[.25,18,[1,1,1]]]){
   const downbeat=hits.find(n=>n.output.output===falls.output.output);
   assert(impact&&downbeat&&impact!==downbeat);
   assert.equal(impact.playbackRate.value,.8);
-  assert.equal(downbeat.output.gain.value,ratio===.7?1.65:1.92);
+  assert.equal(downbeat.output.gain.value,ratio===.7?2.145:2.496);
   assert.equal(downbeat.at,impact.at);
   assert.equal(downbeat.at,stems[0].at);
   assert.deepEqual(gains(stems),levels);

@@ -26,6 +26,13 @@ const FEED_FADE_END=.40;
 const FAULT_RIM_MARGIN=2;
 const FAULT_MESH_PADDING=.06;
 const FAULT_BLEND=.88;
+// Smooth the fork between two meandering cuts. Using the distance to the
+// straight axes extends the shared bed along a shallow-angle crossing.
+const JOIN_RADIUS=.85, JOIN_SOFTNESS=.34, JOIN_SHORE=.115;
+function mergedShore(a,b){
+ const blend=Math.max(0,1-Math.abs(a-b)/JOIN_SOFTNESS);
+ return Math.min(a,b)-JOIN_SOFTNESS*.25*blend*blend;
+}
 const WATER_FOOTING_THRESHOLD=.30;
 const onShelf=(x,z)=>z>=cliffEdge(x)&&z<=22&&Math.abs(x)<=21.5;
 
@@ -456,23 +463,43 @@ export function createStonePlatform(scene){
    float faultEdge(vec2 local,vec3 state){
     return faultOpen(local.y,state)?abs(local.x)-faultWidth(local.y):100.;
    }
-   float joinedFaultEdge(float a,float b,vec2 local,vec2 other){
+   float axisDistance(vec2 p,int i){
+    vec4 f=faults[i];
+    return dot(p-f.xy,vec2(f.w,-f.z));
+   }
+   float junctionDistance(vec2 p){
+    return length(vec2(axisDistance(p,0),axisDistance(p,1)))*.70710678-${JOIN_RADIUS};
+   }
+   float mergedShore(float a,float b){
+    float t=max(0.,1.-abs(a-b)/${JOIN_SOFTNESS});
+    return min(a,b)-${JOIN_SOFTNESS}*.25*t*t;
+   }
+   float joinedFaultEdge(float a,float b,vec2 local,vec2 other,vec2 p){
     float bankAlignment=dot(faults[0].zw,faults[1].zw)*sign(local.x*other.x);
     float radius=${FAULT_BLEND}*(1.-smoothstep(.65,.98,bankAlignment));
     float blend=max(0.,1.-abs(a-b)/max(radius,.001));
-    return min(a,b)-radius*.25*blend*blend;
+    float edge=min(a,b)-radius*.25*blend*blend;
+    if(max(a,b)>2.)return edge;
+    return mergedShore(edge,junctionDistance(p));
    }
  `;
  const trenchBedGLSL=`
    float trenchDepth(float edge){
-    return .98*(1.-smoothstep(-.15,.025,edge));
+    // The shelf underneath peaks at -0.83 m. Keep the stream bed above
+    // it, or the two rock meshes cut dark triangles across shallow water.
+    return .81*(1.-smoothstep(-.14,-.024,edge));
    }
  `;
  const cutFaults=`
    vec2 first=faultLocal(terracePoint.xz,0),second=faultLocal(terracePoint.xz,1);
    float firstEdge=faultEdge(first,faultState[0]),secondEdge=faultEdge(second,faultState[1]);
-   float gap=joinedFaultEdge(firstEdge,secondEdge,first,second);
+   float gap=joinedFaultEdge(firstEdge,secondEdge,first,second,terracePoint.xz);
    if(gap<0.)discard;
+   if(hydro.w>0.&&gap<hydro.w){
+    float film=max(faultWidth(first.y)*${FAULT_WATER_WIDTH_SCALE}+spreadAt(first.y,0)-abs(first.x),
+                   faultWidth(second.y)*${FAULT_WATER_WIDTH_SCALE}+spreadAt(second.y,1)-abs(second.x));
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.43+vec3(.012,.052,.063),smoothstep(0.,.09,film));
+   }
    if(gap<.38){
     float grain=texture2D(terraceField,terracePoint.xz*.84).r;
     float lip=1.-smoothstep(.0,.024+grain*.13,gap);
@@ -493,6 +520,7 @@ export function createStonePlatform(scene){
  add('干燥的凸起石台',deck,dryRock).receiveShadow=true;
  const channels=faultState.map((state,slot)=>{
   const channel=new T.PlaneGeometry(2,2,32,400);
+  const bed=new T.PlaneGeometry(2,2,56,460);
   const uniforms={...faultUniforms,pulses:{value:pulses},state:{value:state},inlets:{value:faultInlets},time:clock,stone:{value:stone},foamMap:{value:foamMap}};
   function channelMaterial(water){return new T.ShaderMaterial({
    side:T.DoubleSide,transparent:water,depthWrite:!water,
@@ -507,6 +535,13 @@ export function createStonePlatform(scene){
      #else
      float halfWidth=faultWidth(z)+${FAULT_BLEND}*.25+${FAULT_MESH_PADDING};
      #endif
+     // Include the blended fork in both meshes. The fragment shader chooses
+     // exactly one owner. Away from the fork retain the narrow strip.
+     if(faultState[1-FAULT_SLOT].x>=0.){
+      vec4 axis=faults[FAULT_SLOT];
+      float gap=abs(axisDistance(axis.xy+z*axis.zw,1-FAULT_SLOT));
+      halfWidth=max(halfWidth,1.68*(1.-smoothstep(2.7,4.0,gap)));
+     }
      crest=0.;
      vec3 p=vec3(faultCenter(z,state.y)+position.x*halfWidth,-.005,z);
      channelPoint=(modelMatrix*vec4(p,1.)).xyz;
@@ -517,15 +552,9 @@ export function createStonePlatform(scene){
      float settling=all(lessThan(abs(inlets[FAULT_SLOT]),vec2(998.)))?
       smoothstep(.18,2.1,state.x-state.y*${FAULT_TRAVEL_SECONDS_PER_METRE}-${FAULT_WATER_FEED_DELAY})*smoothstep(.0,1.35,state.y-abs(z)):0.;
      float wave=waveAt(z,FAULT_SLOT);
-     // Spread the pressure head over the reach, not a dome around the join.
-     // Preserve bank overflow only as the basin actually approaches the lip.
-     float flood=smoothstep(.49,.69,hydro.x);
-     float head=mix(clamp(hydro.x*.13,-.03,.038),hydro.x,flood);
-     float reach=max(0.,state.y-abs(z));
-     float bankLevel=wave*head*smoothstep(0.,3.6,reach);
-     float bank=smoothstep(.53,.85,abs(position.x)*halfWidth/faultWidth(z));
-     float overflow=bank*smoothstep(.0,.10,spreadAt(z,FAULT_SLOT));
-     channelPoint.y+=mix(bankLevel,.729,overflow);
+     // Keep the pool under the rim. Spill across the deck is a wet film,
+     // not a second sheet rising over both banks.
+     channelPoint.y+=wave*clamp(hydro.x*.13,-.03,.038)*smoothstep(0.,3.6,state.y-abs(z));
      float ripple=.011*sin(dot(channelPoint.xz,vec2(1.7,3.7))-time*5.2)
                  +.006*sin(dot(channelPoint.xz,vec2(-4.2,6.1))+time*8.);
      channelPoint.y+=ripple*mix(1.-.85*settling,.56,wave);
@@ -537,7 +566,8 @@ export function createStonePlatform(scene){
       float rim=abs(q.x)/faultWidth(q.y);
       crest=max(crest,4.*t*(1.-t)*(1.-smoothstep(.18,.96,rim))*(1.-smoothstep(faultState[i].y-.35,faultState[i].y,abs(q.y))));
      }
-     channelPoint.y+=crest*(1.46+.16*sin(z*14.-time*11.)+.08*sin(channelPoint.x*24.+time*15.));
+     // A crossing has one crest height. Local z differs in oblique channels.
+     channelPoint.y+=crest*(1.46+.16*sin(channelPoint.z*14.-time*11.)+.08*sin(channelPoint.x*24.+time*15.));
      #else
      // Cut the shared bed at the same position and depth in both strips.
      vec2 first=faultLocal(channelPoint.xz,0),second=faultLocal(channelPoint.xz,1);
@@ -551,7 +581,8 @@ export function createStonePlatform(scene){
      float otherReach=otherState.x*${FAULT_OPEN_SPEED.toFixed(1)}-abs(otherAlong-otherState.z);
      if(otherState.x<0.)otherEdge=100.;
      else otherEdge+=max(0.,-otherReach)*4.;
-     channelPoint.y-=trenchDepth(joinedFaultEdge(ownEdge,otherEdge,first,second));
+     float bankEdge=joinedFaultEdge(ownEdge,otherEdge,first,second,channelPoint.xz);
+     channelPoint.y=.004-trenchDepth(bankEdge);
      #endif
      gl_Position=projectionMatrix*viewMatrix*vec4(channelPoint,1.);
     }`,
@@ -563,7 +594,7 @@ export function createStonePlatform(scene){
     ${waterSurfaceGLSL}
     uniform vec2 inlets[2];
     float waterSide(vec2 local,int slot){
-     return local.x/(faultWidth(local.y)*${FAULT_WATER_WIDTH_SCALE}+spreadAt(local.y,slot));
+     return local.x/(faultWidth(local.y)*${FAULT_WATER_WIDTH_SCALE});
     }
     float distanceToInlet(float z,int slot){
      vec2 distances=abs(vec2(z)-inlets[slot]);
@@ -571,7 +602,7 @@ export function createStonePlatform(scene){
     }
     float waterFill(vec2 local,int slot){
      vec3 state=faultState[slot];
-     if(!faultOpen(local.y,state)||abs(waterSide(local,slot))>=1.)return 0.;
+     if(!faultOpen(local.y,state))return 0.;
      float arrival=state.x-distanceToInlet(local.y,slot)*${FAULT_TRAVEL_SECONDS_PER_METRE}-${FAULT_WATER_FEED_DELAY};
      vec4 path=routes[slot];
      float downstream=(local.y-path.x)*path.w;
@@ -589,18 +620,23 @@ export function createStonePlatform(scene){
      float inflow=waterFill(local,slot);
      if(inflow<.01)discard;
      float otherFill=waterFill(other,otherSlot);
-     // Only one mesh paints an overlap. Keep the outer shoreline of the union.
-     // The outlet carries the surface through the confluence in either cast order.
      vec4 path=routes[slot];
-     bool yieldsToOther=routes[otherSlot].w!=0.||(path.w==0.&&otherSlot<slot);
-     if(yieldsToOther&&otherFill>=.01)discard;
+     float own=abs(local.x)-faultWidth(local.y)*${FAULT_WATER_WIDTH_SCALE};
+     float adjacent=abs(other.x)-faultWidth(other.y)*${FAULT_WATER_WIDTH_SCALE};
+     float poolDistance=junctionDistance(channelPoint.xz);
+     float shore=own;
+     float junction=0.;
+     if(otherFill>=.01){
+      if(adjacent<own||(adjacent==own&&otherSlot<slot))discard;
+      shore=mergedShore(mergedShore(own,adjacent),poolDistance+${JOIN_SHORE});
+      junction=(1.-smoothstep(.0,.72,poolDistance))*min(inflow,otherFill);
+     }
+     if(shore>=0.)discard;
+     float edge=-shore/(2.*faultWidth(local.y)*${FAULT_WATER_WIDTH_SCALE});
      float u=waterSide(local,slot)*.5+.5;
-     float otherEdge=.5*(1.-abs(waterSide(other,otherSlot)));
-     float edge=max(min(u,1.-u),otherEdge*otherFill);
      float metres=distanceToInlet(local.y,slot);
      float rimDistance=faultState[slot].y-abs(local.y);
      float inlet=exp(-abs(rimDistance)*1.3)*.45;
-     float junction=smoothstep(0.,.35,otherEdge)*otherFill;
      vec3 normal=normalize(cross(dFdx(channelPoint),dFdy(channelPoint)));
      if(normal.y<0.)normal=-normal;
      bool meeting=all(lessThan(abs(inlets[slot]),vec2(998.)));
@@ -639,6 +675,21 @@ export function createStonePlatform(scene){
       float pool=calm*smoothstep(.0,1.35,rimDistance)*(1.-junction);
       water=mix(water,vec4(still,.43+.42*grazing),pool);
      }
+     if(junction>.0){
+      // Sample a continuous current across both branches. No local UV seam
+      // and no internal foam bands where the banks have been eroded.
+      vec2 flow=channelPoint.xz+vec2(.11,.48)*time;
+      float grain=noise(flow*3.2)-.5;
+      float chop=noise(flow*6.3+vec2(-time*.5,grain))-.5;
+      vec3 surface=normalize(vec3(grain*.18,1.,chop*.17));
+      float viewAngle=1.-abs(dot(surface,normalize(cameraPosition-channelPoint)));
+      float grazing=pow(viewAngle,4.);
+      vec3 pool=mix(vec3(.087,.179,.19),vec3(.54,.73,.81),grazing)+.045*grain+.022*chop;
+      float foam=texture2D(foamMap,flow*.54+grain*.09).r;
+      float lace=(1.-smoothstep(.0,.14,-shore))*smoothstep(.18,.68,foam+chop*.32);
+      float wisps=smoothstep(.52,.9,foam+grain*.24)*.17;
+      water=mix(water,vec4(mix(pool,vec3(.68,.81,.84),lace*.5+wisps),.26+.4*grazing+.33*lace+wisps),junction);
+     }
      float spray=crest*smoothstep(.23,.82,noise(channelPoint.xz*8.+time*1.8)+crest*.22);
      water.rgb=mix(water.rgb,vec3(.75,.91,.98),spray*.84);
      float threads=noise(vec2(local.y*16.,channelPoint.y*3.-time*7.));
@@ -652,13 +703,16 @@ export function createStonePlatform(scene){
      float edge=faultEdge(local,faultState[slot]);
      float otherEdge=faultEdge(other,faultState[otherSlot]);
      if(otherEdge<edge||(otherEdge==edge&&otherSlot<slot))discard;
-     if(joinedFaultEdge(edge,otherEdge,local,other)>.025)discard;
+     if(joinedFaultEdge(edge,otherEdge,local,other,channelPoint.xz)>.044)discard;
      vec3 n=normalize(cross(dFdx(channelPoint),dFdy(channelPoint)));
      vec2 rockUv=vec2(local.y*.42,channelPoint.y*.8+local.x*.28);
+     // Match the bed texture across the ownership boundary on the floor.
+     float floorBlend=1.-smoothstep(-.80,-.68,channelPoint.y);
+     rockUv=mix(rockUv,channelPoint.xz*.28,floorBlend);
      vec3 strata=texture2D(stone,rockUv).rgb;
-     float veins=sin(channelPoint.y*37.+strata.r*5.+sin(local.y*4.));
+     float veins=sin(channelPoint.y*37.+strata.r*5.+sin(mix(local.y,channelPoint.z,floorBlend)*4.));
      float relief=.72+.28*max(0.,dot(n,normalize(vec3(-.65,.75,.32))));
-     vec3 color=strata*mix(.12,.87,smoothstep(-.98,.0,channelPoint.y))*relief*(.92+.08*veins);
+     vec3 color=strata*mix(.29,.87,smoothstep(-.81,.0,channelPoint.y))*relief*(.92+.08*veins);
      color+=vec3(.058,.052,.043)*smoothstep(-.13,0.,channelPoint.y);
      gl_FragColor=vec4(color,1.);
      #endif
@@ -669,7 +723,7 @@ export function createStonePlatform(scene){
   const root=new T.Group();
   root.name='进水裂缝';root.visible=false;group.add(root);
   for(const water of [false,true]){
-   const mesh=new T.Mesh(channel,channelMaterial(water));
+   const mesh=new T.Mesh(water?channel:bed,channelMaterial(water));
    if(water)mesh.renderOrder=3;
    mesh.frustumCulled=false;root.add(mesh);
   }
@@ -788,6 +842,7 @@ export function createStonePlatform(scene){
  group.userData.hasWaterAt=(x,z,time)=>{
   if(!onShelf(x,z))return false;
   if(Math.hypot(x,z)>11.25&&wetnessAt(x,z)>WATER_FOOTING_THRESHOLD)return true;
+  let firstEdge,firstAxis;
   for(let slot=0;slot<nextFault;slot++){
    const {x:fx,y:fz,z:sine,w:cosine}=faults[slot];
    const dx=x-fx,dz=z-fz,s=dx*sine+dz*cosine;
@@ -796,13 +851,21 @@ export function createStonePlatform(scene){
    const lateral=dx*cosine-dz*sine-faultCenter(s,half);
    const dist=Math.abs(s-routes[slot].x);
    const spill=hydro.w*T.MathUtils.smoothstep(age-routes[slot].y-dist/WAVE_SPEED,0,.72)*(1-T.MathUtils.smoothstep(dist,0,3));
-   if(Math.abs(lateral)>=faultWidth(s)*FAULT_WATER_WIDTH_SCALE+spill)continue;
+   const edge=Math.abs(lateral)-faultWidth(s)*FAULT_WATER_WIDTH_SCALE;
+   if(edge>=spill&&(nextFault<2||edge>1.5))continue;
    const inlets=faultInlets[slot];
    const travel=Math.min(Math.abs(s-inlets.x),Math.abs(s-inlets.y))*FAULT_TRAVEL_SECONDS_PER_METRE;
    const route=routes[slot],downstream=(s-route.x)*route.w;
    const viaBranch=route.w&&downstream>=0?route.z+downstream*FAULT_TRAVEL_SECONDS_PER_METRE:Infinity;
    const arrival=age-Math.min(travel+FAULT_WATER_FEED_DELAY,viaBranch);
-   if(T.MathUtils.smoothstep(arrival,FEED_FADE_START,FEED_FADE_END)>=WATER_FOOTING_THRESHOLD)return true;
+   if(T.MathUtils.smoothstep(arrival,FEED_FADE_START,FEED_FADE_END)<WATER_FOOTING_THRESHOLD)continue;
+   if(edge<spill)return true;
+   const axis=dx*cosine-dz*sine;
+   if(firstEdge!=null){
+    const pool=Math.hypot(axis,firstAxis)*Math.SQRT1_2-JOIN_RADIUS+JOIN_SHORE;
+    return mergedShore(mergedShore(firstEdge,edge),pool)<0;
+   }
+   firstEdge=edge;firstAxis=axis;
   }
   return false;
  };

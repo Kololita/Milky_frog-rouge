@@ -146,7 +146,7 @@ export function createMixer(win,doc){
       if(accent){
         const drum=ctx.createBufferSource();
         drum.buffer=accent;
-        drum.connect(bus(playing.volume,stage===3?1.92:1.65));
+        drum.connect(bus(playing.volume,stage===3?2.496:2.145));
         drum.start(at);
       }
       const offset=playing.length*(stage===3?24:8)/32;

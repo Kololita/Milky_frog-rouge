@@ -164,7 +164,7 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         case 'guardBroken':playerSound('shatter',.74);playerSound('hurt',.62);playerSound(10,.34);break;
         case 'enemyParry':sound('guard',.7,.78);break;
         case 'blocked':
-          if(e.grade==='perfect'){playerSound('perfect',.86);playerSound(8,.26);}
+          if(e.grade==='perfect'){playerSound('perfect',.645);playerSound(8,.195);}
           else playerSound('guard',.19);
           break;
         case 'valveHit':sound('stoneTap',.18,1.57,.095);break;

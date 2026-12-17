@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5188/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5189/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -240,7 +240,18 @@ try {
     await tap('KeyE');
     await evaluate("window.naiwaProfile.start('stonekeeper')");
     await wait(1600);
-    for(const [name,args] of [['cross',''],['reverse','true'],['surge','false,true']]){
+    const crossings=[['cross',''],['reverse','true'],['surge','false,true']];
+    for(const angle of [15,30,45,60,75,120,150]){
+      for(const reverse of [false,true]){
+        crossings.push(['cross-'+angle+(reverse?'-reverse':''),[reverse,false,angle].join(',')]);
+      }
+    }
+    crossings.push(['low','false,false,45,4,-3,true'],['crest','false,true,30,4,-3'],['offcenter','true,false,60,4,3']);
+    for(const angle of [15,45,75,120,150]){
+      crossings.push(['wave-'+angle,[false,true,angle,4,-3].join(',')]);
+      crossings.push(['low-'+angle,[true,false,angle,4,-3,true].join(',')]);
+    }
+    for(const [name,args] of crossings){
       const image=await evaluate('window.naiwaProfile.junctionPreview('+args+')');
       await writeFile(output+'.'+name+'.jpg',Buffer.from(image.split(',')[1],'base64'));
     }
