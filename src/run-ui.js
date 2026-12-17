@@ -110,18 +110,18 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   node.eventId=eventId;
   enterNode(node);
  }
- function leaveEvent(node){
-  if(coop?.active&&node.eventId==='toll'){
-   coop.finishDelivery(node,Boolean(run.eventResult?.ambush),fight=>{
-    if(fight)startAmbush(node,run);
-    else if(run.finishEvent())map();
-   });
-   return;
-  }
-  if(run?.eventResult?.ambush)return startAmbush(node,run);
-  if(run?.finishEvent())map();
+ function together(step,message,done,value=true){
+  if(!coop?.active)return done(false);
+  coop.meet(step,message,done,value);
  }
- const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,updateRoute:showMini,saveProgress:checkpoint,awardTalent,reforge:eventReforge,startAmbush,
+ function leaveEvent(node,attack=false){
+  const fight=attack||Boolean(run.eventResult?.ambush);
+  together('event-end/'+node.id,'等待队友完成事件',other=>{
+   if(fight||other)return startAmbush(node,run);
+   if(run?.finishEvent())map();
+  },fight);
+ }
+ const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,updateRoute:showMini,saveProgress:checkpoint,awardTalent,reforge:eventReforge,startAmbush:node=>leaveEvent(node,true),
   openWorkshop:(action,done)=>eventWorkshop?.open({action,done}),
  });
  const shop=doc.createElement('dialog');shop.className='run-room-dialog';doc.body.append(shop);
@@ -139,7 +139,10 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
    ...run.roomNotices.filter(notice=>notice.startsWith('旅契履约')),
   ].filter(Boolean).join(' · ');
   const leave=doc.createElement('button');leave.type='button';leave.textContent='离开商店';
-  leave.addEventListener('click',()=>{if(run.finishShop()){shop.close();map();}});
+  leave.addEventListener('click',()=>{
+   shop.close();
+   together('shop-end/'+run.selected.id,'等待队友完成购物',()=>{if(run.finishShop())map();});
+  });
   header.append(heading);
   if(orders.textContent)header.append(orders);
   header.append(leave);shopPanel.append(header);shop.setAttribute('aria-labelledby',heading.id);
@@ -217,11 +220,16 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
  }
  function settleAftermath(){
   const artisan=run.aftermath.artisan;
-  if(!run.finishAftermath())return;
-  if(run.status==='won'){detachMini();onMap();checkpoint();showResult();return;}
-  run.aftermath.artisan=false;
-  animateReward('claimed');mountToolbar(toolbarHome);checkpoint();
-  if(artisan)openArtisan(checkpoint);
+  const settle=()=>{
+   if(!run.finishAftermath())return;
+   if(run.status==='won'){detachMini();onMap();checkpoint();showResult();return;}
+   run.aftermath.artisan=false;
+   animateReward('claimed');mountToolbar(toolbarHome);checkpoint();
+   if(artisan&&!coop?.active)openArtisan(checkpoint);
+  };
+  const ready=()=>together('loot/'+run.selected.id,'等待队友完成战利品选择',settle);
+  if(coop?.active&&artisan&&run.aftermath.kind==='chest'&&openArtisan(ready))return;
+  ready();
  }
  function revealRewards(){
   if(!run?.aftermath||run.aftermath.stage!=='opened'||mapPreview.open||doc.querySelector('dialog[open]'))return;
@@ -238,13 +246,25 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
  function leaveAftermath(node){
   if(run?.aftermath?.kind!=='chest')return false;
   const current=run;
-  const leave=()=>{
+  const depart=()=>{
    if(run!==current||!run.leaveAftermath())return;
    detachMini();
    rewardAt=Infinity;rewardSelection=null;selectedReward=null;
    loot.close();
-   if(node&&!run.pendingTalentChoice){if(coop?.active)map();travel(node);}
-   else map();
+   if(node&&!run.pendingTalentChoice){
+    if(coop?.active)map({onReady:()=>travel(node)});
+    else travel(node);
+   }else map();
+  };
+  const leave=()=>{
+   if(!coop?.active)return depart();
+   const id=run.selected.id;
+   const exit=()=>together('departure/'+id,'等待队友抵达传送门',depart);
+   if(run.aftermath.stage==='claimed')exit();
+   else {
+    rewardAt=Infinity;
+    together('loot/'+id,'已放弃奖励，等待队友选择',exit);
+   }
   };
   if(run.aftermath.stage==='claimed')leave();
   else {leaveAction=leave;leaveDialog.showModal();}
@@ -378,7 +398,9 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
    }
    checkpoint();screen.hidden=true;mountToolbar(toolbarHome);
    if(run.eventResult||run.restReforge||run.restActions?.length)return interact(node);
-   stage({type:node.type,interact:()=>interact(node)});
+   const key='interact/'+node.type+'/'+node.id;
+   stage({type:node.type,peerReady:()=>coop?.active&&coop.peerReady(key),
+    interact:()=>together(key,'',()=>interact(node))});
    approachingRoom=true;showMini();
    return;
   }
@@ -394,7 +416,9 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
     if(node.type==='rest'){
 
      checkpoint();screen.hidden=true;
-     enterRest(()=>{if(run?.finishRest())map();},{
+     enterRest(()=>together('rest-end/'+node.id,'等待队友完成休整',()=>{
+      if(run?.finishRest())map();
+     }),{
       order:run.plans.rest?.action,
       actions:run.restActions,reforgeState:run.restReforge,seed:run.seedFor('rest-reforge'),
       saveProgress:(actions,reforgeState)=>{run.restActions=actions;run.restReforge=reforgeState;checkpoint();},
@@ -429,10 +453,14 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   mapButton.disabled=!mapPreview.open&&run.status!=='map'&&!run.aftermath&&!MAP_PREVIEW_STATES.has(run.status);
   inventoryButton.disabled=run.status==='battle';
  }
- function map({save=true}={}){
+ function map({save=true,onReady,paired=false}={}){
   approachingRoom=false;closeMapPreview(false);detachMini();
   if(run.status==='map'&&run.pendingTalentChoice){
    run.offerGuideTalent();screen.hidden=true;showLoot();if(save)checkpoint();return;
+  }
+  if(coop?.active&&run.status==='map'&&!paired){
+   coop.meet('map/'+run.layer,'等待队友领取奖励',()=>map({save,onReady,paired:true}));
+   return;
   }
   if(run.status==='map'&&run.layer>=run.map.rows.length){
    run.status='won';screen.hidden=true;onMap();checkpoint();showResult();return;
@@ -445,6 +473,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
    openingPending=false;
    if(play&&win?.requestAnimationFrame&&!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)openRouteIntro();
    else showMini();
+   onReady?.();
   }
  }
  function atGates(){

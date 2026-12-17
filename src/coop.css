@@ -22,8 +22,14 @@ dialog.duo button.primary,dialog.duo button.primary:hover{background:#f2cf78;col
 #duo-room-code{font-size:22px;letter-spacing:3px}
 #duo-details b{display:block;color:#ecd28b;padding-top:10px;border-top:1px solid #badcc737}
 #duo-hud{position:fixed;z-index:52;right:18px;top:clamp(72px,14vh,145px);width:198px;padding:11px 14px;text-align:left;border-radius:12px;border:1px solid #8fdebd66;box-shadow:0 6px 22px #06231c35;color:#def9ed;background:#092b26de;font:13px/1.6 system-ui;cursor:pointer}
+#duo-hud>[hidden]{display:none}
 #duo-hud>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #duo-hud i{height:4px;background:linear-gradient(90deg,#82e0bd var(--life),#49625b var(--life));border-radius:3px;margin:5px 0}
 #duo-hud small{color:#f1d797}
 #duo-hud:hover{border-color:#e9cf8d}
 @media(max-width:850px){#duo-hud{width:146px;right:8px;padding:6px 9px;font-size:11px}}
+#duo-difficulty:not([hidden]){display:grid;gap:12px;border-top:1px solid #8edfc84d;margin-top:12px;padding-top:18px}
+#duo-choice{width:73%}
+#duo-penalty{color:#ffdc98;min-height:1.6em}
+#duo-peer-rank{background:#091f1d75;border:1px solid #83c9ad40;border-radius:9px;padding:10px 14px;color:#b4eacf}
+#duo-difficulty button:disabled{opacity:.72}

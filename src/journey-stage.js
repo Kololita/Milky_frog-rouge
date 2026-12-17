@@ -289,7 +289,7 @@ export function createJourneyStage(app,asset){
   held.clear();selected=-1;elapsed=departure=0;locked=false;
   court.light(next.room??next.type);
   const offering=next.type==='boon';
-  state=next;hud.hidden=false;back.hidden=!offering;back.onclick=next.back??null;
+  state=next;hud.hidden=false;back.hidden=!offering||!next.back;back.onclick=next.back??null;
   app.classList.remove('on-map','on-home','on-rest');app.classList.add('on-journey');
   const arriving=next.type==='exit'&&origin;
   reveal=arriving?0:1;
@@ -303,7 +303,7 @@ export function createJourneyStage(app,asset){
   gates.set(exits,(i,n)=>({x:(i-(n-1)*.5)*Math.min(4.85,13/(n-1||1)),z:-4.25,scale:Math.min(1.47,6.2/n)}),next.guideId);
   const pos=next.player.position;
   if(arriving)pos.copy(origin);
-  else pos.set(0,0,4.15);
+  else pos.set((next.side??0)*.88,0,4.15);
   origin=null;
   next.player.rotation.y=Math.PI;
  }
@@ -327,13 +327,15 @@ export function createJourneyStage(app,asset){
   t+=dt;stars.rotation.y=t*.036;stars.position.y=.2*Math.sin(t*.54);
   const dx=+held.has('KeyD')-held.has('KeyA'),dz=+held.has('KeyS')-held.has('KeyW');
   const speed=Math.hypot(dx,dz),boon=type==='boon',exit=type==='exit';
-  const moving=!state.seated&&!locked&&speed>0;
+  // Both lane centres must stay inside the central pad when holding forward.
+  const frontLimit=boon?(state.side?-.45:-.76):-5.1;
+  const moving=!state.seated&&!state.committed&&!locked&&speed>0;
   const startX=pos.x,startZ=pos.z;
   if(moving){
    const step=dt*(held.has('ShiftLeft')?5.6:3.6)/speed;
    const width=type==='event'?3.18:3.95;
    const x=clamp(pos.x+dx*step,-7.38,7.38);
-   const z=clamp(pos.z+dz*step,boon?-.76:-5.1,5.25);
+   const z=clamp(pos.z+dz*step,frontLimit,5.25);
    const blocked=(x,z)=>!boon&&!exit&&Math.abs(x)<width&&Math.abs(z+1.7)<1.9;
    if(!blocked(x,pos.z))pos.x=x;
    if(!blocked(pos.x,z))pos.z=z;
@@ -370,8 +372,11 @@ export function createJourneyStage(app,asset){
    gates.update(t,T.MathUtils.smoothstep(reveal,0,.84));
   }
   const action=state.seated?'':exit?(gates.nearest(pos)?'进入传送门':''):state.interact&&canInteract(pos)?({shop:'进入商店',rest:'休息',event:'查看事件'}[type]??'交互'):'';
-  prompt.hidden=!action;
-  if(action&&prompt.textContent!=='按 E '+action)prompt.textContent='按 E '+action;
+  const hint=state.committed?'已就位 · 等待队友靠近并按 E':
+   state.peerReady?.()?(action?'队友已就位 · 按 E 一起进入':'队友已就位 · 靠近后按 E'):
+   action?'按 E '+action+(state.side&&state.interact?' · 双人确认':''):'';
+  prompt.hidden=!hint;
+  if(prompt.textContent!==hint)prompt.textContent=hint;
   camera.aspect=aspect;
   const factor=Math.max(1,1.53/aspect);
   const seat=state.seated;
@@ -388,13 +393,16 @@ export function createJourneyStage(app,asset){
   pause(){held.clear();},
   key(code,down,repeat){
    if(!down){held.delete(code);return;}
-   if(!state||state.seated||locked||repeat)return;
+   if(!state||state.seated||state.committed||locked||repeat)return;
    if(code==='KeyE'){
     const {player,type,interact,go}=state;
     if(type==='exit'){
      const target=gates.nearest(player.position);
      if(target)go(target);
-    }else if(interact&&canInteract(player.position))interact();
+    }else if(interact&&canInteract(player.position)){
+     if(state.side)state.committed=true;
+     held.clear();interact();
+    }
    }else held.add(code);
   }
  };

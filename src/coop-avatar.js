@@ -14,7 +14,7 @@ export function createCompanion(scene,asset,bounds){
  const appearance=createProfessionAppearance(model,bounds),face=createFaceEditor(model);
  const mixer=new THREE.AnimationMixer(model),actions={};
  for(const [id,action] of Object.entries(asset.actions))actions[id]=mixer.clipAction(action.getClip());
- scene.add(root);root.visible=false;root.add(pivot);pivot.add(model);
+ root.name='duo-partner';scene.add(root);root.visible=false;root.add(pivot);pivot.add(model);
  const ring=new THREE.Mesh(new THREE.RingGeometry(.48,.515,40),new THREE.MeshBasicMaterial({color:0x73fadd,side:THREE.DoubleSide,transparent:true,opacity:.8}));
  ring.rotation.x=-Math.PI/2;ring.position.y=.032;root.add(ring);
  const orb=new THREE.Mesh(new THREE.DodecahedronGeometry(.92,1),new THREE.MeshStandardMaterial({color:0x85614b,flatShading:true}));
@@ -52,9 +52,12 @@ export function createCompanion(scene,asset,bounds){
   waves.forEach((m,i)=>{m.visible=!!p.orbs[i];if(m.visible)m.position.set(...p.orbs[i]);});
  }
  let last,identity;
- return {hide(){root.visible=effects.visible=false;},draw(p,profile,dt,enemies){
-  if(!p||!profile||!p.hp){this.hide();return;}
-  feedback(p,enemies);
+ return {hide(){root.visible=effects.visible=false;},draw(p,profile,dt,enemies,parent=scene){
+  if(!p||!profile||(!p.id&&!p.hp)){this.hide();return;}
+  if(root.parent!==parent){parent.add(root);root.visible=false;}
+  if(p.id){effects.visible=halo.visible=false;}
+  else feedback(p,enemies);
+  root.position.y=p.lift??0;
   const key=JSON.stringify([profile.role,profile.look]);
   if(key!==identity){
    face(faceValues(profile.look?.face));appearance.wear(profile.look?.clothes);appearance.set(profile.role);identity=key;
