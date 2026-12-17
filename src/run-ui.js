@@ -111,6 +111,13 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   enterNode(node);
  }
  function leaveEvent(node){
+  if(coop?.active&&node.eventId==='toll'){
+   coop.finishDelivery(node,Boolean(run.eventResult?.ambush),fight=>{
+    if(fight)startAmbush(node,run);
+    else if(run.finishEvent())map();
+   });
+   return;
+  }
   if(run?.eventResult?.ambush)return startAmbush(node,run);
   if(run?.finishEvent())map();
  }
@@ -362,7 +369,10 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
  function enterNode(node){
   if(['shop','event','rest'].includes(node.type)){
    if(run.status==='preparing'){
-    if(node.type==='event'){run.beginEvent(eventState());coop?.event(run,node,()=>enterNode(node));if(coop?.active)return;}
+    if(node.type==='event'){
+     if(coop?.active)return coop.event(run,node,eventState(),()=>enterNode(node));
+     run.beginEvent(eventState());
+    }
     else if(node.type==='shop')run.beginShop();
     else run.beginRest();
    }

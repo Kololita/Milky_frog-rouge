@@ -18,7 +18,7 @@ export const RUN_EVENTS=[
   {label:'求迷问道',detail:'支付 50 金币。按顺序走完标记的 4 个房间，获得一次天赋二选一。你可以偏离路线。',costGold:50,plan:plan('guide')},
   {label:'寻找宝藏',detail:'随机标记 3 个后续可达房间。每进入一个标记房间，获得 30 金币。',plan:plan('treasure')},
  ]},
- {id:'workshop',name:'流动匠坊',available:({state,run})=>state.gold>=eventPrice(60,run)&&state.canHinge&&state.canTrim,choices:[
+ {id:'workshop',name:'流动匠坊',available:({state})=>state.gold>=60&&state.canHinge&&state.canTrim,choices:[
   {label:'灵巧与精简',detail:'支付 40 金币。为同一件装备添加 1 个拐点并移除 1 格。',costGold:40,work:'both'},
   {label:'装备升级',detail:'支付 60 金币，升级一件装备。',costGold:60,work:'upgrade'},
   {label:'装备改装',detail:`支付 ${EVENT_REFORGE_COST} 金币重抽一件装备的被动词条。可保留原词条，或确认采用新词条。`,costGold:EVENT_REFORGE_COST,work:'reforge'},
@@ -29,7 +29,7 @@ export const RUN_EVENTS=[
   {label:'拒绝',detail:'本局最大生命值降低 15，至少保留 1 点生命。',lostHealth:15},
  ]},
  {id:'commission',name:'折角铸坊',equipmentChoice:true},
- {id:'apprentice',name:'学徒问道',available:({state,run})=>state.gold>=eventPrice(30,run),choices:[
+ {id:'apprentice',name:'学徒问道',available:({state})=>state.gold>=30,choices:[
   {label:'寻求指导',detail:'支付 30 金币，获得 1 个随机天赋。',costGold:30,talent:true},
   {label:'自学成才',detail:'连续赢得 3 场战斗后，获得 1 个随机天赋。',plan:plan('study',{remaining:3})},
  ]},
@@ -62,7 +62,7 @@ export const RUN_EVENTS=[
   {label:'支付摆渡费',detail:'支付 40 金币。血瓶上限提高 1，并获得 1 瓶血瓶。',costGold:40,capacity:1,potions:1},
   {label:'替渡夫送货',detail:'获得 40 金币，有 50% 概率遭遇普通敌人。',gold:40,delivery:true},
  ]},
- {id:'master',name:'武艺大师',available:({state,run})=>state.gold>=eventPrice(50,run)&&hasUnownedSkill(run.inventory),choices:[
+ {id:'master',name:'武艺大师',available:({state,run})=>state.gold>=50&&hasUnownedSkill(run.inventory),choices:[
   {label:'学习武艺',detail:'支付 50 金币，从最多 2 个未拥有的随机技能中选 1 个。',costGold:50,skillCount:2},
   {label:'切磋武艺',detail:'攻击力至少 20 且最大生命至少 120 时，获得 1 个随机技能和 1 件随机武器。',skillCount:1,gear:{slot:'gloves'},spar:true},
   pass,

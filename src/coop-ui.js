@@ -1,7 +1,8 @@
 import {openLink} from './coop-link.js';
 import {createCoopBattle,scaleCoopEnemies} from './coop-battle.js';
 import {newMapSeed} from './run-random.js';
-import {RUN_TALENTS} from './run-talents.js';
+import {RUN_EVENTS} from './run-events.js';
+import {ALL_TALENTS} from './run-talents.js';
 import {resolveEquipment} from './equipment-rolls.js';
 import './coop.css';
 
@@ -75,7 +76,7 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
  function connect(code){
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
-  link=openLink({code,address:'ws://'+(local?'127.0.0.1':location.hostname)+':5194/coop',onData:receive,onState(type,msg){
+  link=openLink({code,address:'ws://'+(local?'127.0.0.1':location.hostname)+':5197/coop',onData:receive,onState(type,msg){
    if(type==='end'){leave(msg);return;}
    if(type==='offline'){linked=false;offline=true;waiting(hold);return;}
    if(type==='seat'){
@@ -89,7 +90,7 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
      status(seat.ips.length?'等待队友加入。复制链接给同一子网的队友，其他网卡地址可在下方查看。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
      for(const ip of seat.ips){
       const el=document.createElement('input');el.readOnly=true;el.onclick=()=>el.select();
-      el.value='http://'+ip+':5194/#room='+seat.code;($('duo-links').children.length?$('duo-more'):$('duo-links')).append(el);
+      el.value='http://'+ip+':5197/#room='+seat.code;($('duo-links').children.length?$('duo-more'):$('duo-links')).append(el);
      }
     }
    }
@@ -146,9 +147,10 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
   const role=run?.startingUltimate,ult=role&&resolveEquipment(role);
   const items=[...new Set([role,...(load.installed??[])].filter(Boolean))].map(id=>{
    const equip=resolveEquipment(id,load.rolls?.[id],load.upgrades?.[id]);
-   return equip.name+'　'+(equip.description??'');
+   const scale=load.scales?.[id]??1;
+   return equip.name+(scale<1?'（效力 '+(scale*100).toFixed(1)+'%）':'')+'　'+(equip.description??'');
   });
-  const perks=Object.entries(run?.talents??{}).map(([id,n])=>(RUN_TALENTS[id]?.[0]??id)+' ×'+n+'　'+(RUN_TALENTS[id]?.[1]??''));
+  const perks=Object.entries(run?.talents??{}).map(([id,n])=>(ALL_TALENTS[id]?.[0]??id)+' ×'+n+'　'+(ALL_TALENTS[id]?.[1]??''));
   if(run?.startingBoon)perks.unshift(run.startingBoon.name+'　'+run.startingBoon.description);
   const effects={guide:'巡山路线',treasure:'寻找宝藏',bond:'铜印旅约',study:'自学成才',hunt:'无伤誓约',springShield:'下场护盾 +30',cache:'荆棘锁',blessing:'开场能量 +80，伤害 +20%',eliteBlessing:'精英战开场能量 +100',voucher:'商店优惠',rest:'休息处委托'};
   for(const [id,v] of Object.entries(run?.plans??{})){
@@ -252,11 +254,28 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
    }));
    show(gates);select(node.id);
   },
-  event(run,node,enter){
-   if(!active)return;
+  event(run,node,state,enter){
    const key='event/'+node.id;
-   if(host){send({kind:'sync',key,value:node.eventId});enter();}
-   else barrier(key,id=>{node.eventId=id;enter();});
+   waiting('等待双方进入事件');
+   if(host){
+    barrier(key+'/excluded',excluded=>{
+     run.beginEvent(state,excluded);
+     send({kind:'sync',key,value:node.eventId});
+     enter();
+    });
+   }else{
+    const context={run,node,state:{...state,gold:run.gold}};
+    const unavailable=RUN_EVENTS.filter(e=>e.available&&!e.available(context)).map(e=>e.id);
+    send({kind:'sync',key:key+'/excluded',value:unavailable});
+    barrier(key,id=>{node.eventId=id;run.beginEvent(state);enter();});
+   }
+  },
+  finishDelivery(node,ambush,done){
+   // Both players can choose freely. One accepted delivery can start one shared fight.
+   const key='delivery/'+node.id;
+   waiting('等待队友完成渡夫的交易');
+   send({kind:'sync',key,value:ambush});
+   barrier(key,other=>done(ambush||other));
   },
   prepare(node,start){
    if(!active)return start();

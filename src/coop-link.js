@@ -45,7 +45,7 @@ export function openLink({code,onState,onData,Socket=WebSocket,address}){
   ws.onclose=()=>{
    if(closed)return;
    connected=false;
-   if(!seat)return finish('连接失败，请检查房主的局域网服务和端口 5194。');
+   if(!seat)return finish('连接失败，请检查房主的局域网服务和端口 5197。');
    onState('offline');until||=performance.now()+28000;
    if(performance.now()>until)return finish('房间连接已中断');
    retry=setTimeout(connect,800);

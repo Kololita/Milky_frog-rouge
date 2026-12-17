@@ -13,6 +13,12 @@ const make=talents=>{
  const b=new Battle();b.reset('practice',{runTalents:talents,ascension:4});b.applyEquipment({ultimate:'metal'},false);return b;
 };
 const hit=(b,options={})=>b.damageEnemy(b.enemy,10,{impactLevel:0,origin:{x:0,z:0},source:'melee',punch:true,...options});
+for(const [id,threshold] of [['workshop',60],['apprentice',30],['master',50]]){
+ const {available}=RUN_EVENTS.find(event=>event.id===id);
+ for(const ascension of [0,4])for(const gold of [threshold-1,threshold]){
+  assert.equal(available({run:{ascension,inventory:[]},state:{gold,canHinge:true,canTrim:true}}),gold>=threshold);
+ }
+}
 const random=seededRandom(744);
 assert.equal(Object.keys(RUN_TALENTS).length,33);
 for(let i=0;i<5000;i++){

@@ -332,10 +332,11 @@ export class RunProgress{
   node.encounter=chooseElite(node,previous?.encounter);
  }
  cancel(){if(this.status==='preparing'){this.status='map';this.selected=null;}}
- beginEvent(state={}){
+ beginEvent(state={},excluded=[]){
   if(this.status!=='preparing'||this.selected.type!=='event')return false;
   const visited=new Set(this.path);
   const seen=new Set(this.map.nodes.filter(node=>Object.hasOwn(node,'eventId')&&visited.has(node.id)).map(node=>eventForNode(node).id));
+  for(const id of excluded)seen.add(id);
   this.selected.eventId=eventForNode(this.selected,seen,{run:this,state:{...state,gold:this.gold}}).id;
   this.eventResult=null;this.status='event';return true;
  }

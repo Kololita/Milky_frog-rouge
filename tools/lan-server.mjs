@@ -19,7 +19,7 @@ function permitted(req){
   allowsPeer(req.socket,networks(),rooms.size>0);
 }
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.glb':'model/gltf-binary','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.gz':'application/gzip','.ogg':'audio/ogg','.svg':'image/svg+xml','.json':'application/json','.gif':'image/gif'};
-let port=process.send&&process.argv.includes('--verify')?0:5194;
+let port=process.send&&process.argv.includes('--verify')?0:5197;
 const server=createServer((req,res)=>{
  try{
   if(!permitted(req)||!['GET','HEAD'].includes(req.method))throw Error();
@@ -33,7 +33,7 @@ const server=createServer((req,res)=>{
 const sockets=new WebSocketServer({server,path:'/coop',maxPayload:128*1024,verifyClient:({req,origin})=>{
  const ip=req.socket.remoteAddress,host=req.headers.host;
  return permitted(req)&&
-  (origin==='http://'+host||local(ip)&&origin==='http://127.0.0.1:5195');
+  (origin==='http://'+host||local(ip)&&origin==='http://127.0.0.1:5198');
 }});
 const send=(ws,msg)=>{if(ws?.readyState===1)ws.send(JSON.stringify(msg));};
 function end(room,reason){

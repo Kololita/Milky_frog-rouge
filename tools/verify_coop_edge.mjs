@@ -1,6 +1,6 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5195 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5198 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-proxy-server']});
@@ -16,9 +16,9 @@ async function boot(i){
  });
  await page.route('**/src/main.js*',async route=>{
  const response=await route.fetch(),body=await response.text();
- await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,run:runGame.run});'});
+ await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5195/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5198/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -75,8 +75,32 @@ try{
   await p.locator('#run-event-dialog .run-event-options button').nth(i).click();
   await p.click('#run-event-dialog .run-event-confirm');
  });
- const plans=await both(p=>p.evaluate(()=>qa().run.plans.hunt.type));
- assert.deepEqual(plans,['elite','monster']);console.log('independent plans',plans);
+ const plans=await both(p=>p.evaluate(()=>[qa().run.talents.oath??0,qa().battle.player.potions]));
+ assert.deepEqual(plans,[[1,8],[0,6]]);console.log('independent oath',plans);
+ await both(p=>p.evaluate(async()=>{
+  const {runGame,run,jumpEvents}=qa();
+  const {resolveRunEvent}=await import('/src/run-events.js');
+  const node=run.map.nodes.find(n=>n.id===run.path.at(-1));
+  for(let i=0;i<200;i++){
+   if(resolveRunEvent({eventId:'toll',eventSeed:i},1,{health:100,capacity:8,potions:6,gold:50},[],run).ambush){node.eventSeed=i;break;}
+  }
+  run.gold=50;
+  runGame.jump({type:'event',eventIndex:jumpEvents.findIndex(e=>e.id==='toll')});
+ }));
+ await both(async(p,i)=>{
+  await p.waitForFunction(()=>qa().run.status==='event'&&!qa().coop.paused);
+  await p.evaluate(()=>qa().journey.state.interact());
+  await p.locator('#run-event-dialog .run-event-options button').nth(i).click();
+  await p.click('#run-event-dialog .run-event-confirm');
+  await p.waitForSelector('#equipment-dialog[open]',{timeout:7000});
+ });
+ const ferry=await both(p=>p.evaluate(()=>[qa().run.selected.encounter,qa().run.gold,qa().run.eventPotionCapacity??0]));
+ assert.equal(ferry[0][0],ferry[1][0]);assert.deepEqual(ferry.map(x=>x[2]),[1,0]);
+ console.log('shared delivery fight, individual outcomes',ferry);
+ await both(p=>p.click('#equipment-start'));
+ await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer&&!qa().coop.paused));
+ await a.evaluate(()=>{for(const e of qa().battle.enemies){e.health=0;e.state='dead';}});
+ await both(p=>p.waitForFunction(()=>qa().run.status!=='battle'));
  for(const encounter of ['stonekeeper','cinderWarden','scythemoth','samurai']){
   await both(p=>p.evaluate(encounter=>{
    const {battle,runGame}=qa();battle.player.health=battle.maxHealth;
