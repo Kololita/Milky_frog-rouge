@@ -372,7 +372,7 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     showcase.showModal();
     request=win.requestAnimationFrame(render);
   }
-  return {reveal,editLook};
+  return {reveal,editLook,teamLook:()=>saved()};
 }
 
 function drawReveal(ctx,time,glow,reduce,accent,progress){

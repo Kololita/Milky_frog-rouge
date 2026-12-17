@@ -28,7 +28,7 @@ function advanceProjectile(battle,shot,dt,pose){
  if(step<=1e-8)return;
  const x=shot.x,z=shot.z,dx=Math.sin(shot.heading)*step,dz=Math.cos(shot.heading)*step;
  const volume={yMin:shot.height-shot.radius,yMax:shot.height+shot.radius};
- let hitAt=Infinity,target=null,reflect=false;
+ let hitAt=Infinity,target=null,reflect=false,remoteHit=false;
  if(shot.reflected){
   for(const enemy of battle.enemies){
    if(enemy.field&&enemy.field.brokenAt==null&&entryTime(shot,dx,dz,enemy,1.6)!==Infinity){
@@ -44,6 +44,17 @@ function advanceProjectile(battle,shot,dt,pose){
    reflect=hitAt!==Infinity;
   }
   if(!reflect&&overlapsHeight(volume,pose,PLAYER_STATS.bodyHeight))hitAt=entryTime(shot,dx,dz,pose,PLAYER_STATS.radius);
+  if(battle.coop){
+   const remote=battle.coop.peer;
+   if(battle.player.health<=0){hitAt=Infinity;reflect=false;}
+   if(remote?.hp>0){
+    const shield=remote.wind&&!shot.move.unblockable;
+    if(overlapsHeight(volume,remote,shield?FISTWIND_STATS.fieldHeight:PLAYER_STATS.bodyHeight)){
+     const entry=entryTime(shot,dx,dz,remote,shield?FISTWIND_STATS.fieldRadius:PLAYER_STATS.radius);
+     if(entry<hitAt){remoteHit=true;hitAt=entry;reflect=shield;}
+    }
+   }
+  }
  }
  const fraction=Math.min(1,hitAt);
  shot.x+=dx*fraction;shot.z+=dz*fraction;shot.travel+=step*fraction;
@@ -63,7 +74,8 @@ function advanceProjectile(battle,shot,dt,pose){
  }else{
   const hit={...shot.move,reach:shot.radius+.002,halfAngle:Math.PI,heightMin:-shot.radius,heightMax:shot.radius};
   const lag=Math.max(0,dt-step*fraction/shot.speed)/(battle.worldTimeScale||1);
-  battle.withEnemy(shot.owner,()=>battle.strikePlayer(pose,hit,lag,origin));
+  if(remoteHit)battle.coop.strike(shot.owner,hit,origin,true);
+  else battle.withEnemy(shot.owner,()=>battle.strikePlayer(pose,hit,lag,origin));
  }
  shot.spent=true;
 }

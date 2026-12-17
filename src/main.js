@@ -1,3 +1,5 @@
+import {createCoop} from './coop-ui.js';
+import {createCompanion} from './coop-avatar.js';
 import {stoneFissureSpan} from './stone-terrace.js';
 import {createRankControls} from './ascension-ui.js';
 import {createGameAudio} from './game-audio.js';
@@ -364,7 +366,7 @@ const settings=createSettings(document,window,{
     resumeMenuTimers();
   },
 });
-let runGame;
+let runGame,coop,companion;
 const ranks=createRankControls(document,settings,rank=>{
   battle.ascension=rank;
   battle.player.potions=battle.potionCapacity;
@@ -395,6 +397,7 @@ createDeveloperSettings(document,window,{onApply(){
   }
 }});
 function showHome(){
+  if(coop?.active){coop.close();return;}
   tutorial?.stop();
   if(!homeScreen)return;
   closeStage();runGame?.abandon();restSite.close();document.getElementById('app').classList.remove('on-map','on-rest');
@@ -460,7 +463,19 @@ const runSave=createRunSaveStore({
   setItem:(key,value)=>(window.naiwaSettings??window.localStorage).setItem(key,value),
 });
 function reportSaveError(){window.alert('无法保存远征进度，请检查本地存储是否可用。');}
+coop=createCoop({
+ battle,readPose:battlePose,avatar:()=>companion,
+ profile:()=>({run:runGame?.run,name:settings.values.nickname||'奶蛙',look:wardrobe?.teamLook()}),
+ animation:()=>({action:Object.keys(actions).find(id=>actions[id]===currentAction),clip:currentAction?.time,y:modelPivot.position.y,yaw:modelPivot.rotation.y}),
+ clear:clearInput,
+ launch(seed){
+  homeScreen.hidden=true;runStart.open(seed);
+  document.getElementById('developer-jump-go').disabled=true;
+  document.getElementById('developer-equipment-get').disabled=true;
+ },
+});
 runGame=createRunUI(document,{
+  coop,
   preferredRank:()=>settings.values.ascension,
   saveStore:runSave,
   getAssembly:()=>equipmentMenu.assembly,
@@ -488,7 +503,10 @@ runGame=createRunUI(document,{
   },
   stage:showStage,
   onMap(){closeStage();restSite.close();document.getElementById('app').classList.remove('on-home');document.getElementById('app').classList.remove('on-rest');clearCombatEffects();targetLock.clear();inPractice=false;if(homeScreen)homeScreen.hidden=true;document.getElementById('app').classList.add('on-map');},
-  prepare(node,start,cancel){equipmentMenu.open({beforeBattle:true,onStart:start,onCancel:cancel});},
+  prepare(node,start,cancel){
+   const open=()=>equipmentMenu.open({beforeBattle:true,onStart:()=>coop?.active?coop.prepare(node,start):start(),onCancel:coop?.active?()=>queueMicrotask(open):cancel});
+   open();
+  },
   startBattle(node,opening={energy:0,enemyHealthFactor:1}){
    const health=battle.player.health,potions=battle.player.potions;
    enterArena(node.encounter,{run:true,floor:node.layer+1});
@@ -498,8 +516,10 @@ runGame=createRunUI(document,{
    battle.startTalentEncounter();
    if(opening.openingDamage)battle.applyPlayerStatus(opening.openingDamage);
    if(opening.enemyHealthFactor!==1)for(const enemy of battle.enemies)enemy.health=enemy.maxHealth=Math.round(enemy.maxHealth*opening.enemyHealthFactor*100)/100;
+   coop?.fight(node,player);
   },
   showAftermath(node,state,resumed){
+   if(coop?.active)coop.retire();
    if(resumed){
     const health=battle.player.health,potions=battle.player.potions;
     enterArena(node.encounter,{run:true,floor:node.layer+1});
@@ -572,10 +592,10 @@ const runStart=createRunStartUI(document,{
    wardrobe.reveal(options.ultimate,next,document.getElementById('run-class-detail-title').textContent);
   },
   start(seed,setup){
-    if(!loaded||runSave.read()){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
-    runGame.start(seed,{...setup,ascension:settings.values.ascension});
+    if(!loaded||(!coop?.active&&runSave.read())){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
+    runGame.start(seed,{...setup,ascension:coop?.active?coop.rank:settings.values.ascension});
   },
-  back:seed=>openRunStart(seed),
+  back:seed=>coop?.active?coop.close():openRunStart(seed),
 });
 function openRunStart(seed){
   if(!runStart)return;
@@ -757,6 +777,7 @@ function controlKeyUp(event) {
   if (dodgeKeys && loaded) requestDodge(dodgeKeys);
 }
 function dispatchBinding(event,down,physical) {
+  if(coop?.paused||coop?.active&&physical==='Home'||coop?.fighting&&battle.player.health<=0)return;
   if(journey?.state){
     const modal=document.querySelector('dialog[open]');
     if(settings.opened||equipmentMenu.opened)return;
@@ -775,7 +796,7 @@ function dispatchBinding(event,down,physical) {
     const mirror=nearestMirror(battle.enemy,player.position);
     if(mirror){
       if(!event.repeat){
-        turnMirror(battle.enemy,mirror);
+        if(battle.coop)battle.coop.mirror(battle.enemy,mirror);else turnMirror(battle.enemy,mirror);
         if(battle.enemy.field.solved){
           gameAudio.sound('thunder',.55,1.24);
           gameAudio.sound('shatter',.56,1.35);
@@ -818,6 +839,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) clear
 canvas.addEventListener('contextmenu', event => event.preventDefault());
 canvas.addEventListener('auxclick', event => {if(event.button===1)event.preventDefault();});
 function controlMouseDown(event) {
+  if(coop?.paused)return;
   if(settings.opened||equipmentMenu.opened||runGame?.run?.aftermath)return;
   if(battle.earthRoll||battle.earthExit||(battle.electricChain&&event.button!==0)){event.preventDefault();return;}
   exitActiveLaugh();
@@ -849,7 +871,7 @@ window.addEventListener('pointercancel', () => {
   if(!attackInputsHeld.size&&battle.counterCharge)cancelHeldCounterCharge();
   blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});
  });
-function combatPointerActive(){return inPractice&&!settings.opened&&!equipmentMenu.opened&&!restSite.opened&&battle.player.health>0&&(!runGame?.run||runGame.run.status==='battle'&&!runGame.run.aftermath)&&!document.querySelector?.('dialog[open]');}
+function combatPointerActive(){return !coop?.paused&&inPractice&&!settings.opened&&!equipmentMenu.opened&&!restSite.opened&&battle.player.health>0&&(!runGame?.run||runGame.run.status==='battle'&&!runGame.run.aftermath)&&!document.querySelector?.('dialog[open]');}
 const POINTER_ESCAPE_RECOVERY_MS=1300;
 let pointerRetryUntil=0,pointerRetryTimer,pointerRequestInFlight=false,pointerReleasedByMenu=false;
 function cancelPointerRetry(){
@@ -1553,6 +1575,7 @@ function receiveBattleHit(event) {
   playerKnockback=new THREE.Vector3(Math.sin(event.heading),0,Math.cos(event.heading)).multiplyScalar(event.knockback*12);
 }
 function updateBattle(dt) {
+  if(battle.coop?.finished)return [];
   if(runGame?.run?.aftermath){
     battle.time+=dt;battle.enemyTime+=dt;
     for(const enemy of battle.enemies)enemy.elapsed+=dt;
@@ -1583,13 +1606,14 @@ function updateBattle(dt) {
   }
   if(arenaView.stonePlatform.visible&&battle.enemy.alive)arenaView.stonePlatform.userData.checkSurges(battle,pose);
   const events=battle.takeEvents();
+  battle.coop?.step(events);
   gameAudio.combat(events);
   for(const event of events) {
     if(arenaView.stonePlatform.visible&&(event.type==='terrainFissure'||event.type==='stoneUpheaval'))arenaView.stonePlatform.userData.surge(event);
     if(event.type==='stoneUpheaval'&&arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.upheaval.trigger(event);
     if(event.type==='terrainFissure'&&arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.openFault(event);
     if((event.type==='mantisCrash'||event.type==='elementalUltimateStarted'&&event.id==='metal')&&settings.values.shake)impactFeedback.trigger();
-    if(event.type==='earthRollEnded'){
+    if(event.type==='earthRollEnded'&&battle.earthExit){
       const {vx,vz}=battle.earthExit;
       if(Math.hypot(vx,vz)>.05){heading=Math.atan2(vx,vz);player.rotation.y=heading;}
       switchAction('DodgeBackflip',true);
@@ -1700,6 +1724,7 @@ async function loadPlayer() {
     throwGrip=createThrowGrip(asset.model,player);
     journey=createJourneyStage(document.getElementById('app'),asset);
     await journey.ready;
+    if(coop)companion=createCompanion(scene,asset,bounds);
     professionAppearance=createProfessionAppearance(asset.model,bounds);
     playerEffects.bind({
       model:asset.model,pivot:modelPivot,actions,rightHand,
@@ -1824,6 +1849,7 @@ async function loadPlayer() {
     showStartupProgress(100,'加载完成');
     wardrobe=createWardrobe(document,window,renderer,asset.model,professionAppearance,gameAudio.playerSound,applyFace,settings);
     loaded = true;
+    coop?.ready();
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
     const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;
     if(practiceButton){practiceButton.disabled=false;practiceButton.textContent='练习场';}
@@ -1868,6 +1894,7 @@ let previousTime = performance.now();
 let nextFrameAt=previousTime;
 renderer.setAnimationLoop(time => {
   profile?.raf(time);
+  if(loaded)coop?.tick(time);
   if(loaded)gameAudio.frame(battle,inPractice,runGame?.run,journey?.state?.type,settings.opened,equipmentMenu.opened);
   if(loaded&&!inPractice&&arenaPixels.scale!==1){
     arenaPixels.reset();resize(settings.values);
@@ -1880,7 +1907,7 @@ renderer.setAnimationLoop(time => {
     }
   }
   if(equipmentMenu.opened&&tutorial.active)tutorial.update(tutorialState(),[],battle);
-  if(settings.opened||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
+  if(coop?.paused||settings.opened&&!coop?.fighting||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
   if(journey?.state){
     const step=document.hidden||document.querySelector('dialog[open]')?0:Math.max(0,(time-previousTime)/1000);
     previousTime=nextFrameAt=time;
@@ -2012,6 +2039,7 @@ renderer.setAnimationLoop(time => {
   profile?.mark('combatMs', performance.now() - combatStart);
   orbit.distance=advanceZoom(orbit.distance,targetDistance,dt);
   updateCamera(dt);
+  coop?.draw(dt);
   victoryScene.update(player.position);
   playerEffects.updateSkills(battle,camera,battleEvents,activeGesture,currentAction,!activeGesture&&!activeDodge&&!activeJump,dt);
   battleHUD.updateTarget(battle,camera,settings.values.ui!=='none');

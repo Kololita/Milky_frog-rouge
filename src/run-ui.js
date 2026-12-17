@@ -22,7 +22,7 @@ const SHOP_SERVICES=[
 ];
 const MAP_PREVIEW_STATES=new Set(['event','rest','shop','reward','startingReward']);
 const CHEST_REVEAL_DELAY_MS=1000;
-export function createRunUI(doc,{preferredRank=()=>4,eventState=()=>({}),applyEvent=()=>{},onNew=()=>{},stage, onMap=()=>{},prepare=()=>{},startBattle=()=>{},showAftermath=()=>{},animateReward=()=>{},enterRest=()=>{},award=()=>{},awardTalent=()=>{},onPotionPurchased=()=>{},openInventory=()=>{},openSettings=()=>{},openArtisan=()=>false,eventWorkshop,eventReforge,shopWorkshop,onExit=()=>{},saveStore,getAssembly=()=>({}),onSaveError=()=>{}}={}){
+export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),applyEvent=()=>{},onNew=()=>{},stage, onMap=()=>{},prepare=()=>{},startBattle=()=>{},showAftermath=()=>{},animateReward=()=>{},enterRest=()=>{},award=()=>{},awardTalent=()=>{},onPotionPurchased=()=>{},openInventory=()=>{},openSettings=()=>{},openArtisan=()=>false,eventWorkshop,eventReforge,shopWorkshop,onExit=()=>{},saveStore,getAssembly=()=>({}),onSaveError=()=>{}}={}){
  const screen=doc.getElementById?.('run-screen');if(!screen)return null;
  const canvas=doc.getElementById('run-map-canvas'),scroll=doc.getElementById('run-map-scroll'),result=doc.getElementById('run-result');let run=null;
  const mapTools=createMapTools(doc,scroll,canvas,doc.getElementById('run-map-tools'));
@@ -74,7 +74,7 @@ export function createRunUI(doc,{preferredRank=()=>4,eventState=()=>({}),applyEv
  });
  let practiceRun=false,battleEntryPlayer;
  function saveProgress(){
-  if(!run||practiceRun||!saveStore)return true;
+  if(coop?.active||!run||practiceRun||!saveStore)return true;
   if(['lost','won'].includes(run.status))return saveStore.clear();
   const savedRun=run.snapshot();
   if(run.status==='battle'){
@@ -232,7 +232,7 @@ export function createRunUI(doc,{preferredRank=()=>4,eventState=()=>({}),applyEv
    detachMini();
    rewardAt=Infinity;rewardSelection=null;selectedReward=null;
    loot.close();
-   if(node&&!run.pendingTalentChoice)travel(node);
+   if(node&&!run.pendingTalentChoice){if(coop?.active)map();travel(node);}
    else map();
   };
   if(run.aftermath.stage==='claimed')leave();
@@ -345,7 +345,12 @@ export function createRunUI(doc,{preferredRank=()=>4,eventState=()=>({}),applyEv
   mapTools.mount(MAP_LAYOUT.width,run.map.height);
   updateToolbar();
  }
- function travel(node){
+ function travel(node,committed=false){
+  if(coop?.active&&!committed){
+   if(!run||run.aftermath)return;
+   if(!atGates())map();
+   coop.vote(run,node,selected=>travel(selected,true));return;
+  }
   if(!run||run.aftermath||!run.select(node.id))return;
   closeMapPreview(false);detachMini();screen.hidden=true;onMap();mountToolbar(toolbarHome);
   enterNode(run.selected);
@@ -353,7 +358,7 @@ export function createRunUI(doc,{preferredRank=()=>4,eventState=()=>({}),applyEv
  function enterNode(node){
   if(['shop','event','rest'].includes(node.type)){
    if(run.status==='preparing'){
-    if(node.type==='event')run.beginEvent(eventState());
+    if(node.type==='event'){run.beginEvent(eventState());coop?.event(run,node,()=>enterNode(node));if(coop?.active)return;}
     else if(node.type==='shop')run.beginShop();
     else run.beginRest();
    }
@@ -604,8 +609,9 @@ export function createRunUI(doc,{preferredRank=()=>4,eventState=()=>({}),applyEv
  tick(battle){
   if(run?.aftermath&&performance.now()>=rewardAt)revealRewards();
   if(run?.status!=='battle')return;
+  if(coop?.active&&!battle.coop?.finished)return;
   // Only a paired throw needs its landing. Aftermath resets all ultimate poses.
-  if(battle.player.health>0&&(!battle.allDefeated||battle.backThrow))return;
+  if(!battle.coop&&battle.player.health>0&&(!battle.allDefeated||battle.backThrow))return;
   const won=battle.player.health>0;
   const healthDamaged=battle.tookEnemyHealthDamage;
   run.finish(won,battle.enemies?.length??1,{healthDamaged,aftermath:won,artisan:Boolean(battle.passives?.artisan&&!healthDamaged)});

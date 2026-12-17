@@ -32,7 +32,7 @@ function beginMove(battle,index,repeated=false,thresholdTriggered=false,pose=nul
    groundTarget:{x:target.x,z:target.z,height:0,heading:e.heading}
   });
  }
- e.bladeFrame=0;e.bladeDone=false;
+ e.bladeFrame=0;e.bladeDone=false;e.remoteBladeFrame=0;e.coopBlade=null;
  e.recoveryStrikeResolved=false;e.recoveryTarget=null;e.repeatQueued=null;e.repeatRemaining=!repeated&&e.move.repeatBelowRatio&&e.health<=e.maxHealth*e.move.repeatBelowRatio?1:0;
  const tempo=e.powered===false?1.5:1;
  e.swingDuration=move.swing*tempo;
@@ -107,7 +107,7 @@ export function updateMonster(battle,dt,pose){
   const startsLunge=e.move.lunge>0&&e.elapsed>=e.telegraph&&e.elapsed-dt<e.telegraph;
   if(e.move.groundTarget)e.turnVelocity=0;
   else if(startsLunge){
-   if(stats.snapLungeHeading!==false)faceEnemy(e,pose);
+   if(!battle.coop&&stats.snapLungeHeading!==false)faceEnemy(e,pose);
    else {steerEnemy(e,pose,trackDt,e.windupTurnRate);e.turnVelocity=0;}
    if(e.move.leap)e.leapDistance=Math.min(e.move.lunge,Math.max(0,Math.hypot(pose.x-e.x,pose.z-e.z)-e.move.leap.landingGap));
   }
@@ -135,11 +135,20 @@ export function updateMonster(battle,dt,pose){
    if(!battle.canEnemyAttack||battle.canEnemyAttack(e,e.move))battle.strikePlayer(pose,e.move);
   }
   if(e.move.motion==='fold'&&!e.hitResolved&&e.elapsed>=e.hitAt-1e-9&&groundFold(battle,e))return;
+  if(battle.coop&&e.move.bladeSweep&&e.elapsed>=e.hitAt-1e-9&&e.coopBlade!==e.move){
+   const remote=battle.coop.peer;
+   const blade={...e,bladeFrame:e.remoteBladeFrame};
+   const contact=remote?.hp>0&&bladeContact(battle,blade,remote,dt,startX,startZ)!==null;
+   e.remoteBladeFrame=blade.bladeFrame;
+   if(contact){
+    e.coopBlade=e.move;battle.coop.strike(e,e.move,e,true);
+   }
+  }
   if(e.move.bladeSweep&&!e.bladeDone&&e.elapsed>=e.hitAt-1e-9){
-   const at=bladeContact(battle,e,pose,dt,startX,startZ);
+   const at=bladeContact(battle,e,battle.coop?.local??pose,dt,startX,startZ);
    if(at!==null){
     e.bladeDone=true;
-    battle.strikePlayer(pose,e.move,(e.elapsed-at)/(battle.worldTimeScale||1),e,true);
+    battle.strikePlayer(battle.coop?.local??pose,e.move,(e.elapsed-at)/(battle.worldTimeScale||1),e,true);
     if(e.state!=='windup')return;
    }
   }

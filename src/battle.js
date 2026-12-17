@@ -278,17 +278,21 @@ export class Battle {
     this.elementalUltimate=null;return true;
   }
   rootedEnemy(enemy){
+    if(this.coop?.peer?.root===enemy.id)return true;
     const effect=this.elementalUltimate;
     return effect?.id==='wood'&&effect.target===enemy&&this.time<=effect.until+1e-9;
   }
   rainAt(point,now=this.time){
+    const other=this.coop?.rain;
+    if(other&&Math.hypot(point.x-other.x,point.z-other.z)<=other.stats.radius)return other;
     const rain=this.elementalUltimate;
     return rain?.id==='rain'&&now>=rain.start-1e-9&&now<=rain.until+1e-9&&
       Math.hypot(point.x-rain.x,point.z-rain.z)<=rain.stats.radius+1e-9?rain:null;
   }
   quenchRain(pose){
-    const rain=this.activeElementalUltimate();
-    if(rain?.id!=='rain')return;
+    const local=this.activeElementalUltimate();
+    const rain=local?.id==='rain'?local:this.coop?.rain;
+    if(!rain)return;
     if(this.rainAt(pose)&&this.player.effects.has('burn')){
       this.player.effects.remove('burn');this.emit('statusRemoved',{status:'burn'});
     }
@@ -306,9 +310,10 @@ export class Battle {
     return effect?.id==='rain'?{x:effect.x,z:effect.z,radius:effect.stats.radius,
       until:this.enemyTime+(effect.until-this.time)*(this.worldTimeScale??1)}:null;
   }
-  enemyAttackRate(enemy){return this.rootedEnemy(enemy)?1-this.elementalUltimate.stats.slow:1;}
+  enemyAttackRate(enemy){return this.rootedEnemy(enemy)?1-ELEMENTAL_ULTIMATES.wood.slow:1;}
   enemyMovementRate(enemy){
     if(this.rootedEnemy(enemy))return 0;
+    if(this.coop?.peer?.chain?.includes(enemy.id))return 1-ELEMENTAL_ULTIMATES.electric.slow;
     const chain=this.electricChain;
     return 1-(chain?.links.includes(enemy)?chain.stats.slow:this.rainAt(enemy)?.stats.slow??0);
   }
@@ -448,6 +453,7 @@ export class Battle {
   beginRage(){return this.beginUltimate();}
   stunEnemy(enemy,duration){
     if(enemy.field||!enemy.alive)return;
+    this.coop?.notify('stun',enemy,{duration});
     if(enemy.state==='transition'&&!enemy.transitionHit)enemy.pendingPhase=enemy.transitionTo;
     if(enemy.state==='rising'){
       enemy.throwVisual=null;
@@ -522,7 +528,7 @@ export class Battle {
         p.health=roundDamage(Math.min(this.maxHealth,p.health+drained));
       }else if(effect.id==='rain'){
         const damageType=COMBAT_DAMAGE_TYPES.rain,damage=this.playerDamage(stats.multiplier,damageType);
-        for(const enemy of this.enemies)if(enemy.damageable&&this.rainAt(enemy))
+        for(const enemy of this.enemies)if(enemy.damageable&&Math.hypot(enemy.x-effect.x,enemy.z-effect.z)<=stats.radius)
           this.damageEnemy(enemy,damage,{...damageType,label:stats.name,impactLevel:0,origin:effect,source:'ultimate'});
       }else if(effect.id==='thunder'&&target.alive){
         const multiplier=stats.multipliers[effect.strikes++];
@@ -692,11 +698,14 @@ export class Battle {
     const level=origin?.ignoreImpactResistance?impactLevel:effectiveImpactLevel(enemy,impactLevel),impact=IMPACT_LEVELS[level];
     const impacted=this.impactEnemy(impactLevel,origin,source,enemy);
     this.emit(credited?'enemyHit':'environmentDamage',{enemy,damage,source,ultimateId:source==='ultimate'?this.elementalUltimate?.id:undefined,attackName,label,delivery,element,components,impactLevel:level,dazed:impacted&&Boolean(impact.daze),dazeDuration:impact.daze??0,x:enemy.x,z:enemy.z,strong:strong&&level>=2});
-    if(before>0&&!enemy.health){
+    const replica=this.coop&&!this.coop.host;
+    if(source!=='environment'&&damage>0&&before>0)this.coop?.hit(enemy,damage,impactLevel,origin,source);
+    if(!replica&&before>0&&!enemy.health){
       if(!this.backThrow||enemy!==this.backThrow.target){enemy.state='dead';enemy.elapsed=0;}
       enemy.dazeUntil=0;enemy.knockX=0;enemy.knockZ=0;this.defeated++;this.emit('enemyDefeated');
-    }else if(enemy.health>0)enemy.onDamaged(this,source);
+    }else if(!replica&&enemy.health>0)enemy.onDamaged(this,source);
     const dealt=roundDamage(before-enemy.health);
+    if(replica)enemy.health=before;
     if(credited&&dealt>0&&this.passives?.cinderFeed){
       const fireDamage=components.filter(part=>part.element==='fire').reduce((sum,part)=>sum+part.damage,0);
       const gain=Math.min(ENERGY_STATS.max-this.player.energy,fireDamage*GEAR.cinderEnergy*Math.min(1,dealt/damage));
@@ -724,11 +733,12 @@ export class Battle {
     this.backThrow={target:e,elapsed:0,origin:{x:pose.x,z:pose.z},targetOrigin:{x:e.x,z:e.z},heading:e.heading,targetScale:e.stats.visualScale??1,carryProfile:this.professionId==='rain'?RAIN_BACK_THROW_CARRY:undefined};
     e.state='thrown';e.elapsed=0;e.sequence=null;e.move=null;e.moving=false;e.superArmor=false;e.knockX=0;e.knockZ=0;e.dazeUntil=0;e.turnVelocity=0;
     this.backThrow.sample=sampleBackThrow(this.backThrow,0);e.throwVisual=this.backThrow.sample.enemy;
+    this.coop?.notify('grab',e);
     this.emit('backThrowStarted');return true;
   }
   cancelBackThrow() {
     if(!this.backThrow)return;
-    const e=this.backThrow.target;this.backThrow=null;e.throwVisual=null;e.knockX=0;e.knockZ=0;
+    const e=this.backThrow.target;this.coop?.notify('release',e);this.backThrow=null;e.throwVisual=null;e.knockX=0;e.knockZ=0;
     e.state=e.health>0?'idle':'dead';e.elapsed=0;
   }
   updateBackThrow(dt) {
@@ -746,6 +756,7 @@ export class Battle {
       e.downUntil=start+total*.75;e.riseUntil=start+total;e.riseDuration=total*.25;
     }
     if(t.sample.hero.landed){
+      this.coop?.notify('release',e,{down:e.downUntil-this.enemyTime,rise:e.riseUntil-this.enemyTime,duration:e.riseDuration});
       this.backThrow=null;
       if(e.health<=0){e.state='dead';e.elapsed=0;e.throwVisual=null;}
       this.emit('backThrowCompleted');
@@ -810,12 +821,17 @@ export class Battle {
     if(enemy.elapsed<stance.parryStart-1e-9||enemy.elapsed>stance.parryEnd+1e-9)return false;
     if(!inAttackArea(enemy,enemy.heading,pose,contact?Infinity:stance.reach,stance.halfAngle))return false;
     if(!contact&&(attack.radial||!overlapsHeight(attackHeight(enemy,stance),pose,PLAYER_STATS.bodyHeight)))return false;
-    enemy.counterPending=stance.counterIndex;enemy.counterTargetHeading=Math.atan2(pose.x-enemy.x,pose.z-enemy.z);enemy.parryFeedbackStart=this.enemyTime;enemy.parryFeedbackDuration=stance.feedbackDuration;enemy.parryGlowUntil=this.enemyTime+stance.feedbackDuration;
-    enemy.state='recover';enemy.elapsed=0;enemy.recovery=stance.counterDelay;enemy.linkRecovery=false;
+    this.setEnemyCounter(enemy,pose);
+    this.coop?.notify('enemyParry',enemy,{pose:{x:pose.x,z:pose.z}});
     const armored=this.hasSuperArmor();if(!armored)this.cancelAttack();
     this.emit('enemyParry',{enemy,x:enemy.x,z:enemy.z});
     this.emit('playerHit',{damage:0,armored,stun:stance.recoil,knockback:.08,x:pose.x,z:pose.z,heading:enemy.heading});
     return true;
+  }
+  setEnemyCounter(enemy,pose){
+    const stance=enemy.move;
+    enemy.counterPending=stance.counterIndex;enemy.counterTargetHeading=Math.atan2(pose.x-enemy.x,pose.z-enemy.z);enemy.parryFeedbackStart=this.enemyTime;enemy.parryFeedbackDuration=stance.feedbackDuration;enemy.parryGlowUntil=this.enemyTime+stance.feedbackDuration;
+    enemy.state='recover';enemy.elapsed=0;enemy.recovery=stance.counterDelay;enemy.linkRecovery=false;
   }
   get chargedOrbElement(){return this.profession?.orbElement??COMBAT_DAMAGE_TYPES.chargedOrb.element;}
   launchWave(pose){
@@ -854,6 +870,10 @@ export class Battle {
   }
   strikePlayer(pose,attack=this.enemyStats,impactLag=0,origin=this.enemy,bladeContact=false) {
     if(!isDamagingMove(attack))return;
+    if(this.coop?.ai&&!bladeContact){
+      this.coop.strike(this.enemy,attack,origin);
+      pose=this.coop.local;
+    }
     const p=this.player,e=this.enemy;
     const hitTime=this.time-Math.max(0,impactLag);
     const damageType=damageTypeOf(attack),fire=damageType.element==='fire';
@@ -921,7 +941,7 @@ export class Battle {
         if(perfect&&this.passives?.mirrorReturn&&p.health>0)p.shield+=GEAR.mirrorShield;
         if(perfect&&this.runTalents?.parryStrike)this.talentParryUntil=hitTime+5;
         const counterReady=damageType.delivery==='melee'&&(perfect||(this.ascension<2&&tier.name!=='late'));
-        if(counterReady){p.counterReady=true;p.counterUntil=hitTime+GUARD_STATS.counterDuration+(this.passives?.goldDuration??0);if(perfect)this.impactEnemy(1,pose,'parry');}
+        if(counterReady){p.counterReady=true;p.counterUntil=hitTime+GUARD_STATS.counterDuration+(this.passives?.goldDuration??0);if(perfect){this.coop?.notify('parry',e);this.impactEnemy(1,pose,'parry');}}
         const pushX=pose.x-origin.x,pushZ=pose.z-origin.z;
         const heading=Math.hypot(pushX,pushZ)>1e-6?Math.atan2(pushX,pushZ):origin.heading;
         this.emit('blocked',{...damageType,damage:chipDamage,grade:tier.name,label:tier.label,counterReady,guardToken,guardCost:poseCost,poseDamage,poseMultiplier:tier.poseMultiplier,guardSpent:roundDamage(Math.max(0,before-p.guard)),x:pose.x,z:pose.z,impactLevel:attack.impactLevel??0,heading});
@@ -960,7 +980,7 @@ export class Battle {
     // Paired animations may suspend AI updates; timed effects still use world time.
     for(const actor of this.enemies){
       actor.effects.update(this.enemyTime);
-      if(this.ascension===5&&this.player.health>0)regenerateEnemy(actor,this.enemyTime,worldDt);
+      if(this.ascension===5&&(this.coop?this.coop.host:this.player.health>0))regenerateEnemy(actor,this.enemyTime,worldDt);
     }
     this.quenchRain(pose);
     updateCooling(this,pose);
@@ -979,7 +999,9 @@ export class Battle {
     this.expireCounter();
     const p=this.player,e=this.enemy;
     if(p.health>0&&p.pose<=0&&!this.breakLaugh)this.beginBreakLaugh();
-    if(!p.health) {
+    if(!p.health&&this.coop){
+      this.waves=[];this.clearUltimates();this.breakLaugh=null;this.cancelAbsorption();this.clearCounter();
+    }else if(!p.health) {
       this.waves=[];this.enemyProjectiles=[];
       p.energy=0;p.rageUntil=0;this.breakLaugh=null;this.elementalUltimate=null;this.earthExit=null;this.cancelAbsorption();this.clearCounter();
       p.deadTime+=dt;
@@ -987,7 +1009,7 @@ export class Battle {
       if(p.deadTime>=PLAYER_STATS.respawn){this.reset();this.emit('playerRespawned');}
       return;
     }
-    this.updateWaves(dt);updateEnemyProjectiles(this,worldDt,pose);
+    this.updateWaves(dt);if(!this.coop||this.coop.host)updateEnemyProjectiles(this,worldDt,pose);
     this.creditAbsorption();
     if(this.absorption&&this.time>=this.absorption.start+ENERGY_STATS.duration-1e-9) {
       const before=p.health;
@@ -1009,7 +1031,12 @@ export class Battle {
     const lightningPending=this.elementalUltimate?.id==='thunder';
     if(lightningPending)this.updateElementalUltimate(pose);
     const paired=this.backThrow;this.updateBackThrow(dt);
-    this.updateGroupAggro(pose);
+    if(this.coop&&!this.coop.host){
+      if(!lightningPending)this.updateElementalUltimate(pose);
+      updateEnemyAuras(this,pose);
+      return;
+    }
+    this.updateGroupAggro(this.coop&&!p.health?this.coop.peer??pose:pose);
     for(const enemy of this.enemies){
       if(paired?.target===enemy&&this.backThrow&&!this.backThrow.recoveryStarted)continue;
       if(this.enemies.length===1)this.updateEnemy(worldDt,pose);
@@ -1031,7 +1058,8 @@ export class Battle {
   updateGroupAggro(pose){
     const live=this.enemies.filter(e=>e.health>0);
     if(live.length<2){this.groupAggressor=live[0]??null;return;}
-    const distance=e=>Math.hypot(e.x-pose.x,e.z-pose.z);
+    const peer=this.coop?.peer;
+    const distance=e=>Math.min(Math.hypot(e.x-pose.x,e.z-pose.z),peer?.hp>0?Math.hypot(e.x-peer.x,e.z-peer.z):Infinity);
     const nearest=live.reduce((a,b)=>distance(a)<distance(b)?a:b);
     if(!live.includes(this.groupAggressor)){this.groupAggressor=nearest;this.groupAggroChangedAt=this.enemyTime;return;}
     const current=distance(this.groupAggressor),next=distance(nearest);
@@ -1057,8 +1085,17 @@ export class Battle {
   updateEnemy(worldDt,pose){
     const origin={x:this.enemy.x,z:this.enemy.z};
     const movementRate=walkingEnemyStates.has(this.enemy.state)?this.enemyMovementRate(this.enemy):1;
-    this.enemy.update(this,worldDt,pose);
-    if(this.enemy.groundPulses||this.enemy.move?.motion==='fold')updateGroundPulses(this,this.enemy,pose);
+    const local=pose;
+    if(this.coop){
+      if(this.enemy.remoteThrow)return;
+      if(this.enemy.state!=='windup')this.enemy.coopBlade=null;
+      pose=this.coop.target(this.enemy,worldDt);
+      if(!pose)return;
+      this.coop.local=local;this.coop.ai=true;
+    }
+    try{this.enemy.update(this,worldDt,pose);}
+    finally{if(this.coop)this.coop.ai=false;}
+    if(this.enemy.groundPulses||this.enemy.move?.motion==='fold')updateGroundPulses(this,this.enemy,local);
     if(this.enemy.field)return;
     if(this.rootedEnemy(this.enemy)){this.enemy.x=origin.x;this.enemy.z=origin.z;this.enemy.moving=false;return;}
     if(movementRate!==1){

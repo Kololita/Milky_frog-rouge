@@ -1,0 +1,182 @@
+import {turnMirror} from './mirror-circuit.js';
+import {damageCoolingValve} from './cooling.js';
+import {ELEMENTAL_ULTIMATES} from './elemental-ultimates.js';
+import {steerEnemy} from './enemy-steering.js';
+
+// Target is independent of the victim list. A windup, combo and its recovery
+// keep the original player even when the other one runs through the attack.
+export function chooseTarget(e,players,now){
+ const dist=p=>Math.hypot(p.x-e.x,p.z-e.z);
+ const a=e.aggro??={id:dist(players[0])===dist(players[1])?e.id%2:Number(dist(players[1])<dist(players[0])),since:now};
+ if(!['idle','chase','circle'].includes(e.state)||e.plannedMove?.combo||e.comboQueue?.length||e.linkRecovery||e.counterPending!=null){
+  if(players[a.id].hp>0)a.last=players[a.id];
+  return a.last??players[a.id];
+ }
+ const current=players[a.id],other=players[1-a.id];
+ const closer=dist(other)+1.35<dist(current);
+ if(!closer)a.near=null;
+ else a.near??=now;
+ const sustained=now-a.since>=2.5&&closer&&now-a.near>=.4;
+ const pressure=now-a.since>=5&&now-(a.hitAt??-Infinity)<2&&a.lastAttacker!==a.id&&dist(other)<6;
+ if(other.hp>0&&(current.hp<=0||sustained||pressure)){
+  a.id=1-a.id;a.since=now;a.near=null;a.turning=true;
+ }
+ a.last=players[a.id];return a.last;
+}
+const worldEvents=new Set(['monsterSwing','monsterMove','bossSwing','bossLightning','bossTransitionStarted','groundDischarge','mantisShock','mantisCrash','inductionPulse','terrainFissure','stoneUpheaval','fissureSpray','enemyDefeated','enemyAuraStarted','enemyProjectileReleased','eliteBreakout','coolingActivated','enemyAuraEnded']);
+const fields=('x z heading height health maxHealth attackPower state elapsed moving phase transitionDuration transitionHit transitionTo transitionStrikeAt lightningAt evadeDuration windup telegraph swingDuration hitAt hitResolved recovery linkRecovery flash dazeUntil stun actionSuperArmor move throwVisual riseUntil riseDuration downUntil backThrowImmuneUntil groundLightning groundPulses plateReady activeAura recoveryTarget recoveryStrikeResolved healthThresholdMoveCount extractStart extracting swordAnchor parryFeedbackStart parryFeedbackDuration parryGlowUntil field circuit').split(' ');
+const pick=(e,keys)=>Object.fromEntries(keys.map(k=>[k,e[k]??null]));
+// Ground attacks inherit their base move via Object.create, which JSON omits.
+function wireMove(move){
+ if(!move)return null;
+ const flat={};
+ for(const key in move)flat[key]=move[key];
+ return {...flat,windup:move.windup,recovery:move.recovery,lockLead:move.lockLead,dealsDamage:move.dealsDamage};
+}
+export function scaleCoopEnemies(enemies,otherMax){
+ for(const [i,e] of enemies.entries()){
+  // Each player's encounter modifier applies to their half of the shared pool.
+  e.health=e.maxHealth=Math.round((e.maxHealth+(otherMax?.[i]??e.maxHealth))*125)/100;
+  e.attackPower*=1.5;
+ }
+}
+const point=p=>pick(p,['x','z','height','heading','width','length','attackPower','damageMultiplier']);
+export function createCoopBattle(b,host,send,readPose){
+ let peer,sim=0,received=-1,next=0,finished=false;
+ const aiPose=()=>({...readPose(),hp:b.player.health});
+ const live=()=>[aiPose(),peer??{...aiPose(),hp:0}];
+ function snapshot(){
+  return {kind:'world',seq:++sim,time:b.enemyTime,foes:b.enemies.map(e=>({...pick(e,fields),effects:[...e.effects.entries],move:wireMove(e.move),aim:e.aggro?.id})),
+   shots:b.enemyProjectiles.map(({owner,...s})=>({...s,owner:owner.id})),valves:b.coolingValves};
+ }
+ function sync(m){
+  if(m.seq<=received||m.foes.length!==b.enemies.length)return;
+  received=m.seq;b.enemyTime=m.time;b.defeated=m.foes.filter(f=>f.health<=0).length;
+  for(const [i,f] of m.foes.entries()){
+   const e=b.enemies[i];
+   if(b.backThrow?.target===e&&f.health>0)continue;
+   const {circuit,effects,...rest}=f;
+   e.effects.entries=new Map(effects);
+   if(rest.activeAura){
+    if(e.activeAura?.until!==rest.activeAura.until)e.localAuraHit=0;
+    rest.activeAura.nextHit=e.localAuraHit??0;
+   }
+   if(rest.move&&rest.move.windup==null)rest.move.windup=rest.move.prepare+rest.move.swing;
+   if(circuit&&e.circuit)Object.assign(e.circuit,circuit);
+   if(b.coolingValves.length)e.waterZones=b.coolingValves;
+   Object.assign(e,rest);
+  }
+  b.enemyProjectiles=m.shots.map(s=>({...s,owner:b.enemies[s.owner]}));
+  m.valves.forEach((v,i)=>Object.assign(b.coolingValves[i],v));
+ }
+ function strike(e,attack,origin,forced=false){
+  send({kind:'strike',enemy:e.id,attack:wireMove(attack),origin:point(origin),forced});
+ }
+ function remoteDamage(e,m){
+  if(!e.alive||e.invulnerable||e.state==='thrown'&&!e.remoteThrow||!(m.damage>0&&Number.isFinite(m.damage)))return;
+  e.health=Math.max(0,Math.round((e.health-m.damage)*100)/100);e.flash=.16;e.lastDamageAt=b.enemyTime;
+  track(e,1);
+  if(!e.alive){
+   e.state='dead';e.elapsed=0;e.throwVisual=null;e.remoteThrow=false;b.defeated++;b.emit('enemyDefeated');
+  }else{
+   if(m.level)b.impactEnemy(m.level,m.origin,m.source,e);
+   e.onDamaged(b,m.source);
+  }
+ }
+ function track(e,who){
+  if(e.aggro){e.aggro.hitAt=b.enemyTime;e.aggro.lastAttacker=who;}
+ }
+ const api={
+  host,get peer(){return peer;},get finished(){return finished;},get otherAlive(){return (peer?.hp??1)>0;},
+  get rain(){return peer?.rain?{...peer.rain,id:'rain',stats:ELEMENTAL_ULTIMATES.rain}:null;},
+  setPeer(p){peer=p;},
+  target(e,dt){
+   const p=chooseTarget(e,live(),b.enemyTime);
+   if(e.aggro.turning){
+    const angle=Math.atan2(p.x-e.x,p.z-e.z)-e.heading;
+    if(Math.cos(angle)<.76){steerEnemy(e,p,dt,Math.max(e.turnRate,2.6));return null;}
+    e.aggro.turning=false;
+   }
+   // Use one fixed aim point for the last part of an attack, including the lunge.
+   if(e.state!=='windup'||e.move!==e.aimMove){e.fixedAim=null;e.aimMove=e.move;}
+   if(e.state==='windup'&&e.move&&!e.move.aimThroughout&&e.move.kind!=='channel'&&!e.move.groundTarget){
+    const lead=e.move.motion==='buried-overhead'?.22:e.move.leap?.25:.14;
+    if(e.elapsed+dt>=e.telegraph-Math.min(lead,e.telegraph*.4)){
+     e.fixedAim??={...p};return e.fixedAim;
+    }
+   }
+   return p;
+  },
+  strike,
+  hit(e,damage,level,origin,source){
+   if(host)track(e,0);
+   else send({kind:'hit',enemy:e.id,damage,level,origin:point(origin??readPose()),source});
+  },
+  notify(kind,e,data={}){if(!host)send({kind,enemy:e.id,...data});},
+  mirror(e,m){
+   if(host)turnMirror(e,m);
+   else send({kind:'mirror',enemy:e.id,index:e.field.mirrors.indexOf(m),turn:m.turn,puzzle:e.field.index});
+  },
+  receive(m){
+   if(finished)return;
+   const e=b.enemies[m.enemy];
+   if(!host){
+    if(m.kind==='world')sync(m);
+    if(m.kind==='strike'&&e)b.withEnemy(e,()=>b.strikePlayer(readPose(),m.attack,0,m.origin,m.forced));
+    if(m.kind==='event'&&worldEvents.has(m.event.type))b.emit(m.event.type,{...m.event,enemy:e});
+    if(m.kind==='denyThrow'&&b.backThrow?.target===e){b.cancelBackThrow();b.emit('backThrowCompleted');}
+    if(m.kind==='result'){sync(m.world);finish(m.won);}
+    return;
+   }
+   if(m.kind==='valve'){
+    const v=b.coolingValves[m.index];if(v)damageCoolingValve(b,v,m.damage);
+   }
+   if(!e)return;
+   if(m.kind==='hit')remoteDamage(e,m);
+   if(m.kind==='enemyParry'&&e.alive&&e.state==='windup'&&e.move?.kind==='parry'){
+    b.setEnemyCounter(e,m.pose);
+   }
+   if(m.kind==='stun'&&e.alive)b.stunEnemy(e,m.duration);
+   if(m.kind==='parry'&&e.alive)b.impactEnemy(1,peer,'parry',e);
+   if(m.kind==='mirror'&&e.field&&e.field.brokenAt==null&&e.field.index===m.puzzle){
+    const mirror=e.field.mirrors[m.index];if(mirror&&mirror.turn===m.turn)turnMirror(e,mirror);
+   }
+   if(m.kind==='grab'){
+    if(!e.damageable||b.backThrow?.target===e||e.remoteThrow)send({kind:'denyThrow',enemy:e.id});
+    else{e.remoteThrow=true;e.state='thrown';e.move=null;e.elapsed=0;}
+   }
+   if(m.kind==='release'&&e.remoteThrow){
+    e.remoteThrow=false;e.throwVisual=null;
+    if(e.alive){
+     e.elapsed=0;
+     if(m.rise>0){
+      e.state='down';e.downUntil=b.enemyTime+m.down;e.riseUntil=b.enemyTime+m.rise;e.riseDuration=m.duration;
+     }else e.state='idle';
+    }
+   }
+  },
+  step(events){
+   if(!host||finished)return;
+   let instant=false;
+   for(const {enemy,...event} of events){
+    if(!worldEvents.has(event.type))continue;
+    instant=true;send({kind:'event',event,enemy:enemy?.id});
+   }
+   for(const e of b.enemies)if(e.remoteThrow&&peer?.carried?.id===e.id){
+    const v=peer.carried.visual;
+    if(v){e.throwVisual=v;e.x=v.x;e.z=v.z;e.heading=v.heading;}
+   }
+   if(!b.backThrow&&peer&&((b.allDefeated&&!peer.grab)||(!b.player.health&&!peer.hp))){
+    const won=b.allDefeated;
+    send({kind:'result',won,world:snapshot()});finish(won);return;
+   }
+   if(instant||b.enemyTime>=next){send(snapshot());next=b.enemyTime+1/30;}
+  },
+ };
+ function finish(won){
+  finished=true;
+  if(won&&b.player.health<=0)b.player.health=Math.max(1,Math.round(b.maxHealth*.25));
+  if(!won)b.player.health=0;
+ }
+ return api;
+}

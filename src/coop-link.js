@@ -1,0 +1,61 @@
+// Reconnect the surviving game, never recreate the run from a seed mid-fight.
+// Only durable commands are replayed. Poses and world samples supersede old ones.
+export function openLink({code,onState,onData,Socket=WebSocket,address}){
+ let ws,seat,connected=false,closed=false,retry,until=0,seq=0,seen=0,last=0;
+ const queue=new Map();
+ function write(m){if(ws?.readyState===1)ws.send(JSON.stringify(m));}
+ function send(data,volatile=false){
+  if(closed)return;
+  const m={type:'packet',data,ack:seen};
+  if(!volatile){m.seq=++seq;queue.set(seq,m);}
+  if(connected&&(!volatile||ws.bufferedAmount<256000))write(m);
+ }
+ function finish(reason){
+  if(closed)return;
+  closed=true;clearTimeout(retry);clearInterval(heartbeat);
+  write({type:'leave'});ws?.close();queue.clear();
+  if(reason)onState('end',reason);
+ }
+ function connect(){
+  ws=new Socket(address);
+  ws.onopen=()=>write(seat?{type:'resume',code:seat.code,token:seat.token,version:'0.8.0'}:
+    {type:code?'join':'create',code,version:'0.8.0'});
+  ws.onmessage=({data})=>{
+   const m=JSON.parse(data);
+   if(closed)return;
+   if(m.type==='seat'){seat=m;onState('seat',seat);}
+   if(m.type==='linked'){
+    connected=true;last=performance.now();until=0;
+    for(const p of queue.values())write(p);
+    onState('linked');return;
+   }
+   if(m.type==='packet'){
+    last=performance.now();
+    for(const id of queue.keys()){if(id>m.ack)break;queue.delete(id);}
+    if(m.seq){
+     if(m.seq<=seen)return;
+     if(m.seq!==seen+1){ws.close();return;}
+     seen=m.seq;
+    }
+    if(m.data!=null)onData(m.data);
+   }
+   if(m.type==='offline'){connected=false;onState('offline');}
+   if(m.type==='end'||m.type==='error')finish(m.reason);
+  };
+  ws.onclose=()=>{
+   if(closed)return;
+   connected=false;
+   if(!seat)return finish('连接失败，请检查房主的局域网服务和端口 5193。');
+   onState('offline');until||=performance.now()+28000;
+   if(performance.now()>until)return finish('房间连接已中断');
+   retry=setTimeout(connect,800);
+  };
+ }
+ const heartbeat=setInterval(()=>{
+  if(!connected)return;
+  if(performance.now()-last>5500){ws.close();return;}
+  send(null,true);
+ },500);
+ connect();
+ return {send,close:()=>finish(),get connected(){return connected;}};
+}

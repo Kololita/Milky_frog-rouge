@@ -47,6 +47,10 @@ export const watered=(zones,point,time)=>Boolean(activeZone(zones,point,time));
 
 export function damageCoolingValve(battle,valve,damage){
  if(!valve.health||!(damage>0))return false;
+ if(battle.coop&&!battle.coop.host){
+  battle.coop.notify('valve',battle.enemy,{index:battle.coolingValves.indexOf(valve),damage});
+  battle.emit('valveHit');return true;
+ }
  const now=battle.enemyTime;
  valve.health=Math.max(0,valve.health-damage);
  valve.flashUntil=now+.15;
@@ -65,6 +69,7 @@ export function updateCooling(battle,pose){
  if(player.effects.has('burn')&&watered(zones,pose,now)){
   player.effects.remove('burn');battle.emit('statusRemoved',{status:'burn'});
  }
+ if(battle.coop&&!battle.coop.host)return;
  for(const enemy of battle.enemies){
   enemy.waterZones=zones;
   const aura=enemy.activeAura;

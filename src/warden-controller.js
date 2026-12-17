@@ -72,7 +72,7 @@ function approach(b,p,dt){
 function moveDuringAttack(b,p,dt){
  const e=b.enemy,m=e.move,rate=b.enemyMovementRate(e);
  const track=Math.min(dt,e.telegraph-m.lockLead-(e.elapsed-dt));
- if(m.lunge&&e.elapsed>=e.telegraph&&e.elapsed-dt<e.telegraph)faceEnemy(e,p);
+ if(!b.coop&&m.lunge&&e.elapsed>=e.telegraph&&e.elapsed-dt<e.telegraph)faceEnemy(e,p);
  else if(m.aimThroughout)steerEnemy(e,p,dt,m.trackingTurnRate);
  else if(track>0)steerEnemy(e,p,track,e.windupTurnRate);
  else e.turnVelocity=0;
