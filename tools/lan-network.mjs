@@ -1,7 +1,24 @@
-import {isIPv4} from 'node:net';
+import {createHmac} from 'node:crypto';
+import {isIPv4,isIPv6} from 'node:net';
 import {networkInterfaces} from 'node:os';
 
-export const local=ip=>ip==='127.0.0.1';
+export const normalize=ip=>ip?.startsWith('::ffff:')&&isIPv4(ip.slice(7))?ip.slice(7):ip;
+export const local=ip=>normalize(ip)==='127.0.0.1';
+export const authority=ip=>isIPv6(ip)?new URL('http://['+ip+']/').hostname:ip;
+
+// Only advertise routable unicast addresses. Link-local IPv6 needs a client-side zone ID.
+export function lanIPv6(interfaces=networkInterfaces()){
+ const result=[];
+ for(const [name,items] of Object.entries(interfaces)){
+  if(/vmware|vethernet|virtual|loopback|vmnet|wsl|tunnel|vpn|tailscale/i.test(name))continue;
+  for(const item of items??[]){
+   if(item.internal||!isIPv6(item.address)||!/^(?:[23][0-9a-f]{3}|f[cd][0-9a-f]{2}):/i.test(item.address))continue;
+   result.push(authority(item.address));
+   break;
+  }
+ }
+ return result;
+}
 const bits=ip=>ip.split('.').reduce((n,v)=>(n<<8)|Number(v),0);
 const privateIP=ip=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 
@@ -32,4 +49,25 @@ export function allowsPeer(socket,nets,hosting){
  const net=nets.find(n=>n.address===dest);
  if(!net||(!hosting&&!net.privateRange))return false;
  return (bits(peer)&net.mask)===net.network;
+}
+
+const cookie='naiwa5199';
+const session=(room,ip)=>createHmac('sha256',room.invite).update(ip).digest('hex');
+export function requestAccess(req,url,{nets,v6,rooms,port}){
+ const dest=normalize(req.socket.localAddress),peer=normalize(req.socket.remoteAddress);
+ if(req.headers.host!==authority(dest)+':'+port)return null;
+ if(local(dest))return local(peer)?{local:true}:null;
+ if(!nets.some(n=>n.address===dest)&&!v6.includes(authority(dest)))return null;
+ // A campus may route two Wi-Fi clients through different prefixes. Authorize
+ // just this invitation and its assets, never a larger IP range.
+ if(url?.pathname==='/'&&url.searchParams.has('invite')){
+  const room=rooms.get(url.searchParams.get('room'));
+  if(!room||room.invite!==url.searchParams.get('invite'))return {expired:true};
+  return {room,first:true,key:cookie+'='+room.code+'.'+session(room,peer)};
+ }
+ const value=req.headers.cookie?.split(/;\s*/).find(pair=>pair.startsWith(cookie+'='));
+ const auth=value?.slice(cookie.length+1).match(/^(\d{6})\.([0-9a-f]{64})$/);
+ const room=auth&&rooms.get(auth[1]);
+ if(room&&session(room,peer)===auth[2])return {room};
+ return allowsPeer({localAddress:dest,remoteAddress:peer},nets,rooms.size>0)?{}:null;
 }

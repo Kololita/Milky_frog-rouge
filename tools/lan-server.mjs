@@ -3,37 +3,59 @@ import {createServer} from 'node:http';
 import {createReadStream,statSync} from 'node:fs';
 import {extname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {local,lanNetworks,allowsPeer} from './lan-network.mjs';
+import {local,lanNetworks,lanIPv6,requestAccess} from './lan-network.mjs';
 import {randomBytes,randomInt} from 'node:crypto';
 import {WebSocketServer} from 'ws';
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
-let nets=lanNetworks(),updated=Date.now();
+let nets=lanNetworks(),v6=lanIPv6(),updated=Date.now();
 function networks(refresh=false){
- if(refresh||Date.now()-updated>=2000){nets=lanNetworks();updated=Date.now();}
+ if(refresh||Date.now()-updated>=2000){nets=lanNetworks();v6=lanIPv6();updated=Date.now();}
  return nets;
 }
-const addresses=()=>networks(true).map(n=>n.address);
+const addresses=()=>[...networks(true).map(n=>n.address),...v6];
 const rooms=new Map();
-function permitted(req){
- return req.headers.host===req.socket.localAddress+':'+port&&
-  allowsPeer(req.socket,networks(),rooms.size>0);
+function access(req,url){
+ return requestAccess(req,url,{nets:networks(),v6,rooms,port});
+}
+function progress(room,step){
+ if(room&&!room.seats[1].claimed&&room.progress!==step){
+  room.progress=step;send(room.seats[0].ws,{type:'progress',step});
+ }
 }
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.glb':'model/gltf-binary','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.gz':'application/gzip','.ogg':'audio/ogg','.svg':'image/svg+xml','.json':'application/json','.gif':'image/gif'};
-let port=process.send&&process.argv.includes('--verify')?0:5197;
+let port=process.send&&process.argv.includes('--verify')?0:5199;
 const server=createServer((req,res)=>{
  try{
-  if(!permitted(req)||!['GET','HEAD'].includes(req.method))throw Error();
-  const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+  if(!['GET','HEAD'].includes(req.method))throw Error();
+  const url=new URL(req.url,'http://localhost'),path=decodeURIComponent(url.pathname);
+  const grant=access(req,url);
+  if(!grant)throw Error();
+  res.setHeader('Referrer-Policy','no-referrer');
+  if(grant.expired){
+   res.writeHead(410,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});
+   return res.end('邀请已过期或链接不完整。请让房主重新复制当前房间的完整链接。');
+  }
+  if(grant.first){
+   res.setHeader('Set-Cookie',grant.key+'; HttpOnly; Path=/; SameSite=Lax');
+   if(req.method==='GET')progress(grant.room,'page');
+  }
+  if(path==='/invite-ready'&&grant.room){
+   progress(grant.room,'ready');
+   return res.writeHead(204,{'Cache-Control':'no-store'}).end();
+  }
   const file=resolve(root,path==='/'?'index.html':path.slice(1)),type=types[extname(file)];
   if(!file.startsWith(root)||!type||!statSync(file).isFile())throw Error();
-  res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'});
+  if(grant.room&&type==='text/javascript'&&grant.room.progress==='page')progress(grant.room,'loading');
+  res.writeHead(200,{'Content-Type':type,'Cache-Control':grant.first?'no-store':'no-cache','X-Content-Type-Options':'nosniff'});
   createReadStream(file).on('error',()=>res.destroy()).pipe(res);
  }catch{res.writeHead(404).end();}
 });
 const sockets=new WebSocketServer({server,path:'/coop',maxPayload:128*1024,verifyClient:({req,origin})=>{
  const ip=req.socket.remoteAddress,host=req.headers.host;
- return permitted(req)&&
-  (origin==='http://'+host||local(ip)&&origin==='http://127.0.0.1:5198');
+ const grant=access(req);
+ req.invitedRoom=grant?.room;
+ return !!grant&&
+  (origin==='http://'+host||local(ip)&&origin==='http://127.0.0.1:5200');
 }});
 const send=(ws,msg)=>{if(ws?.readyState===1)ws.send(JSON.stringify(msg));};
 function end(room,reason){
@@ -60,15 +82,15 @@ sockets.on('connection',(ws,req)=>{
    if(host){
     if(!local(req.socket.localAddress)||!local(req.socket.remoteAddress))return fail('请在房主电脑上创建房间');
     let code;do{code=String(randomInt(100000,1000000));}while(rooms.has(code));
-    room={code,seats:[0,1].map(()=>({token:randomBytes(20).toString('hex')}))};
+    room={code,invite:randomBytes(18).toString('base64url'),seats:[0,1].map(()=>({token:randomBytes(20).toString('hex')}))};
     rooms.set(code,room);
    }else room=rooms.get(m.code);
-   if(!room)return fail('房间不存在或已关闭');
+   if(!room||req.invitedRoom&&room!==req.invitedRoom)return fail('房间不存在或已关闭');
    const i=host?0:m.type==='join'?1:room.seats.findIndex(s=>s.token===m.token);
    if(i<0||(!host&&m.type==='join'&&room.seats[i].claimed))return fail('房间已满或重连凭证无效');
    seat=room.seats[i];other=room.seats[1-i];
    const old=seat.ws;seat.ws=ws;seat.claimed=true;old?.terminate();
-   send(ws,{type:'seat',host:i===0,code:room.code,token:seat.token,ips:i===0?addresses():[]});
+   send(ws,{type:'seat',host:i===0,code:room.code,token:seat.token,ips:i===0?addresses():[],invite:i===0?room.invite:undefined});
    link(room);return;
   }
   if(seat.ws!==ws||!rooms.has(room.code))return;
@@ -86,7 +108,8 @@ sockets.on('connection',(ws,req)=>{
  });
 });
 setInterval(()=>{for(const ws of sockets.clients){if(!ws.alive)ws.terminate();else{ws.alive=false;ws.ping();}}},5000).unref();
-server.listen(port,'0.0.0.0',()=>{
+// Node uses a dual-stack socket where available and falls back to IPv4.
+server.listen(port,()=>{
  port=server.address().port;
  console.log('奶蛙 v0.8.0 · 房主 http://127.0.0.1:'+port, addresses());
  if(process.send){

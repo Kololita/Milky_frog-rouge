@@ -23,6 +23,7 @@ export function openLink({code,onState,onData,Socket=WebSocket,address}){
   ws.onmessage=({data})=>{
    const m=JSON.parse(data);
    if(closed)return;
+   if(m.type==='progress')onState('progress',m.step);
    if(m.type==='seat'){seat=m;onState('seat',seat);}
    if(m.type==='linked'){
     connected=true;last=performance.now();until=0;
@@ -45,7 +46,7 @@ export function openLink({code,onState,onData,Socket=WebSocket,address}){
   ws.onclose=()=>{
    if(closed)return;
    connected=false;
-   if(!seat)return finish('连接失败，请检查房主的局域网服务和端口 5197。');
+   if(!seat)return finish('实时连接失败。请重新打开房主的完整邀请链接，并确认浏览器直连房主地址，未通过代理。');
    onState('offline');until||=performance.now()+28000;
    if(performance.now()>until)return finish('房间连接已中断');
    retry=setTimeout(connect,800);

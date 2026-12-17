@@ -15,13 +15,18 @@ async function open(url){
  return p;
 }
 try{
- const h=await open('http://127.0.0.1:5197/');
+ const h=await open('http://127.0.0.1:5199/');
  await h.click('#home-coop');await h.click('#duo-host');
- const link=await h.locator('#duo-links input').first().inputValue({timeout:6500});
+ await h.waitForSelector('#duo-links input',{timeout:6500});
+ const links=await h.locator('#duo-links input,#duo-more input').evaluateAll(fields=>fields.map(e=>e.value));
+ const link=process.env.NAIWA_IPV6?links.find(l=>l.startsWith('http://[')):links[0];
+ assert(link&&new URL(link).searchParams.get('invite').length>=24);
  console.log('WLAN',new URL(link).origin);
  await h.screenshot({path:'output/lobby.jpg'});
  const g=await open(link);
  assert.equal(await g.inputValue('#duo-code'),link.slice(-6));
+ await h.waitForFunction(()=>document.querySelector('#duo-status').textContent.includes('已加载完毕'),null,{timeout:7000});
+ console.log('Invitation ready');
  await g.click('#duo-join');await h.click('#duo-begin');
  const seeds=await Promise.all(pages.map(async(p,i)=>{
   await p.locator('#run-class-roster button').nth(i).click();

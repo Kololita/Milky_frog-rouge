@@ -17,7 +17,7 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
  <section id="duo-entry"><label>进阶 <select id="duo-rank"></select></label><button id="duo-host" class="primary">创建房间</button>
  <hr><label>房间码 <input id="duo-code" inputmode="numeric" maxlength="6" placeholder="六位数字"></label>
  <button id="duo-join">加入房间</button></section>
- <section id="duo-room" hidden><b id="duo-room-code"></b><div id="duo-links"></div><button id="duo-copy" hidden>复制邀请链接</button><details id="duo-additional" hidden><summary>其他网卡地址</summary><div id="duo-more"></div></details>
+ <section id="duo-room" hidden><b id="duo-room-code"></b><div id="duo-links"></div><button id="duo-copy" hidden>复制邀请链接</button><button id="duo-copy6" hidden>复制 IPv6 备用链接</button><small id="duo-help" hidden></small><details id="duo-additional" hidden><summary>其他网卡地址</summary><div id="duo-more"></div></details>
  <button class="primary" id="duo-begin" hidden>出发 · 选择职业</button></section>
  <footer>敌人生命 ×2.5　伤害 ×1.5　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>双方选择相同路线，装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P 查看队友。</footer>
  </dialog>
@@ -29,7 +29,8 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
  <dialog class="duo" id="duo-wait"><header>双人远征<button id="duo-leave">退出联机</button></header><h2 id="duo-message"></h2><p>队友就绪后将自动继续。</p></dialog>`);
  const lobby=$('duo-lobby'),hud=$('duo-hud'),card=$('duo-card'),gates=$('duo-gates'),wait=$('duo-wait');
  const local=['localhost','127.0.0.1'].includes(location.hostname);
- const invitation=new URLSearchParams(location.hash.slice(1)).get('room');
+ const params=new URLSearchParams(location.search);
+ const invitation=params.get('room')??new URLSearchParams(location.hash.slice(1)).get('room');
  const status=text=>$('duo-status').textContent=text;
  for(let n=0;n<6;n++)$('duo-rank').add(new Option('进阶 '+n,n));
  $('duo-host').disabled=!local;$('duo-rank').disabled=!local;
@@ -61,12 +62,14 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
  lobby.oncancel=e=>{e.preventDefault();leave();};
  for(const d of [gates,wait])d.oncancel=e=>e.preventDefault();
  entry.onclick=()=>show(lobby);
- $('duo-copy').onclick=async()=>{
-  const field=$('duo-links').firstElementChild;
-  field.select();
-  try{await navigator.clipboard.writeText(field.value);$('duo-copy').textContent='已复制邀请链接';}
-  catch{$('duo-copy').textContent='已选中，按 Ctrl + C 复制';}
- };
+ async function copy(field,button,label){
+  try{await navigator.clipboard.writeText(field.value);button.textContent='已复制'+label;}
+  catch{
+   if(field.parentElement.id==='duo-more')$('duo-additional').open=true;
+   field.focus();field.select();button.textContent='已选中，按 Ctrl + C 复制';
+  }
+ }
+ $('duo-copy').onclick=()=>copy($('duo-links').firstElementChild,$('duo-copy'),'邀请链接');
  $('duo-host').onclick=()=>connect('');
  $('duo-join').onclick=()=>{
   const code=$('duo-code').value.trim();
@@ -76,9 +79,13 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
  function connect(code){
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
-  link=openLink({code,address:'ws://'+(local?'127.0.0.1':location.hostname)+':5197/coop',onData:receive,onState(type,msg){
+  const server=local?'127.0.0.1:5199':location.host;
+  link=openLink({code,address:'ws://'+server+'/coop',onData:receive,onState(type,msg){
    if(type==='end'){leave(msg);return;}
    if(type==='offline'){linked=false;offline=true;waiting(hold);return;}
+   if(type==='progress'&&host&&!linked){
+    status(({page:'邀请页已送达，等待浏览器加载资源。',loading:'队友正在加载游戏，首次打开需要下载角色和场景。',ready:'队友已加载完毕，等待点击「加入房间」。'})[msg]);
+   }
    if(type==='seat'){
     seat=msg;host=seat.host;
     $('duo-entry').hidden=true;$('duo-room').hidden=false;
@@ -86,16 +93,26 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
     $('duo-links').replaceChildren();$('duo-more').replaceChildren();
     $('duo-copy').hidden=!host||!seat.ips.length;$('duo-copy').textContent='复制邀请链接';
     $('duo-additional').hidden=!host||seat.ips.length<2;
+    $('duo-help').hidden=!host||!seat.ips.length;
+    $('duo-copy6').hidden=true;
     if(host){
-     status(seat.ips.length?'等待队友加入。复制链接给同一子网的队友，其他网卡地址可在下方查看。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
+     status(seat.ips.length?'等待队友打开邀请链接。只将链接发给你的队友。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
      for(const ip of seat.ips){
       const el=document.createElement('input');el.readOnly=true;el.onclick=()=>el.select();
-      el.value='http://'+ip+':5197/#room='+seat.code;($('duo-links').children.length?$('duo-more'):$('duo-links')).append(el);
+      el.value='http://'+ip+':5199/?invite='+seat.invite+'&room='+seat.code;
+      const extra=$('duo-links').children.length>0;
+      $(extra?'duo-more':'duo-links').append(el);
+      if(extra&&ip.startsWith('[')&&$('duo-copy6').hidden){
+       const button=$('duo-copy6');button.hidden=false;button.textContent='复制 IPv6 备用链接';
+       button.onclick=()=>copy(el,button,' IPv6 备用链接');
+      }
      }
+     $('duo-help').textContent='队友打不开且上方仍显示等待？'+($('duo-copy6').hidden?'':'试试 IPv6 备用链接。')+'请用浏览器直连，若校园网隔离设备，可改连同一手机热点后重新建房。';
     }
    }
    if(type==='linked'){
     linked=true;offline=false;waiting(hold);lastCard=0;
+    $('duo-help').hidden=true;$('duo-copy6').hidden=true;
     if(started)return;
     if(host){
      send({kind:'rank',rank});$('duo-begin').hidden=false;
@@ -241,6 +258,7 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
    const reason=sessionStorage.getItem('duo-end');
    if(reason){sessionStorage.removeItem('duo-end');status(reason);}
    if(invitation||reason)show(lobby);
+   if(!local&&params.has('invite'))fetch('/invite-ready',{cache:'no-store'}).catch(()=>{});
   },
   close(){if(link)leave();},tick,
   draw(dt){if(b.coop&&!b.coop.finished)avatar()?.draw(pose,other,dt,b.enemies);else avatar()?.hide();},

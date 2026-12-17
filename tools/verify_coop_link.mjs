@@ -5,11 +5,13 @@ import {fork} from 'node:child_process';
 import {setTimeout as pause} from 'node:timers/promises';
 import {openLink} from '../src/coop-link.js';
 
-import {lanNetworks,allowsPeer} from './lan-network.mjs';
+import {lanNetworks,allowsPeer,lanIPv6,normalize,requestAccess} from './lan-network.mjs';
 
 // Synthetic campus /21 plus unrelated adapters. No packets leave the machine.
 {
  const nic=(address,netmask='255.255.255.0')=>[{address,netmask,family:'IPv4',internal:false}];
+ assert.equal(normalize('::ffff:127.0.0.1'),'127.0.0.1');
+ assert.deepEqual(lanIPv6({WLAN:[{address:'fe80::2%1'},{address:'2001:db8:1::2'}],vmnet:[{address:'fd00::1'}]}),['[2001:db8:1::2]']);
  const nets=lanNetworks({
   'VMware Network Adapter':nic('192.168.1.1'),
   'vEthernet (WSL)':nic('172.20.16.1','255.255.240.0'),
@@ -24,6 +26,20 @@ import {lanNetworks,allowsPeer} from './lan-network.mjs';
  assert(accept('203.0.112.1')&&accept('203.0.119.254'));
  assert(!accept('203.0.111.254')&&!accept('203.0.120.1'));
  assert(!accept('203.0.116.1',wifi,false));
+ const room={code:'123456',invite:'test-only'},rooms=new Map([[room.code,room]]);
+ const check=(path,cookie,remoteAddress='203.0.120.1')=>requestAccess({
+  headers:{host:wifi+':5199',cookie},socket:{localAddress:wifi,remoteAddress}
+ },new URL(path,'http://'+wifi+':5199'),{nets,rooms,v6:[],port:5199});
+ assert.equal(check('/'),null);
+ assert.equal(check('/?invite=wrong&room=123456').expired,true);
+ const grant=check('/?invite=test-only&room=123456');
+ assert.equal(grant.room,room);
+ assert.equal(check('/assets/test.js',grant.key).room,room);
+ assert.equal(check('/coop',grant.key).room,room);
+ assert.equal(check('/coop',grant.key,'203.0.120.2'),null);
+ rooms.clear();
+ assert.equal(check('/coop',grant.key),null);
+ console.log('CROSS SUBNET OK: invitation, assets, socket, address binding and expiry');
  assert(!accept('192.168.1.2')&&!accept('203.0.115.10','192.168.1.1'));
  assert(accept('192.168.1.2','192.168.1.1'));
  assert(accept('127.0.0.1','127.0.0.1',false));
@@ -42,12 +58,12 @@ async function until(test){
 }
 try{
  const [{port,ips}]=await once(server,'message');
- const local='127.0.0.1',lan=ips[0]??local;
- function client(ip,code){
+ const local='127.0.0.1',lan=ips.find(ip=>!ip.startsWith('['))??local;
+ function client(ip,code,cookie){
   const c={log:[],states:[]};clients.push(c);
   const origin='http://'+ip+':'+port;
   class Socket extends WebSocket{
-   constructor(url){super(url,{origin});c.socket=this;}
+   constructor(url){super(url,{origin,headers:cookie?{Cookie:cookie}:{}});c.socket=this;}
   }
   c.link=openLink({Socket,address:'ws://'+ip+':'+port+'/coop',code,
    onState(type,m){c.states.push(type);if(type==='seat')c.seat=m;if(type==='end')c.end=m;},
@@ -62,6 +78,28 @@ try{
  if(lan!==local){
   const remoteHost=client(lan);await until(()=>remoteHost.end);
   assert.match(remoteHost.end,/房主电脑/);
+ }
+ // IPv6 always exercises the invitation path, without a same-subnet exception.
+ for(const ip of [lan,ips.find(ip=>ip.startsWith('['))].filter(ip=>ip&&ip!==local)){
+  const host=client(local);await until(()=>host.seat);
+  const base='http://'+ip+':'+port;
+  const url=base+'/?invite='+host.seat.invite+'&room='+host.seat.code;
+  assert.equal((await fetch(url.replace(host.seat.invite,'expired'))).status,410);
+  const response=await fetch(url);
+  const cookie=response.headers.get('set-cookie').split(';')[0];
+  await response.arrayBuffer();
+  const ready=()=>fetch(base+'/invite-ready',{headers:{cookie}}).then(r=>r.status);
+  assert.equal(await ready(),204);
+  await until(()=>host.states.includes('progress'));
+  if(ip.startsWith('['))assert.equal(await webStatus(ip),404);
+  const wrong=client(ip,h.seat.code,cookie);await until(()=>wrong.end);assert.match(wrong.end,/不存在/);
+  const invited=client(ip,host.seat.code,cookie);
+  await until(()=>invited.link.connected&&host.link.connected);
+  assert(!invited.seat.invite);
+  host.link.close();await until(()=>invited.end);
+  assert.equal(await ready(),404);
+  assert.equal((await fetch(url)).status,410);
+  console.log('INVITE OK',ip.startsWith('[')?'IPv6':'IPv4','room binding, progress and revocation');
  }
  const bad=client(lan,'000000');await until(()=>bad.end);assert.match(bad.end,/不存在/);
  const g=client(lan,h.seat.code);await until(()=>h.link.connected&&g.link.connected);
