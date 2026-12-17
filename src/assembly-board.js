@@ -11,7 +11,7 @@ export const ASSEMBLY_ATTRIBUTES=Object.freeze({
  pose:'绷住上限 +1 / 格',
  regen:'绷住恢复 +0.25/s / 格',
 });
-export const ASSEMBLY_BOARD_REVISION=7;
+export const ASSEMBLY_BOARD_REVISION=8;
 /** Each ultimate supplies explicit masks; future workbenches may be asymmetric or have holes. */
 export const ASSEMBLY_BOARDS=new Map();
 export function assemblyBoardOffset(current,next){
@@ -30,103 +30,19 @@ export function registerAssemblyBoard(id,definition){
 }
 // A digit marks the upgrade level that first opens the cell.
 const boardLayouts={
- metal:[
-  '65544556',
-  '63111336',
-  '53000026',
-  '42000024',
-  '42000024',
-  '62000035',
-  '63311136',
-  '65544556',
- ],
- fistwind:[
-  '65433456',
-  '64311346',
-  '52000025',
-  '21000012',
-  '65000056',
-  '62000026',
-  '54311345',
-  '65433456',
- ],
- rage:[
-  '66541456',
-  '65411345',
-  '43100235',
-  '53100025',
-  '32000023',
-  '52000024',
-  '64000146',
-  '66533566',
- ],
- wood:[
-  '65411456',
-  '54100145',
-  '42000024',
-  '31000013',
-  '32000023',
-  '65400456',
-  '53322335',
-  '66655666',
- ],
- water:[
-  '66654134',
-  '65430015',
-  '54100024',
-  '52000023',
-  '52000013',
-  '31000124',
-  '54323345',
-  '66655666',
- ],
- earth:[
-  '66533566',
-  '54111145',
-  '54000045',
-  '30000013',
-  '31000003',
-  '54200245',
-  '64222246',
-  '66533566',
- ],
- rain:[
-  '66544566',
-  '54000045',
-  '51000015',
-  '20000002',
-  '32100123',
-  '64311346',
-  '65422456',
-  '65333356',
- ],
- thunder:[
-  '65543113',
-  '55421003',
-  '43100002',
-  '42000013',
-  '32000045',
-  '31002456',
-  '43245566',
-  '65566666',
- ],
- electric:[
-  '66543333',
-  '65410033',
-  '54100024',
-  '22000014',
-  '41000023',
-  '54000155',
-  '54122566',
-  '65356666',
- ],
+ metal:['.33333', '.00001', '.00001', '.00001', '.00001', '.22222'],
+ rage:['....0..', '..100..', '.0000..', '.10000.', '3200023', '321003.', '.3221..'],
+ wood:['..21...', '.3000..', '300000.', '200000.', '.2101..', '..202..', '.31033.'],
+ water:['...0...', '..101..', '.20001.', '200000.', '320002.', '.30003.', '.3123..'],
+ earth:['...3...', '..313..', '.21002.', '.10001.', '3000003', '2000002', '..20...'],
+ fistwind:['..3220.', '.32003.', '310002.', '.00000.', '.0001..', '..011..', '.203...'],
+ rain:['..000..', '.10001.', '2000002', '2100013', '3.0.0.3', '3.2.2.3', '.......'],
+ thunder:['..000..', '.10001.', '2000002', '.20002.', '.3101..', '.303...', '.323...'],
+ electric:['...213.', '..3000.', '.1000..', '2000002', '.20002.', '3101...', '303....'],
 };
 for(const [id,layout] of Object.entries(boardLayouts)){
- const levels=Array.from({length:7},(_,level)=>{
-  const mask=layout.map(row=>row.replace(/\d/g,cell=>Number(cell)<=level?'#':'.'));
-  // Gold keeps its original board through +3, then opens the surrounding frame.
-  return id==='metal'&&level<=3?mask.slice(1,-1).map(row=>row.slice(1,-1)):mask;
- });
+ const levels=Array.from({length:4},(_,level)=>layout.map(row=>
+  row.replace(/\d/g,cell=>Number(cell)<=level?'#':'.')));
  registerAssemblyBoard(id,{levels});
 }
 const weatherBoardIds=new Set(['rain','thunder','electric']);
@@ -136,7 +52,7 @@ export class AssemblyLoadout{
  constructor(raw={},owned=null){
   raw=raw&&typeof raw==='object'?raw:{};this.owned=owned;this.ultimate=STARTING_LOADOUT.ultimate;this.boards={};this.rolls={};this.bends={};this.upgrades=copy(raw.upgrades??{});
   for(const [id,roll]of Object.entries(raw.rolls??{}))if(this.has(id)&&validEquipmentRoll(itemById(id),roll))this.rolls[id]=id==='relic-lantern'?{...copy(roll),shapeId:resolveEquipment(id,roll).shapeId}:copy(roll);
-  for(const [id,history]of Object.entries(raw.bends??{})){try{if(this.has(id)&&itemById(id)&&!(id==='relic-lantern'&&raw.rolls?.[id]?.shapeId!==this.rolls[id]?.shapeId)&&(!raw.rolls?.[id]||validEquipmentRoll(itemById(id),raw.rolls[id]))){replayBends(resolveEquipment(id,this.rolls[id]).shape,history);this.bends[id]=[...history];}}catch{}}
+  for(const [id,history]of Object.entries(raw.bends??{})){try{if((raw.boardRevision??0)>=8&&this.has(id)&&itemById(id)&&!(id==='relic-lantern'&&raw.rolls?.[id]?.shapeId!==this.rolls[id]?.shapeId)&&(!raw.rolls?.[id]||validEquipmentRoll(itemById(id),raw.rolls[id]))){replayBends(resolveEquipment(id,this.rolls[id]).shape,history);this.bends[id]=[...history];}}catch{}}
   if(itemById(raw.ultimate)?.slot==='ultimate'&&ASSEMBLY_BOARDS.has(raw.ultimate)&&this.has(raw.ultimate))this.ultimate=raw.ultimate;
   for(const [id,value]of Object.entries(raw.boards??{})){
    if(!ASSEMBLY_BOARDS.has(id)||!value||typeof value!=='object')continue;
@@ -147,7 +63,7 @@ export class AssemblyLoadout{
    const legacyElemental=id!=='rage'&&id!=='fistwind'&&Object.hasOwn(boardLayouts,id)&&revision<(weatherBoardIds.has(id)?4:3);
    const centeredOffset=legacyElemental?1:0;
    const fireMoved=id==='rage'&&revision<6;
-   const changedMask=legacyElemental||(id==='electric'&&revision<5)||(id==='metal'&&revision<6)||fireMoved||(legacy&&oldLevel===1);
+   const changedMask=revision<ASSEMBLY_BOARD_REVISION;
    const board=this.boards[id]={level,attribute:Object.hasOwn(ASSEMBLY_ATTRIBUTES,value.attribute)?value.attribute:'health',placements:[]},relocate=[];
    for(const p of (Array.isArray(value.placements)?value.placements:[])){
     if(!p||board.placements.some(existing=>existing.id===p.id))continue;

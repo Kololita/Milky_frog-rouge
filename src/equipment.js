@@ -22,7 +22,7 @@ export function normalizeEquipmentLoadout(loadout={}){
 export function equipmentBonuses(value={}){
  const loadout=normalizeEquipmentLoadout(value),bonus={health:0,attack:0,regen:0,pose:0,attackSpeed:0,energyGain:0,range:0,potionHeal:0};
  const ids=loadout.installed??Object.entries(loadout).filter(([slot,id])=>EQUIPMENT.some(item=>item.id===id&&item.slot===slot)).map(([,id])=>id);
- let potionMultiplier=1;const resistanceSources=[];
+ let potionMultiplier=1;const gearResistance={normal:0},resistanceSources=[gearResistance];
  const cells=loadout.occupiedCells??0;
  if(loadout.attribute==='resistance')resistanceSources.push({normal:.5*cells,water:.75*cells,fire:.75*cells,electric:.75*cells});
  if(['health','pose','regen','attack'].includes(loadout.attribute))bonus[loadout.attribute]+=cells*(['regen','attack'].includes(loadout.attribute)?.25:1);
@@ -32,8 +32,8 @@ export function equipmentBonuses(value={}){
  for(const id of new Set(ids)){
   const item=resolveEquipment(id,loadout.rolls?.[id],loadout.upgrades?.[id]);
   if(!item)continue;
-  if(item.physicalResistance)resistanceSources.push({normal:item.physicalResistance*100});
-  if(item.resistances)resistanceSources.push(item.resistances);
+  if(item.physicalResistance)gearResistance.normal+=item.physicalResistance*100;
+  if(item.resistances)for(const [key,n] of Object.entries(item.resistances))gearResistance[key]=(gearResistance[key]??0)+n;
   potionMultiplier*=1+(item.potionHeal??0);
   for(const key of Object.keys(bonus))if(key!=='potionHeal')bonus[key]+=item[key]??0;
  }
