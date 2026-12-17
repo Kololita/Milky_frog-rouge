@@ -15,7 +15,7 @@ async function open(url){
  return p;
 }
 try{
- const h=await open('http://127.0.0.1:5193/');
+ const h=await open('http://127.0.0.1:5194/');
  await h.click('#home-coop');await h.click('#duo-host');
  const link=await h.locator('#duo-links input').first().inputValue({timeout:6500});
  console.log('WLAN',new URL(link).origin);

@@ -3,21 +3,26 @@ import {createServer} from 'node:http';
 import {createReadStream,statSync} from 'node:fs';
 import {extname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {networkInterfaces} from 'node:os';
+import {local,lanNetworks,allowsPeer} from './lan-network.mjs';
 import {randomBytes,randomInt} from 'node:crypto';
 import {WebSocketServer} from 'ws';
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
-const local=ip=>ip==='127.0.0.1';
-const privateIP=ip=>local(ip)||/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
-const addresses=()=>Object.entries(networkInterfaces()).sort(([a],[b])=>{
- const virtual=name=>Number(/vmware|vethernet|virtual|loopback|vmnet/i.test(name));
- return virtual(a)-virtual(b);
-}).flatMap(([,items])=>items).filter(x=>x.family==='IPv4'&&!x.internal&&privateIP(x.address)).map(x=>x.address);
+let nets=lanNetworks(),updated=Date.now();
+function networks(refresh=false){
+ if(refresh||Date.now()-updated>=2000){nets=lanNetworks();updated=Date.now();}
+ return nets;
+}
+const addresses=()=>networks(true).map(n=>n.address);
+const rooms=new Map();
+function permitted(req){
+ return req.headers.host===req.socket.localAddress+':'+port&&
+  allowsPeer(req.socket,networks(),rooms.size>0);
+}
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.glb':'model/gltf-binary','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.gz':'application/gzip','.ogg':'audio/ogg','.svg':'image/svg+xml','.json':'application/json','.gif':'image/gif'};
-let port=process.send&&process.argv.includes('--verify')?0:5193;
+let port=process.send&&process.argv.includes('--verify')?0:5194;
 const server=createServer((req,res)=>{
  try{
-  if(!privateIP(req.socket.remoteAddress)||!['GET','HEAD'].includes(req.method))throw Error();
+  if(!permitted(req)||!['GET','HEAD'].includes(req.method))throw Error();
   const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
   const file=resolve(root,path==='/'?'index.html':path.slice(1)),type=types[extname(file)];
   if(!file.startsWith(root)||!type||!statSync(file).isFile())throw Error();
@@ -27,11 +32,10 @@ const server=createServer((req,res)=>{
 });
 const sockets=new WebSocketServer({server,path:'/coop',maxPayload:128*1024,verifyClient:({req,origin})=>{
  const ip=req.socket.remoteAddress,host=req.headers.host;
- return privateIP(ip)&&['127.0.0.1',...addresses()].some(a=>host===a+':'+port)&&
-  (origin==='http://'+host||local(ip)&&origin==='http://127.0.0.1:5191');
+ return permitted(req)&&
+  (origin==='http://'+host||local(ip)&&origin==='http://127.0.0.1:5195');
 }});
 const send=(ws,msg)=>{if(ws?.readyState===1)ws.send(JSON.stringify(msg));};
-const rooms=new Map();
 function end(room,reason){
  rooms.delete(room.code);clearTimeout(room.expire);
  for(const seat of room.seats){send(seat.ws,{type:'end',reason});seat.ws?.close();}
@@ -54,7 +58,7 @@ sockets.on('connection',(ws,req)=>{
    const host=m.type==='create';
    if(m.version!=='0.8.0')return fail('版本不同，请刷新页面');
    if(host){
-    if(!local(req.socket.remoteAddress))return fail('请在房主电脑上创建房间');
+    if(!local(req.socket.localAddress)||!local(req.socket.remoteAddress))return fail('请在房主电脑上创建房间');
     let code;do{code=String(randomInt(100000,1000000));}while(rooms.has(code));
     room={code,seats:[0,1].map(()=>({token:randomBytes(20).toString('hex')}))};
     rooms.set(code,room);

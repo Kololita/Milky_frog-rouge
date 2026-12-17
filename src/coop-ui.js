@@ -75,7 +75,7 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
  function connect(code){
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
-  link=openLink({code,address:'ws://'+(local?'127.0.0.1':location.hostname)+':5193/coop',onData:receive,onState(type,msg){
+  link=openLink({code,address:'ws://'+(local?'127.0.0.1':location.hostname)+':5194/coop',onData:receive,onState(type,msg){
    if(type==='end'){leave(msg);return;}
    if(type==='offline'){linked=false;offline=true;waiting(hold);return;}
    if(type==='seat'){
@@ -86,11 +86,10 @@ export function createCoop({battle:b,profile,readPose,animation,launch,clear,ava
     $('duo-copy').hidden=!host||!seat.ips.length;$('duo-copy').textContent='复制邀请链接';
     $('duo-additional').hidden=!host||seat.ips.length<2;
     if(host){
-     status('等待队友加入。让对方用浏览器打开下方同网段的地址。');
-     const priority=ip=>Number(ip.startsWith('192.168.'))-Number(ip.endsWith('.1'));
-     for(const ip of seat.ips.sort((a,b)=>priority(b)-priority(a))){
+     status(seat.ips.length?'等待队友加入。复制链接给同一子网的队友，其他网卡地址可在下方查看。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
+     for(const ip of seat.ips){
       const el=document.createElement('input');el.readOnly=true;el.onclick=()=>el.select();
-      el.value='http://'+ip+':5193/#room='+seat.code;($('duo-links').children.length?$('duo-more'):$('duo-links')).append(el);
+      el.value='http://'+ip+':5194/#room='+seat.code;($('duo-links').children.length?$('duo-more'):$('duo-links')).append(el);
      }
     }
    }
