@@ -181,6 +181,15 @@ if(profile) {
       const room=arenaView.boiler.root;
       for(const name of ['low-molten-reservoir','continuous-molten-inflow'])room.getObjectByName(name).visible=feature!=='lava';
     },
+    // Deterministic effects stress scene, only exposed by the local ?profile build.
+    holdBurner(){
+      const e=battle.enemy;
+      if(battle.mode!=='cinderWarden')throw Error('Foundry only');
+      Object.assign(e,{x:0,z:0,heading:Math.atan2(7,-3),move:e.stats.moves[2],moveIndex:2,
+        state:'windup',elapsed:2.1,telegraph:2,hitAt:2,nextChannelHit:Infinity,
+        windup:100,swingDuration:3,activeAura:null,auraCasting:null});
+    },
+    fluidSnapshot:()=>arenaView.boiler.fluid.snapshot(),
     breakValves(count) {
       for (const valve of battle.coolingValves.slice(0, count)) damageCoolingValve(battle, valve, valve.health);
     },
@@ -198,6 +207,7 @@ const enemyView=createEnemyView(scene);
 const enemyViews=[enemyView];
 const mirrorReflections=createMirrorReflections(renderer,scene);
 const arenaView=createArenaView(scene,ground,grid);
+arenaView.boiler.fluid.connect(renderer);
 const waveView=createWaveView(scene),enemyProjectileView=createEnemyProjectileView(scene),cameraOcclusion=createCameraOcclusion(scene),combatCamera=createCombatCamera(scene);
 const playerEffects=createPlayerEffects(scene,player,document);
 const battleHUD=createBattleHUD(document,scene);
@@ -290,6 +300,7 @@ refreshHomeArt();
 let inPractice=!homeScreen;
 const practiceButton=document.getElementById?.('home-practice');
 const gameAudio=createGameAudio(window,document);
+const quenchSound=()=>gameAudio.sound('quench',.34,1,.7);
 const arenaPixels=arenaResolution();
 const settings=createSettings(document,window,{
   applyAudio:gameAudio.configure,previewMusic:gameAudio.previewMusic,
@@ -1749,7 +1760,15 @@ async function loadPlayer() {
           showStartupProgress(92.5,'正在绘制锅炉房预览…');
           await yieldStartup();
         }
-        renderer.render(scene,camera);
+        // Bind the flame, vapour and foot spray programs during the loading
+        // preview. The first contact in an actual fight must not compile them.
+        const restored=[];
+        if(wet)for(const name of ['boiler_breath_flow','boiler_fire_ring','boiler_fire_ring_ground','boiler_flame_cone','quench-steam','foot-spray','player-burn']){
+          const fx=scene.getObjectByName(name);
+          if(!fx||fx.visible)continue;
+          restored.push(fx);fx.visible=true;
+        }
+        try{renderer.render(scene,camera);}finally{for(const fx of restored)fx.visible=false;}
         foundryPreviewPasses?.push({wet,pass:'direct'});
       },()=>showStartupProgress(93,'正在预热冷却水流…'));
     }finally{
@@ -1978,7 +1997,7 @@ renderer.setAnimationLoop(time => {
   if(arenaView.court.root.visible)arenaView.court.update(battle.enemy,battle.enemyTime);
   if(arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.update(battle.enemyTime);
   arenaView.reedField.update(battle.enemyTime,arenaView.reedField.root.visible?battlePose():null,battle.enemy);
-  const waterSteps = arenaView.boiler.update(battle,player.position,settings.values.bindings,camera);
+  const waterSteps = arenaView.boiler.root.visible?arenaView.boiler.update(battle,battlePose(),quenchSound):0;
   profile?.endPass('gpuWaterMs');
   profile?.mark('waterMs', performance.now() - waterStart);
   profile?.mark('waterSteps', waterSteps ?? 0);

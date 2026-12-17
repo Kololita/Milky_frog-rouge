@@ -7,10 +7,11 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5184/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5185/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
+const viewport=process.argv.includes('--full-hd')?{width:1920,height:1080}:{width:1280,height:720};
 const startupOnly = process.argv.includes('--startup-only');
 const traceStartup = startupOnly && process.argv.includes('--trace-startup');
 const checkProgress = process.argv.includes('--check-progress');
@@ -147,7 +148,7 @@ try {
     }});
   }
   if(fixedFoundry){
-    await send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+    await send('Emulation.setDeviceMetricsOverride',{...viewport,deviceScaleFactor:1,mobile:false});
   }
   if(process.argv.includes('--native-arenas')){
     await send('Page.enable');
@@ -192,9 +193,11 @@ try {
   }
   if(process.argv.includes('--compare-arenas')){
     const rows={};
-    for(const mode of ['cinderWarden','one','four','stonekeeper','samurai','scythemoth']){
+    const stress=process.argv.includes('--quench');
+    for(const mode of (stress?['cinderWarden','one','four','burner']:['cinderWarden','one','four','stonekeeper','samurai','scythemoth'])){
       const wet=mode==='one'||mode==='four';
-      if(!wet)await evaluate("window.naiwaProfile.start("+JSON.stringify(mode)+")");
+      if(mode==='burner')await evaluate("window.naiwaProfile.holdBurner()");
+      else if(!wet)await evaluate("window.naiwaProfile.start("+JSON.stringify(mode)+")");
       else await evaluate("window.naiwaProfile.breakValves("+(mode==='one'?1:4)+");window.naiwaProfile.setValveDuration(60)");
       await wait(1350);
       const shot=await send('Page.captureScreenshot',{format:'jpeg',quality:91,fromSurface:true});
@@ -203,12 +206,31 @@ try {
       await wait(6000);
       const result=await evaluate('window.naiwaProfile.snapshot(true)');
       if(process.argv.includes('--native-arenas')){
-       assert.equal(result.width,1280);assert.equal(result.height,720);
+       assert.equal(result.width,viewport.width);assert.equal(result.height,viewport.height);
       }
       const state=await evaluate('window.naiwaProfile.encounterState()');
-      rows[mode]={...result,state};
+      const water=stress?await evaluate("window.naiwaProfile.fluidSnapshot()"):null;
+      rows[mode]={...result,state,water};
+      if(stress&&mode!=='cinderWarden'){
+        assert(water.live&&water.pool>0&&water.flow>0&&water.drains>0&&water.solid===0,JSON.stringify(water));
+        if(mode==='burner')assert.equal(state.motion,'furnace-breath');
+      }
       console.log(mode,result.renderer,result.width,result.height,result.count,result.summary.frameMs,result.summary.draws?.p50,result.summary.triangles?.p50);
       await writeFile(output,JSON.stringify({startupMs,rows,errors},null,2));
+    }
+    if(stress){
+      await evaluate("document.querySelector('[data-setting=fluidDebug]').click()");
+      await wait(260);
+      const view=await send('Page.captureScreenshot',{format:'jpeg',quality:91,fromSurface:true});
+      await writeFile(output+'.debug.jpg',Buffer.from(view.data,'base64'));
+      await evaluate("document.querySelector('[data-setting=fluidDebug]').click();window.naiwaProfile.setValveDuration(0)");
+      await wait(4600);
+      const dry=await evaluate("window.naiwaProfile.fluidSnapshot()");
+      assert(!dry.live&&dry.steps===0,JSON.stringify(dry));
+      await evaluate("window.naiwaProfile.start('cinderWarden')");
+      await wait(400);
+      assert(!(await evaluate("window.naiwaProfile.fluidSnapshot()")).live);
+      console.log('Flow readback, drainage, shutdown and restart verified');
     }
     assert.deepEqual(errors,[]);
   }else if(bakeReflections){
@@ -910,7 +932,7 @@ try {
   await writeFile(output,JSON.stringify({startupMs,startupMetrics,progress,dry,wet,longTasks,errors},null,2));
   }
 }catch(error){
-  await writeFile(output,JSON.stringify({error:error.stack,readiness,errors},null,2));
+  await writeFile(process.argv.includes('--quench')?output+'.failure.json':output,JSON.stringify({error:error.stack,readiness,errors},null,2));
   process.exitCode=1;
 }finally{
   socket?.close();

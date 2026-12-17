@@ -1,6 +1,7 @@
 import {resonance} from './resonance-fx.js';
 import {arcRibbon,skyStrike} from './arc-effects.js';
-import {createFlames,updateWaterClip,waterClipGLSL,waterClipUniforms} from './flame-view.js';
+import {createBurner} from './boiler-fire.js';
+import {updateWaterClip,waterClipGLSL,waterClipUniforms} from './flame-view.js';
 import {ATTACK_PREVIEW_LEAD,attackWarningActive,attackWarningColor,attackWarningPulse,attackWarningStart,recoveryStrikeTime} from './attack-warning.js';
 import {samuraiStrikeActive} from './samurai.js';
 import {createSamuraiPhaseEffects} from './samurai-phase-effects.js';
@@ -384,14 +385,7 @@ function spitter(root){
  };
 }
 function cinderWarden(root){
- const stream=createFlames(root,{count:42,radius:0,height:0,cone:true});stream.root.name='boiler_flame_cone';
- const flowGeometry=new THREE.BufferGeometry(),spread=Math.tan(Math.PI/8)*7;
- flowGeometry.setAttribute('position',new THREE.Float32BufferAttribute([0,0,.4,-spread,0,7,spread,0,7],3));flowGeometry.setAttribute('uv',new THREE.Float32BufferAttribute([.5,0,0,1,1,1],2));
- const flowMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:waterClipUniforms(),vertexShader:'varying vec3 waterWorld;varying vec2 v;void main(){v=uv;vec3 p=position+vec3(0.,.45+.35*float(gl_InstanceID),0.);waterWorld=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',fragmentShader:waterClipGLSL+'varying vec3 waterWorld;varying vec2 v;void main(){if(waterClips(waterWorld.xz,16.))discard;float edge=pow(max(0.,1.-abs(v.x*2.-1.)),.5);float wave=.55+.25*sin(v.y*36.-clock*18.+sin(v.x*22.+clock*3.));float fade=(1.-smoothstep(.65,1.,v.y));vec3 c=mix(vec3(1.,.72,.23),vec3(.95,.26,.04),v.y);gl_FragColor=vec4(c,edge*fade*wave*.25);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'});
- const flow=new THREE.InstancedMesh(flowGeometry,flowMaterial,3);
- flowMaterial.forceSinglePass=true;
- flow.name='boiler_breath_flow';flow.frustumCulled=false;root.add(flow);
- const aura=createFlames(root,{count:52,radius:1.7,height:.22});aura.root.name='boiler_fire_ring';
+ const burner=createBurner(root);
  const ringClip={uniforms:{...waterClipUniforms(),center:{value:new THREE.Vector2()}}};
  const ringUniforms=ringClip.uniforms;
  const ringMaterial=new THREE.MeshBasicMaterial({color:'#db873d',transparent:true,opacity:.18,side:THREE.DoubleSide,forceSinglePass:true,depthWrite:false});
@@ -418,9 +412,8 @@ function cinderWarden(root){
  warning.material.toneMapped=false;
  return (e,time,_prepare,_strike,_recover,_model,rain)=>{
   const channel=e.state==='windup'&&e.move?.kind==='channel',shooting=channel&&e.elapsed>=e.telegraph;
-  flow.visible=shooting&&e.health>0;flowMaterial.uniforms.clock.value=time;updateWaterClip(flowMaterial,e.waterZones);stream.update(shooting&&e.health>0,time,.9,e.waterZones);
   const auraActive=Boolean(e.activeAura)&&e.health>0;
-  aura.update(auraActive,time,.8,e.waterZones,rain);
+  burner(e,time,shooting&&e.health>0,auraActive,rain);
   ringMesh.visible=auraActive;
   if(auraActive){
    ringUniforms.clock.value=time;

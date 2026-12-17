@@ -89,12 +89,14 @@ async function mountRoom(root,clock,water,load=loadModel){
  sky.repeat.set(3,1);
  const panorama=new T.Mesh(new T.CylinderGeometry(14,14,13,64,1,true),
   new T.MeshBasicMaterial({side:T.BackSide,map:sky,color:0xabbacf}));
- panorama.position.y=3;shell.add(panorama);
+ // Draw opaque actors and props first. Hidden floor and panorama
+ // fragments then fail the early depth test before sampling light maps.
+ panorama.renderOrder=4;panorama.position.y=3;shell.add(panorama);
  baked('Wall',{map:iron});baked('Banners',{map:flag});baked('Framework');
  baked('Lenses',{vertexColors:false,color:0xffe6ad});
  lit(shell,'Fasteners');
- const deck=part(shell,'Deck',wetSteel(floor,water.uniforms));
- deck.receiveShadow=true;
+ const deck=part(shell,'Deck',wetSteel(floor,water.uniforms,sky));
+ deck.renderOrder=1;deck.receiveShadow=true;
  shell.add(drainWater(water.uniforms));
  crucible(root,lit(null,'Crucible'),clock);
  for(const a of FOUNDRY_CONTROL_ANGLES){

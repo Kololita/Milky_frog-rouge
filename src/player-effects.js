@@ -1,7 +1,7 @@
 import {resonance} from './resonance-fx.js';
 import {createEnergyAbsorption} from './energy-absorption.js';
 import {createFistWindEffects} from './fist-wind-effects.js';
-import {createFlames} from './flame-view.js';
+import {createScorch} from './boiler-fire.js';
 import {createGuardEffect} from './guard-effect.js';
 import {createParryRecoil} from './parry-recoil.js';
 import {createPotionAnimation} from './potion-animation.js';
@@ -15,7 +15,7 @@ import {createWeatherEffects} from './weather-effects.js';
 export function createPlayerEffects(scene, player, document) {
   const guard = createGuardEffect(scene);
   const absorption = createEnergyAbsorption(scene);
-  const burn = createFlames(player, {count:14, radius:.32, height:.9});
+  const burn = createScorch(player);
   const chant=resonance(player,'lantern');
   const fury=resonance(player,'rage');
   const elemental = createElementalAura(scene,player);

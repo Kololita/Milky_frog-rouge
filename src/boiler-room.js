@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {createGpuHealthBar} from './gpu-health-bar.js';
+import {createSteam} from './boiler-fire.js';
 import {buildRoom} from './warden-room.js';
 import {createCoolingWater} from './warden-water.js';
 import {BOILER_VALVES} from './cooling.js';
@@ -32,6 +33,9 @@ export function createBoilerRoom(scene,load){
  const root=new T.Group(),clock={value:0};
  root.name='锅炉房';root.visible=false;scene.add(root);
  const water=createCoolingWater(root),room=buildRoom(root,clock,water,load);
+ const steam=createSteam(root);
+ const warmth=new T.PointLight(0xff761d,0,4.6,2);
+ root.add(warmth);
  const valves=[];
  const ready=room.ready.then(buildValve=>{
   for(const v of BOILER_VALVES)valves.push(valveView(root,v,buildValve));
@@ -51,6 +55,7 @@ export function createBoilerRoom(scene,load){
    for(const [light,state] of lights)light.castShadow=state.castShadow;
    lights.clear();delete scene.userData.cameraBoundary;
   }
+  if(!on&&root.visible)water.fluid.reset();
   root.visible=on;
  }
  function hide(){
@@ -68,8 +73,9 @@ export function createBoilerRoom(scene,load){
    for(const valve of valves)valve.showCap(true);
   }
  }
- return {root,ready,setMode,hide,warmup,
+ return {root,ready,setMode,hide,warmup,fluid:water.fluid,
   setQuality(values){
+   water.uniforms.inspect.value=values.fluidDebug?1:0;
    water.detail(values.waterQuality==='high');
    room.glow.intensity=({low:10,medium:14,high:17})[values.lightingQuality]??17;
    room.lamp.intensity=values.postQuality==='off'?310:330;
@@ -77,10 +83,16 @@ export function createBoilerRoom(scene,load){
    room.lamp.shadow.radius=values.shadowQuality==='high'?2:1;
   },
   setWaterDetail:water.detail,
-  update(battle,p){
+  update(battle,p,onSteam){
    if(!root.visible)return 0;
    const now=clock.value=battle.enemyTime;
    for(let i=0;i<valves.length;i++)valves[i].update(battle.coolingValves[i],p,now);
-   return water.update(now,battle.coolingValves);
+   const count=water.update(now,battle.coolingValves,p,battle.enemy);
+   const {burner,fireDir}=water.uniforms,e=battle.enemy;
+   const shooting=burner.value.w>0;
+   warmth.position.set(e.x+fireDir.value.x*2.2*burner.value.w,.94,e.z+fireDir.value.y*2.2*burner.value.w);
+   warmth.intensity=burner.value.z*4+burner.value.w*8;
+   if(steam.update(e,battle.coolingValves,now,shooting)&&typeof onSteam==='function')onSteam();
+   return count;
   }};
 }

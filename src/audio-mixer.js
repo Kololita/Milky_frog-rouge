@@ -199,6 +199,18 @@ export function createMixer(win,doc){
     }
     arrange();
   }
+  // One short, filtered noise burst per steam contact. Share the SFX bus.
+  function steamTone(){
+    const clip=ctx.createBuffer(1,Math.round(ctx.sampleRate*.66),ctx.sampleRate);
+    const data=clip.getChannelData(0);
+    let low=0,high=0;
+    for(let i=0;i<data.length;i++){
+      const t=i/ctx.sampleRate,n=Math.random()*2-1;
+      high+=.69*(n-high);low+=.18*(n-low);
+      data[i]=(high-low)*Math.min(1,t*51)*Math.exp(-6.4*t)*(.73+.17*Math.sin(t*39));
+    }
+    return clip;
+  }
   function sound(key,volume=.6,speed=1,spacing=.065,pan=0,at){
     if(!ctx||doc.hidden||settings.muted||!settings.effectVolume)return;
     if(!cues){
@@ -207,6 +219,7 @@ export function createMixer(win,doc){
       return;
     }
     const now=ctx.currentTime;
+    if(key==='quench'&&!tones.has(key))tones.set(key,steamTone());
     const tone=tones.get(key);
     if((!cues.index[key]&&!tone)||now-(last.get(key)??-Infinity)<spacing||live.size>=24)return;
     last.set(key,now);
