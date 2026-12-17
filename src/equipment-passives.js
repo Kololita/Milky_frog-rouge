@@ -8,6 +8,7 @@ const elementalSpecialists=Object.fromEntries(Object.entries(ELEMENTAL_SPECIALIS
 export const isElementalSpecialist=id=>Object.hasOwn(elementalSpecialists,id);
 
 export const EMPTY_FORGE_PHYSICAL_PER_CELL=1;
+export const emptyForgeBonus=cells=>({health:3*cells,normal:cells*EMPTY_FORGE_PHYSICAL_PER_CELL,attack:7*cells/10});
 export const GOLDEN_GUARD={healthThreshold:.8,physicalPerLevel:4};
 export const EQUIPMENT_PASSIVES={
  ...elementalSpecialists,
@@ -19,7 +20,7 @@ export const EQUIPMENT_PASSIVES={
  stoneForce:{name:'重槌节奏',max:1,unique:true,effect:()=> '近战攻击速度减半，攻击间隔翻倍，近战伤害翻倍'},
  scytheExecution:{name:'雷镰收割',max:1,unique:true,effect:()=>`攻击生命低于 ${GEAR.scytheThreshold*100}% 的敌人时，附带本次攻击 ${GEAR.scytheDamage*100}% 的电系伤害`},
  elementalFury:{name:'元素之怒',max:5,icon:'elemental-fury',effect:l=>`水、火、电属性伤害+${Math.round(l*ELEMENTAL_DAMAGE.furyPerLevel*100)}%`},
- emptyForge:{name:'无中生有',max:1,effect:()=>`每个未占据的开放格提供最大生命+2、物理抗性+${EMPTY_FORGE_PHYSICAL_PER_CELL}%、攻击力+0.5`},
+ emptyForge:{name:'无中生有',max:1,effect:()=>`每个未占据的开放格提供最大生命+3、物理抗性+${EMPTY_FORGE_PHYSICAL_PER_CELL}%、攻击力+0.7`},
  artisan:{name:'工匠',max:1,effect:()=> '战斗胜利时，若期间未因敌方攻击损失生命，可精简一件装备'}, 
  concentration:{name:'集中',max:3,effect:l=>`蓄力时间缩短${[0,10,25,40][l]}%`},
  marksman:{name:'射手潜能',max:5,effect:l=>`远程攻击伤害+${l*15}%`},

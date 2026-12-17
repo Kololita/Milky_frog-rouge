@@ -248,11 +248,15 @@
         <div id="equipment-slots"></div>
         <div class="equipment-layout">
           <div class="assembly-workspace"><div class="assembly-surface"><div id="assembly-board" aria-label="装配台"></div><div id="assembly-pieces"></div></div><div id="assembly-status" role="status" aria-live="polite"></div></div>
-          <aside class="assembly-sidebar"><section class="assembly-effects" aria-labelledby="equipment-effects-title"><h3 id="equipment-effects-title">角色面板</h3><dl id="equipment-effects" aria-live="polite"></dl></section><div class="assembly-actions"><button id="equipment-add" type="button">添加装备</button><button id="equipment-clear" type="button">清空装配台</button><button id="equipment-recycle" type="button" aria-label="回收站：卸下装备" title="回收站"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 13h26M18 13V7h10v6M14 13l2 26h14l2-26M20 19v14M26 19v14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></aside>
+          <aside class="assembly-sidebar"><section class="assembly-effects" aria-labelledby="equipment-effects-title"><h3 id="equipment-effects-title">装备加成</h3><dl id="equipment-effects" aria-live="polite"></dl></section><div class="equipment-inspect"><button type="button" id="equipment-stats">查看属性</button><button type="button" id="equipment-talents">查看天赋</button></div><div class="assembly-actions"><button id="equipment-add" type="button">添加装备</button><button id="equipment-clear" type="button">清空装配台</button><button id="equipment-recycle" type="button" aria-label="回收站：卸下装备" title="回收站"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 13h26M18 13V7h10v6M14 13l2 26h14l2-26M20 19v14M26 19v14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></aside>
         </div>
         <section id="equipment-picker" hidden><div class="settings-heading"><h3 id="equipment-picker-title">选择装备</h3><button id="equipment-picker-close" type="button">×</button></div><div id="equipment-list" tabindex="0"></div></section>
         <p id="assembly-attribute-row"></p>
         <button id="equipment-start" type="button" hidden>开始战斗</button>
+      </dialog>
+      <dialog id="equipment-detail" aria-labelledby="equipment-detail-title">
+        <header><h2 id="equipment-detail-title"></h2><button type="button" id="equipment-detail-close" aria-label="关闭">×</button></header>
+        <div><img id="equipment-portrait" alt=""><dl id="equipment-detail-list"></dl></div>
       </dialog>
       <dialog id="assembly-upgrade-dialog" aria-labelledby="assembly-upgrade-title"><div class="settings-heading"><h2 id="assembly-upgrade-title">升级装配台</h2><button id="assembly-upgrade-close" type="button">返回</button></div><div id="assembly-upgrade-list"></div></dialog>
     </main>
