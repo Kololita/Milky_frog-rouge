@@ -753,17 +753,26 @@ export class Battle {
   }
   backThrowTarget(pose) {
     if(this.backThrow||this.breakLaugh||this.player.health<=0)return undefined;
-    return this.enemies.find(enemy=>!this.rootedEnemy(enemy)&&canBackThrow(pose,enemy,this.time));
+    return this.enemies.find(enemy=>!enemy.remoteThrow&&!this.rootedEnemy(enemy)&&canBackThrow(pose,enemy,this.time));
   }
-  beginBackThrow(pose) {
-    const target=this.backThrowTarget(pose);if(!target)return false;this.focusEnemy(target);
+  beginBackThrow(pose,onReady) {
+    const target=this.backThrowTarget(pose);if(!target)return false;
+    const start=()=>{
+      if(this.backThrowTarget(pose)!==target||onReady?.()===false)return false;
+      this.startBackThrow(pose,target);
+      return true;
+    };
+    if(this.coop&&!this.coop.host)return this.coop.requestThrow(target,pose,start);
+    return start();
+  }
+  startBackThrow(pose,target) {
+    this.focusEnemy(target);
     const e=this.enemy;
     this.cancelAttack();this.cancelAbsorption();this.clearCounter();
     this.backThrow={target:e,elapsed:0,origin:{x:pose.x,z:pose.z},targetOrigin:{x:e.x,z:e.z},heading:e.heading,targetScale:e.stats.visualScale??1,carryProfile:this.professionId==='rain'?RAIN_BACK_THROW_CARRY:undefined};
     e.state='thrown';e.elapsed=0;e.sequence=null;e.move=null;e.moving=false;e.superArmor=false;e.knockX=0;e.knockZ=0;e.dazeUntil=0;e.turnVelocity=0;
     this.backThrow.sample=sampleBackThrow(this.backThrow,0);e.throwVisual=this.backThrow.sample.enemy;
-    this.coop?.notify('grab',e);
-    this.emit('backThrowStarted');return true;
+    this.emit('backThrowStarted');
   }
   cancelBackThrow() {
     if(!this.backThrow)return;

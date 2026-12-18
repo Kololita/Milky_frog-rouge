@@ -1388,11 +1388,13 @@ function triggerGesture(spec, capturedAim = undefined) {
 function canWalkForSprint(){return characterState.isFree&&!activeGesture&&!activeJump&&!activeDodge;}
 function tryStartBackThrow(){
   const pose=battlePose();
-  if(!actions.BackThrow||!battle.backThrowTarget(pose))return false;
-  restoreStanding({preserveCounter:true});
-  if(!battle.beginBackThrow(pose))return false;
-  activeGesture={name:'BackThrow',action:actions.BackThrow};characterState.begin('BackThrow');
-  currentAction=undefined;switchAction('BackThrow',true);actions.BackThrow.paused=true;return true;
+  if(!actions.BackThrow)return false;
+  return battle.beginBackThrow(pose,()=>{
+    if(activeJump||activeDodge||activeAirAttack||battle.earthRoll||battle.drinking)return false;
+    restoreStanding({preserveCounter:true});
+    activeGesture={name:'BackThrow',action:actions.BackThrow};characterState.begin('BackThrow');
+    currentAction=undefined;switchAction('BackThrow',true);actions.BackThrow.paused=true;
+  });
 }
 function applyBackThrowPose(sample){
   throwGrip?.prepare();
@@ -1924,7 +1926,9 @@ renderer.setAnimationLoop(time => {
   if(equipmentMenu.opened&&tutorial.active)tutorial.update(tutorialState(),[],battle);
   if(coop?.paused||settings.opened&&!coop?.fighting||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
   if(journey?.state){
-    const step=document.hidden||document.querySelector('dialog[open]')?0:Math.max(0,(time-previousTime)/1000);
+    const choosing=coop?.choosingRoute&&journey.state.type==='exit';
+    if(choosing)journey.pause();
+    const step=document.hidden||(!choosing&&document.querySelector('dialog[open]'))?0:Math.max(0,(time-previousTime)/1000);
     previousTime=nextFrameAt=time;
     if(!step){journey.pause();return;}
     professionAppearance.set(journey.state.ultimate??battle.professionId);

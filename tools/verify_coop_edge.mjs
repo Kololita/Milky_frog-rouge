@@ -1,15 +1,20 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5202 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5204 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
-const browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-proxy-server']});
+const browsers=[];
+const launch=i=>chromium.launch({channel:'msedge',headless:true,args:[...(i&&process.env.NAIWA_SOFT_GUEST?['--use-angle=swiftshader']:[]),'--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-proxy-server']});
 const errors=[],pages=[];
 async function boot(i){
+ const browser=await launch(i);browsers.push(browser);
  const page=await browser.newPage({viewport:{width:1200,height:790},reducedMotion:'reduce'});pages[i]=page;
  page.setDefaultTimeout(50000);
  page.on('pageerror',e=>{if(errors.length<5)console.log('ERROR',i,e.stack);errors.push(e.message)});
  page.on('console',m=>{if(m.type()==='error')console.log('console error',i,m.text().slice(0,225))});
+ if(process.env.NAIWA_LOW)await page.addInitScript(()=>{
+  localStorage.setItem('milk-heroes-settings',JSON.stringify({lightingQuality:'low',shadowQuality:'off',reflectionQuality:'low',postQuality:'off',waterQuality:'low',fps:'30'}));
+ });
  await page.addInitScript(()=>{
   const Original=WebSocket;
   window.WebSocket=class extends Original{constructor(...args){super(...args);if(this.url.endsWith('/coop'))window.lanSocket=this;}};
@@ -18,7 +23,7 @@ async function boot(i){
  const response=await route.fetch(),body=await response.text();
  await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5202/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5204/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -81,7 +86,17 @@ try{
  assert.deepEqual(await both(p=>p.evaluate(()=>qa().run.ascension)),[2,2]);
  console.log('difficulty, outfit, boon and partner OK');
  console.log('boon',await both(state));
- await both(async(p,i)=>p.evaluate(i=>{const {journey,run}=qa();journey.state.go(run.available()[i]);},i));
+ await a.evaluate(()=>qa().journey.state.go(qa().run.available()[0]));
+ await a.waitForSelector('#duo-gates[open]');
+ await b.keyboard.down('w');
+ await b.waitForFunction(()=>qa().journey.state.player.position.z<.9,null,{timeout:8000});await b.keyboard.up('w');
+ await a.waitForFunction(()=>{
+  const partner=qa().journey.scene.getObjectByName('duo-partner');
+  return partner?.visible&&partner.position.z<1.1&&qa().coop.choosingRoute;
+ },null,{timeout:5000});
+ console.log('Live partner visible through route vote OK');
+ await a.screenshot({path:'output/route-live.jpg'});
+ await b.evaluate(()=>qa().journey.state.go(qa().run.available()[1]));
  await pause(500);
  console.log('votes',await both(state));
  assert((await both(state)).every(x=>x.state==='map'));
@@ -94,6 +109,11 @@ try{
  await b.click('#equipment-start');
  await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer));
  console.log('fight',await both(state));
+ await both(p=>p.waitForSelector('.duo-aggro:not([hidden])',{timeout:7000}));
+ const labels=await both(p=>p.evaluate(()=>[...document.querySelectorAll('.duo-aggro:not([hidden])')].map(n=>n.textContent)));
+ console.log('THREAT',labels);
+ assert(labels.every(l=>l.length&&l.every(s=>['你','队友'].includes(s))));
+ await a.screenshot({path:'output/threat.jpg'});
  await b.keyboard.down('w');await pause(600);await b.keyboard.up('w');
  await pause(1500);
  await a.screenshot({path:'output/host.jpg'});await b.screenshot({path:'output/guest.jpg'});
@@ -211,4 +231,4 @@ try{
  console.log('EDGE COOP OK');
 } catch(e){console.log('FAIL',e.stack);process.exitCode=1;
  for(const [i,p] of pages.entries())if(p){console.log(await state(p).catch(()=>null));await p.screenshot({path:'output/fail'+i+'.jpg'}).catch(()=>{});}
-}finally{await browser.close()}
+}finally{await Promise.all(browsers.map(browser=>browser.close()))}

@@ -85,7 +85,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  function connect(code){
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
-  const server=local?'127.0.0.1:5201':location.host;
+  const server=local?'127.0.0.1:5203':location.host;
   link=openLink({code,address:'ws://'+server+'/coop',onData:receive,onState(type,msg){
    if(type==='end'){leave(msg);return;}
    if(type==='offline'){linked=false;offline=true;waiting(hold);return;}
@@ -105,7 +105,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
      status(seat.ips.length?'等待队友打开邀请链接。只将链接发给你的队友。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
      for(const ip of seat.ips){
       const el=document.createElement('input');el.readOnly=true;el.onclick=()=>el.select();
-      el.value='http://'+ip+':5201/?invite='+seat.invite+'&room='+seat.code;
+      el.value='http://'+ip+':5203/?invite='+seat.invite+'&room='+seat.code;
       const extra=$('duo-links').children.length>0;
       $(extra?'duo-more':'duo-links').append(el);
       if(extra&&ip.startsWith('[')&&$('duo-copy6').hidden){
@@ -221,7 +221,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
    el.classList.toggle('primary',nodes[i]===selected);
    el.textContent=(i+1)+'　'+nodes[i].name+(nodes[i].id===match?'　· 队友':'');
   });
-  $('duo-votes').textContent=match?'队友选择了第 '+(nodes.findIndex(n=>n.id===match)+1)+' 扇门':'等待队友选择…';
+  $('duo-votes').textContent=match?'队友选择了第 '+(nodes.findIndex(n=>n.id===match)+1)+' 扇门':'选同一扇门后出发，可改选';
   if(host&&selected&&match===selected.id){
    send({kind:'travel',layer:vote.layer,id:selected.id});travel(selected.id);
   }
@@ -311,6 +311,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  }
  return {
   get active(){return active;},get rank(){return rank;},get paused(){return active&&(offline||!!hold||!!b.coop&&!b.coop.finished&&(away||document.hidden));},
+  get choosingRoute(){return active&&gates.open;},
   get fighting(){return active&&b.coop&&!b.coop.finished;},
   ready(){
    entry.disabled=false;

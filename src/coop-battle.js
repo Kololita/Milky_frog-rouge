@@ -1,3 +1,4 @@
+import {canBackThrow} from './back-throw.js';
 import {turnMirror} from './mirror-circuit.js';
 import {damageCoolingValve} from './cooling.js';
 import {ELEMENTAL_ULTIMATES} from './elemental-ultimates.js';
@@ -42,6 +43,7 @@ export function scaleCoopEnemies(enemies,otherMax){
 }
 const point=p=>pick(p,['x','z','height','heading','width','length','attackPower','damageMultiplier']);
 export function createCoopBattle(b,host,send,readPose){
+ let pendingThrow;
  let peer,sim=0,received=-1,next=0,finished=false;
  const aiPose=()=>({...readPose(),hp:b.player.health});
  const live=()=>[aiPose(),peer??{...aiPose(),hp:0}];
@@ -112,6 +114,14 @@ export function createCoopBattle(b,host,send,readPose){
    if(host)track(e,0);
    else send({kind:'hit',enemy:e.id,damage,level,origin:point(origin??readPose()),source});
   },
+  // Only the host reserves a target. Never animate a predicted grab or let
+  // an unconfirmed one reach its damage frame while the peer is offline.
+  requestThrow(e,pose,start){
+   if(pendingThrow)return true;
+   pendingThrow={enemy:e.id,start};
+   send({kind:'grab',enemy:e.id,pose:point(pose)});
+   return true;
+  },
   notify(kind,e,data={}){if(!host)send({kind,enemy:e.id,...data});},
   mirror(e,m){
    if(host)turnMirror(e,m);
@@ -124,7 +134,10 @@ export function createCoopBattle(b,host,send,readPose){
     if(m.kind==='world')sync(m);
     if(m.kind==='strike'&&e)b.withEnemy(e,()=>b.strikePlayer(readPose(),m.attack,0,m.origin,m.forced));
     if(m.kind==='event'&&worldEvents.has(m.event.type))b.emit(m.event.type,{...m.event,enemy:e});
-    if(m.kind==='denyThrow'&&b.backThrow?.target===e){b.cancelBackThrow();b.emit('backThrowCompleted');}
+    if(m.kind==='grabReply'&&pendingThrow&&pendingThrow.enemy===m.enemy){
+     const request=pendingThrow;pendingThrow=null;
+     if(m.accepted&&!request.start())send({kind:'release',enemy:m.enemy});
+    }
     if(m.kind==='result'){sync(m.world);finish(m.won);}
     return;
    }
@@ -142,8 +155,10 @@ export function createCoopBattle(b,host,send,readPose){
     const mirror=e.field.mirrors[m.index];if(mirror&&mirror.turn===m.turn)turnMirror(e,mirror);
    }
    if(m.kind==='grab'){
-    if(!e.damageable||b.backThrow?.target===e||e.remoteThrow)send({kind:'denyThrow',enemy:e.id});
-    else{e.remoteThrow=true;e.state='thrown';e.move=null;e.elapsed=0;}
+    const accepted=!!m.pose&&e.damageable&&!e.remoteThrow&&b.backThrow?.target!==e&&
+     !b.rootedEnemy(e)&&canBackThrow(m.pose,e,b.time);
+    if(accepted){e.remoteThrow=true;e.state='thrown';e.move=null;e.elapsed=0;}
+    send({kind:'grabReply',enemy:e.id,accepted});
    }
    if(m.kind==='release'&&e.remoteThrow){
     e.remoteThrow=false;e.throwVisual=null;

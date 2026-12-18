@@ -47,6 +47,33 @@ function pair(mode='stonekeeper',delay=0){
  e.state='chase';assert.equal(chooseTarget(e,p,4),p[0]);assert.equal(chooseTarget(e,p,4.5),p[1]);
  p[1].hp=0;assert.equal(chooseTarget(e,p,4.6),p[0]);
 }
+// The first accepted grab owns this enemy through the landing. Both clients
+// can be behind it while the guest is still looking at an earlier frame.
+for(const first of ['simultaneous','guest']){
+ const {duo:[h,g],poses,tick}=pair('stonekeeper',3);
+ for(const b of [h,g])Object.assign(b.enemy,{x:0,z:1,heading:0,state:'idle'});
+ for(const pose of poses)Object.assign(pose,{x:0,z:0});
+ let starts=0;
+ assert(g.beginBackThrow(poses[1],()=>{starts++;}));
+ assert(!g.backThrow);
+ if(first==='simultaneous')assert(h.beginBackThrow(poses[0],()=>{starts++;}));
+ else{
+  tick(3);assert(h.enemy.remoteThrow);
+  assert(!h.beginBackThrow(poses[0],()=>{starts++;}));
+ }
+ tick(8);
+ assert.equal(starts,1);
+ assert.equal(Boolean(h.backThrow),first==='simultaneous');
+ assert.equal(Boolean(g.backThrow),first==='guest');
+ const before=h.enemy.health;
+ tick(100);
+ assert(h.enemy.health<before);
+ const landed=h.enemy.health;
+ tick(80);
+ assert.equal(h.enemy.health,landed);
+ assert(!h.backThrow&&!g.backThrow&&!h.enemy.remoteThrow);
+}
+console.log('Exclusive back throw OK: simultaneous inputs, guest reservation, single hit and release');
 for(const lag of [0,1,3,5]){
  const test=pair('stonekeeper',lag),[h,g]=test.duo;
  for(const b of test.duo)Object.assign(b.enemy,{x:0,z:1,heading:Math.PI});
