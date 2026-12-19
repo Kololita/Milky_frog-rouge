@@ -5,5 +5,7 @@ contextBridge.exposeInMainWorld('naiwaSettings',{
   setItem:(key,value)=>allowed.has(key)&&ipcRenderer.sendSync('settings-write',value,key),
 });
 contextBridge.exposeInMainWorld('naiwaWindow',{
+  startLan:()=>ipcRenderer.invoke('desktop-start-lan'),
+  stopLan:()=>ipcRenderer.send('desktop-stop-lan'),
   toggleFullscreen:()=>ipcRenderer.invoke('desktop-toggle-fullscreen'),
 });

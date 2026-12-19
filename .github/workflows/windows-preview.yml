@@ -1,0 +1,31 @@
+name: Windows preview
+on:
+  push:
+    branches: [codex/release-0.8.0]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-fund --no-audit
+      - run: npm run package:win -- --publish never
+      - name: Archive and verify Windows x64 packages
+        run: ./tools/verify-windows-preview.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Naiwa-0.8.0-Windows-x64
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+          path: |
+            release/0.8.0/Naiwa-0.8.0-Setup-x64.exe
+            release/0.8.0/Naiwa-0.8.0-Portable-x64.zip
+            release/0.8.0/SHA256SUMS.txt

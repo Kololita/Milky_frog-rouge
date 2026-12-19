@@ -51,7 +51,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   const label='竞技场 · '+(encounter.name??encounter.stats.name);
   modes.set(encounter.id,label);mode.add(new Option(label,encounter.id));
  }
- let generation=0;
+ let generation=0,attempt=0;
  let rankReady=false,remoteRank=null,roomPose=null,rolePreview=null;
  let link,host,rank,active=false,linked=false,started=false,other,pose,seat,offline=false;
  let pending,stage,round,away=false,lastCard=0,lastPose=0,hold='',ping=0,lastPing=0;
@@ -66,7 +66,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(offline||text||awayInFight){clear();show(wait);}else wait.close();
  };
  function leave(reason){
-  link?.close();link=null;
+  attempt++;link?.close();link=null;window.naiwaWindow?.stopLan?.();
   if(started){if(reason)sessionStorage.setItem('duo-end',reason);active=false;history.replaceState(null,'',location.pathname+location.search);location.reload();return;}
   generation=0;linked=offline=false;seat=null;wait.close();
   $('duo-entry').hidden=false;$('duo-room').hidden=true;difficulty.hidden=true;rankReady=false;remoteRank=null;
@@ -91,10 +91,17 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(!/^\d{6}$/.test(code))return status('请输入六位房间码');
   connect(code);
  };
- function connect(code){
+ async function connect(code){
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
-  const server=local?'127.0.0.1:5205':location.host;
+  const token=++attempt;
+  let port=5207;
+  if(window.naiwaWindow?.startLan){
+   try{port=await window.naiwaWindow.startLan();}
+   catch{if(token===attempt)status('无法启动局域网服务，请重试。');return;}
+   if(token!==attempt)return;
+  }
+  const server=local?'127.0.0.1:'+port:location.host;
   link=openLink({code,address:'ws://'+server+'/coop',onData:receive,onState(type,msg){
    if(type==='end'){leave(msg);return;}
    if(type==='offline'){linked=false;offline=true;waiting(hold);return;}
@@ -114,7 +121,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
      status(seat.ips.length?'等待队友打开邀请链接。只将链接发给你的队友。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
      for(const ip of seat.ips){
       const el=document.createElement('input');el.readOnly=true;el.onclick=()=>el.select();
-      el.value='http://'+ip+':5205/?invite='+seat.invite+'&room='+seat.code;
+      el.value='http://'+ip+':'+port+'/?invite='+seat.invite+'&room='+seat.code;
       const extra=$('duo-links').children.length>0;
       $(extra?'duo-more':'duo-links').append(el);
       if(extra&&ip.startsWith('[')&&$('duo-copy6').hidden){

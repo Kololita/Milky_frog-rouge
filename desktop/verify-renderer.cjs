@@ -14,6 +14,12 @@ async function verifyRenderer(win,version,errors){
  // Cold GPU shader compilation can outlast the interaction timeout.
  await until('!document.getElementById("home-practice").disabled',150000);
  const title=await evaluate('document.title');assert(title.includes(version));
+ await evaluate("document.getElementById('home-coop').click();document.getElementById('duo-host').click()");
+ await until("document.getElementById('duo-room-code').textContent.match(/[0-9]{6}/)!==null",10000);
+ const port=await evaluate("window.naiwaWindow.startLan()");
+ const page=await fetch('http://127.0.0.1:'+port+'/');
+ assert(page.ok&&(await page.text()).includes('home-coop'));
+ await evaluate("document.getElementById('duo-exit').click()");
  const interactions=process.argv.includes('--verify-wardrobe')
   ?await verifyWardrobe(evaluate)
   :await require('./verify-interactions.cjs').verifyInteractions(win);
@@ -46,7 +52,7 @@ async function verifyRenderer(win,version,errors){
  const bossFrame=await win.webContents.capturePage();
  if(reportArg)await fs.writeFile(path.join(path.dirname(reportArg.slice(9)),`desktop-${version}-samurai.png`),bossFrame.toPNG());
  assert.deepEqual(errors,[],'Renderer reported errors');
- return {version,title,interactions,modelsAndTexturesLoaded:true,practiceRendered:true,frameColors:colors.size,arenaEquipmentAndSamuraiLoaded:true,rendererErrors:errors};
+ return {version,title,lanRoomCreated:true,lanGameServed:true,interactions,modelsAndTexturesLoaded:true,practiceRendered:true,frameColors:colors.size,arenaEquipmentAndSamuraiLoaded:true,rendererErrors:errors};
 }
 // Run twice with the same disposable --verify-data-dir to test a new desktop origin.
 async function verifyWardrobe(evaluate){

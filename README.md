@@ -2,9 +2,15 @@
 
 《奶蛙》是一款第三人称动作 Roguelike。你可以从九个职业中选择一只奶蛙，在十六层远征中探索路线、收集装备，用拳掌、闪避和专属大招挑战武士。
 
-**源码 v0.7.2** · **已发布的 Windows x64 安装版 v0.6.0**
+**源码 v0.8.0** · **已发布的 Windows x64 安装版 v0.6.0**
 
 [查看当前源码](https://github.com/Kololita/Milky_frog-rouge/tree/main) · [下载安装版](https://github.com/Kololita/Milky_frog-rouge/releases/download/v0.6.0/Naiwa-0.6.0-Setup-x64.exe) · [查看更新说明](https://github.com/Kololita/Milky_frog-rouge/releases/tag/v0.6.0)
+
+## v0.8.0 双人联机
+
+在桌面版选择「双人远征」或「竞技场 → 双人竞技场」创建房间，队友用浏览器打开邀请链接。两人可以各自选择职业、调整装配，站满同一传送门的两个半圆后出发。战利品分别抽取，胜负结算后可留在原房间继续。旧版 v0.6.0 安装包不含联机功能。
+
+源码运行可双击「启动局域网.cmd」。连接方法、校园网排查和同步规则见[双人远征说明](docs/双人远征.md)。
 
 ## v0.7.2 更新
 

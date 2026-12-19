@@ -51,9 +51,9 @@ export function allowsPeer(socket,nets,hosting){
  return (bits(peer)&net.mask)===net.network;
 }
 
-const cookie='naiwa5205';
 const session=(room,ip)=>createHmac('sha256',room.invite).update(ip).digest('hex');
 export function requestAccess(req,url,{nets,v6,rooms,port}){
+ const cookie='naiwa'+port;
  const dest=normalize(req.socket.localAddress),peer=normalize(req.socket.remoteAddress);
  if(req.headers.host!==authority(dest)+':'+port)return null;
  if(local(dest))return local(peer)?{local:true}:null;
