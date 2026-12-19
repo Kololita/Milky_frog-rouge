@@ -19,7 +19,9 @@ dialog.duo button.primary,dialog.duo button.primary:hover{background:#f2cf78;col
 #duo-links input,#duo-more input{width:100%;font:13px monospace}
 #duo-more{display:grid;gap:6px;margin-top:6px}
 #duo-additional summary{color:#b5e0cc;cursor:pointer;font-size:13px}
-#duo-room-code{font-size:22px;letter-spacing:3px}
+#duo-room-code{font-size:25px;letter-spacing:4px;font-variant-numeric:tabular-nums;color:#ffdf91;user-select:text}
+#duo-code::placeholder{letter-spacing:normal}
+#settings-dialog .eyebrow{letter-spacing:1px}
 #duo-details b{display:block;color:#ecd28b;padding-top:10px;border-top:1px solid #badcc737}
 #duo-hud{position:fixed;z-index:52;right:18px;top:clamp(72px,14vh,145px);width:198px;padding:11px 14px;text-align:left;border-radius:12px;border:1px solid #8fdebd66;box-shadow:0 6px 22px #06231c35;color:#def9ed;background:#092b26de;font:13px/1.6 system-ui;cursor:pointer}
 #app.on-journey~#duo-hud{top:auto;right:auto;bottom:22px;left:18px}

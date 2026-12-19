@@ -1,9 +1,10 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5218 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5220 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browsers=[];
+const guestService=process.env.NAIWA_DISCOVERY?await (await import('../desktop/lan-host.mjs')).startLanHost(0,'http://127.0.0.1:5220'):null;
 const launch=i=>chromium.launch({channel:'msedge',headless:true,args:[...(i&&process.env.NAIWA_SOFT_GUEST?['--use-angle=swiftshader']:[]),'--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-proxy-server']});
 const errors=[],pages=[];
 async function boot(i){
@@ -12,6 +13,7 @@ async function boot(i){
  page.setDefaultTimeout(50000);
  page.on('pageerror',e=>{if(errors.length<5)console.log('ERROR',i,e.stack);errors.push(e.message)});
  page.on('console',m=>{if(m.type()==='error')console.log('console error',i,m.text().slice(0,225))});
+ if(i&&guestService)await page.addInitScript(port=>{window.naiwaWindow={startLan:async()=>port};},guestService.port);
  if(i)await page.addInitScript(()=>{
   const pad=window.testPad={id:'Guest Xbox',mapping:'standard',connected:true,index:0,
    axes:[0,0,0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
@@ -41,7 +43,7 @@ async function boot(i){
  }
  await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5218/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5220/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -186,6 +188,20 @@ try{
  console.log('Rendered frames and RTT',await both(p=>p.innerText('.duo-stats')));
  assert(labels.every(l=>l.length&&l.every(s=>['你','队友'].includes(s))));
  await a.screenshot({path:'output/threat.jpg'});
+ const timers=p=>p.evaluate(()=>[qa().battle.time,qa().battle.enemyTime,qa().battle.player.health]);
+ await a.keyboard.press('Escape');await a.waitForSelector('#settings-dialog[open]');
+ await b.waitForFunction(()=>document.querySelector('#duo-hud small').textContent.includes('Esc'));
+ assert((await both(state)).every(s=>!s.blocked));
+ const single=await timers(a);await pause(230);assert((await timers(a))[0]>single[0]);
+ await b.keyboard.press('Escape');
+ await both(p=>p.waitForFunction(()=>qa().coop.paused&&document.querySelector('#settings-dialog .eyebrow').textContent.includes('双人已暂停')));
+ await pause(150);const frozen=await both(timers);await pause(550);assert.deepEqual(await both(timers),frozen);
+ await a.screenshot({path:'output/shared-pause.jpg'});
+ await a.keyboard.press('Escape');await both(p=>p.waitForFunction(()=>!qa().coop.paused));
+ await pause(200);assert((await both(timers)).every((t,i)=>t[0]>frozen[i][0]));
+ assert(await b.isVisible('#settings-dialog'));
+ await b.keyboard.press('Escape');await b.waitForSelector('#settings-dialog',{state:'hidden'});
+ console.log('ESC OK: one continues, both frozen, host resumes while guest menu stays open');
  await b.evaluate(()=>{testPad.axes[1]=-1;});await pause(600);
  await b.evaluate(()=>{testPad.axes[1]=0;testPad.connected=false;});
  await b.waitForSelector('#settings-dialog[open]');await a.waitForSelector('#duo-wait[open]');
@@ -331,6 +347,14 @@ try{
   await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer&&!qa().coop.paused));
   assert.deepEqual(await both(p=>p.evaluate(()=>qa().battle.ascension)),[2,2]);
   assert((await both(state)).every(s=>s.mode===mode));
+  if(mode==='raider'){
+   await both(p=>p.keyboard.press('Escape'));
+   await both(p=>p.waitForFunction(()=>qa().coop.paused));
+   await b.keyboard.press('Escape');
+   await both(p=>p.waitForFunction(()=>!qa().coop.paused));
+   await a.keyboard.press('Escape');
+   console.log('Arena pause and guest resume OK');
+  }
   if(mode==='raider')await both(p=>p.evaluate(()=>{qa().battle.player.health=0;}));
   else await a.evaluate(()=>{qa().battle.enemy.health=0;qa().battle.enemy.state='dead';});
   await both(p=>p.waitForSelector('#run-result[open]'));
@@ -362,4 +386,4 @@ try{
  console.log('EDGE COOP OK');
 } catch(e){console.log('FAIL',e.stack);process.exitCode=1;
  for(const [i,p] of pages.entries())if(p){console.log(await state(p).catch(()=>null));await p.screenshot({path:'output/fail'+i+'.jpg'}).catch(()=>{});}
-}finally{await Promise.all(browsers.map(browser=>browser.close()))}
+}finally{await Promise.all(browsers.map(browser=>browser.close()));guestService?.close();}

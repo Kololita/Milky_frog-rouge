@@ -363,11 +363,13 @@ const settings=createSettings(document,window,{
     resize(values);
   },
   onOpen(){
+    coop?.setMenu(true);
     ranks.showPreference(runGame?.run?.ascension??(inPractice?battle.ascension:null));
     exitActiveLaugh();clearInput();menuOpenedAt=performance.now()/1000;},
   onClose(){
+    coop?.setMenu(false);
     coop?.setPadLost(false);
-    resumeMenuTimers();
+    if(!coop?.fighting)resumeMenuTimers();
   },
 });
 let runGame,coop,companion;
@@ -385,8 +387,7 @@ const equipmentMenu=createEquipmentMenu(document,window,{
     attackInputsHeld.clear();if(battle.counterCharge)cancelHeldCounterCharge();keys.clear();shiftTap.reset();blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});pointerX=undefined;menuOpenedAt=performance.now()/1000;},
   onClose(){resumeMenuTimers();runGame?.refreshEvent();restSite.refresh();},
 });
-function resumeMenuTimers(){
-  const duration=performance.now()/1000-menuOpenedAt;
+function resumeMenuTimers(duration=performance.now()/1000-menuOpenedAt){
   if(Number.isFinite(characterState.until))characterState.until+=duration;
   if(Number.isFinite(combo.finishedAt))combo.finishedAt+=duration;
   if(blockHeldAt!==null)blockHeldAt+=duration;
@@ -2043,6 +2044,8 @@ renderer.setAnimationLoop(time => {
     }
   }
   if(equipmentMenu.opened&&tutorial.active)tutorial.update(tutorialState(),[],battle);
+  // When just one player opens settings, the combat clock still advances.
+  if(coop?.paused&&coop.fighting)resumeMenuTimers(Math.max(0,(time-previousTime)/1000));
   if(coop?.paused||settings.opened&&!coop?.fighting||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
   if(journey?.state){
     const step=document.hidden||document.querySelector('dialog[open]')?0:Math.max(0,(time-previousTime)/1000);

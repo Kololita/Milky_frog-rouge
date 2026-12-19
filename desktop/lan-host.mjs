@@ -5,6 +5,7 @@ import {extname,resolve,relative,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {local,lanNetworks,lanIPv6,requestAccess} from './lan-network.mjs';
 import {randomBytes,randomInt} from 'node:crypto';
+import {createDiscovery} from './lan-discovery.mjs';
 import {WebSocketServer} from 'ws';
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
 export async function startLanHost(port,localOrigin){
@@ -17,6 +18,7 @@ function networks(refresh=false){
 }
 const addresses=()=>[...networks(true).map(n=>n.address),...v6];
 const rooms=new Map();
+let discovery;
 // Invited tabs can still lazy-load music and images while playing solo.
 // This grant never opens a room, page, game script or socket.
 const media=new Map();
@@ -92,7 +94,7 @@ const sockets=new WebSocketServer({server,path:'/coop',maxPayload:128*1024,verif
 }});
 const send=(ws,msg)=>{if(ws?.readyState===1)ws.send(JSON.stringify(msg));};
 function end(room,reason){
- rooms.delete(room.code);clearTimeout(room.expire);
+ rooms.delete(room.code);discovery.update();clearTimeout(room.expire);
  for(const seat of room.seats){send(seat.ws,{type:'end',reason});seat.ws?.close();}
 }
 function link(room){
@@ -106,7 +108,7 @@ sockets.on('connection',(ws,req)=>{
  const fail=reason=>{send(ws,{type:'error',reason});ws.close();};
  const auth=setTimeout(()=>{if(!seat)ws.terminate();},8000);
  ws.alive=true;ws.on('pong',()=>{ws.alive=true;});ws.on('error',()=>ws.terminate());
- ws.on('message',data=>{
+ ws.on('message',function direct(data){
   let m;try{m=JSON.parse(data.toString());}catch{return fail('消息格式错误');}
   if(!m||typeof m.type!=='string')return;
   if(!seat){
@@ -116,8 +118,14 @@ sockets.on('connection',(ws,req)=>{
     if(!local(req.socket.localAddress)||!local(req.socket.remoteAddress))return fail('请在房主电脑上创建房间');
     let code;do{code=String(randomInt(100000,1000000));}while(rooms.has(code));
     room={code,invite:randomBytes(18).toString('base64url'),seats:[0,1].map(()=>({token:randomBytes(20).toString('hex')}))};
-    rooms.set(code,room);
+    rooms.set(code,room);discovery.update();
    }else room=rooms.get(m.code);
+   if(!room&&local(req.socket.localAddress)&&local(req.socket.remoteAddress)&&
+      (m.type==='join'||m.type==='resume')&&typeof m.code==='string'&&/^\d{6}$/.test(m.code)){
+    ws.off('message',direct);clearTimeout(auth);
+    discovery.join(ws,m,fail).catch(()=>fail('房间查找失败，请尝试邀请链接。'));
+    return;
+   }
    if(!room||req.invitedRoom&&room!==req.invitedRoom)return fail('房间不存在或已关闭');
    const i=host?0:m.type==='join'?1:room.seats.findIndex(s=>s.token===m.token);
    if(i<0||(!host&&m.type==='join'&&room.seats[i].claimed))return fail('房间已满或重连凭证无效');
@@ -150,10 +158,11 @@ await new Promise((resolve,reject)=>{
  server.listen(port,resolve);
 });
 port=server.address().port;
+discovery=createDiscovery(rooms,networks,port);
 return {port,ips:addresses(),close(){
  clearInterval(heartbeat);
  for(const r of rooms.values())end(r,'房间已关闭');
  for(const ws of sockets.clients)ws.terminate();
- sockets.close();server.close();server.closeAllConnections();
+ discovery.close();sockets.close();server.close();server.closeAllConnections();
 }};
 }

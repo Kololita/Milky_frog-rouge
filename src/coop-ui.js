@@ -17,22 +17,22 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  <dialog class="duo" id="duo-lobby">
  <header>奶蛙　 /　局域网 · 02<button id="duo-exit">离开</button></header>
  <h2>双人联机</h2>
- <p id="duo-status" role="status">两台设备连接同一网络，房主创建房间后分享邀请链接。</p>
+ <p id="duo-status" role="status">两台电脑分别启动游戏，连接同一局域网。房主创建后，队友输入六位房间码即可。</p>
  <section id="duo-entry"><label>进阶 <select id="duo-rank"></select></label><button id="duo-host" class="primary">创建房间</button>
- <hr><label>加入 <input id="duo-code" maxlength="512" placeholder="房间码或完整邀请链接"></label>
+ <hr><label>房间码 <input id="duo-code" maxlength="512" autocomplete="off" placeholder="输入六位数字"></label>
  <button id="duo-join">加入房间</button></section>
  <section id="duo-room" hidden><b id="duo-room-code"></b><div id="duo-links"></div><button id="duo-copy" hidden>复制邀请链接</button><button id="duo-copy6" hidden>复制 IPv6 备用链接</button><small id="duo-help" hidden></small><details id="duo-additional" hidden><summary>其他网卡地址</summary><div id="duo-more"></div></details>
  <div id="duo-difficulty" hidden><label>玩法 <select id="duo-mode"><option value="">双人远征</option></select></label><label>我的进阶 <select id="duo-choice"></select></label>
  <button id="duo-resume" hidden></button><small id="duo-penalty"></small><div id="duo-peer-rank"></div>
  <button class="primary" id="duo-begin">确认进阶</button></div></section>
- <footer>敌人生命 ×2.5　伤害同单人　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>两人同圈选赠礼约 ${BOON_SECONDS.toFixed(1)} 秒，选路约 ${ROUTE_SECONDS.toFixed(1)} 秒。事件到场按 E / 手柄 X 互动。装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P / 十字键左查看队友。</footer>
+ <footer>敌人生命 ×2.5　伤害同单人　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>战斗中双方同时打开设置暂停，任一方返回即继续。<br>两人同圈选赠礼约 ${BOON_SECONDS.toFixed(1)} 秒，选路约 ${ROUTE_SECONDS.toFixed(1)} 秒。事件到场按 E / 手柄 X 互动。装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P / 十字键左查看队友。</footer>
  </dialog>
  <button id="duo-hud" hidden><strong></strong><span></span><i></i><small></small><span class="duo-stats"></span></button>
  <dialog class="duo" id="duo-card"><header>队友档案<button id="duo-card-close">关闭</button></header><div id="duo-details"></div></dialog>
  <dialog class="duo" id="duo-wait"><header>双人联机<button id="duo-leave">退出联机</button></header><h2 id="duo-message"></h2><p>队友就绪后将自动继续。</p></dialog>`);
  const lobby=$('duo-lobby'),hud=$('duo-hud'),card=$('duo-card'),wait=$('duo-wait');
  const local=['localhost','127.0.0.1'].includes(location.hostname);
- const saves=createCoopSave({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
+ const saves=createCoopSave({getItem:k=>(window.naiwaSettings??localStorage).getItem(k),setItem:(k,v)=>(window.naiwaSettings??localStorage).setItem(k,v)});
  let restoring=false,shared;
  const resume=$('duo-resume');
  const params=new URLSearchParams(location.search);
@@ -42,6 +42,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  $('duo-host').disabled=!local;$('duo-rank').disabled=!local;
  if(invitation)$('duo-code').value=invitation;
  if(!local){
+  $('duo-code').placeholder='六位数字或邀请链接';
   $('duo-host').hidden=true;$('duo-rank').parentElement.hidden=true;
   $('duo-entry').querySelector('hr').hidden=true;
   if(invitation)status('邀请已填入，点击加入房间。');
@@ -58,7 +59,19 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  let generation=0,attempt=0;
  let rankReady=false,remoteRank=null,roomPose=null,rolePreview=null;
  let link,host,rank,active=false,linked=false,started=false,other,pose,seat,offline=false;
- let padLost=false;
+ let padLost=false,myMenu=false,peerMenu=false;
+ const menuLabel=document.querySelector('#settings-dialog .eyebrow');
+ const defaultLabel=menuLabel.textContent;
+ function showPause(){
+  menuLabel.textContent=myMenu?(peerMenu?'双人已暂停 · 任一方返回即继续':'战斗仍在继续 · 等待队友按 Esc'):defaultLabel;
+ }
+ function setMenu(value){
+  const open=!!(value&&active&&b.coop&&!b.coop.finished);
+  if(myMenu===open)return;
+  myMenu=open;showPause();
+  send({kind:'menu',round,open});
+ }
+ function clearMenus(){myMenu=peerMenu=false;showPause();}
  let queuedWorld;
  let frameStart=0,lastFrame=0,frameCount=0,fps=null;
  function renderFrame(now){
@@ -84,7 +97,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  };
  function resetRound(){
   const wasPlaying=started;
-  queuedWorld=null;
+  queuedWorld=null;clearMenus();
   b.coop=null;started=active=away=padLost=rankReady=restoring=false;
   pending=stage=round=other=pose=roomPose=rolePreview=remoteRank=shared=null;
   frameStart=lastFrame=frameCount=lastPing=lastCard=lastPose=0;fps=ping=null;
@@ -100,7 +113,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   $('duo-entry').hidden=false;$('duo-room').hidden=true;difficulty.hidden=true;
   $('duo-links').replaceChildren();$('duo-more').replaceChildren();
   if(inRoom)$('duo-code').value='';
-  status(reason||'重新建房，或粘贴同一房主的新邀请链接。');
+  status(reason||'重新建房，或输入房主的六位房间码。');
   if(!reason||inRoom||playing)lobby.close();
   if(reason&&inRoom){
    entry.title=reason;
@@ -121,6 +134,9 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  }
  $('duo-copy').onclick=()=>copy($('duo-links').firstElementChild,$('duo-copy'),'邀请链接');
  $('duo-host').onclick=()=>connect('');
+ $('duo-code').onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('duo-join').click();}
+ };
  $('duo-join').onclick=async()=>{
   if(link)return;
   const field=$('duo-code'),raw=field.value.trim();
@@ -140,9 +156,9 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  };
  async function connect(code){
   if(link)return;
-  status('正在连接…');rank=Number($('duo-rank').value);
+  status(code&&local?'正在局域网查找房间 '+code+'…':'正在连接…');rank=Number($('duo-rank').value);
   const token=++attempt;
-  let port=5217;
+  let port=5219;
   if(window.naiwaWindow?.startLan){
    try{port=await window.naiwaWindow.startLan();}
    catch{if(token===attempt)status('无法启动局域网服务，请重试。');return;}
@@ -167,7 +183,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
     $('duo-help').hidden=!host||!seat.ips.length;
     $('duo-copy6').hidden=true;
     if(host){
-     status(seat.ips.length?'等待队友打开邀请链接。只将链接发给你的队友。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
+     status(seat.ips.length?'把六位房间码告诉队友。对方打开游戏，进入双人远征并输入房间码。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
      for(const ip of seat.ips){
       const el=document.createElement('input');el.readOnly=true;el.onclick=()=>el.select();
       el.value='http://'+ip+':'+port+'/?invite='+seat.invite+'&room='+seat.code;
@@ -178,13 +194,13 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
        button.onclick=()=>copy(el,button,' IPv6 备用链接');
       }
      }
-     $('duo-help').textContent='队友打不开且上方仍显示等待？'+($('duo-copy6').hidden?'':'试试 IPv6 备用链接。')+'请用浏览器直连，若校园网隔离设备，可改连同一手机热点后重新建房。';
+     $('duo-help').textContent='找不到房间时，复制邀请链接给队友。'+($('duo-copy6').hidden?'':'试试 IPv6 备用链接。')+'请用浏览器直连，若校园网隔离设备，可改连同一手机热点后重新建房。';
     }
    }
    if(type==='linked'){
     linked=true;offline=false;waiting(hold);lastCard=0;
     $('duo-help').hidden=true;$('duo-copy6').hidden=true;
-    if(started){send({kind:'away',value:document.hidden||padLost});return;}
+    if(started){send({kind:'away',value:document.hidden||padLost});send({kind:'menu',round,open:myMenu});return;}
     for(const id of ['duo-links','duo-copy','duo-additional'])$(id).hidden=true;
     if(host||remoteRank)sendRank();
     else status('正在同步进阶…');
@@ -269,7 +285,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   hud.querySelector('i').hidden=!p?.inRun;
   hud.querySelector('i').style.setProperty('--life',((p?.hp??0)/(p?.max||1)*100)+'%');
   const target=b.coop&&!b.coop.finished?(b.enemy.aggro?.id??b.enemy.aim):null;
-  hud.querySelector('small').textContent=(!b.player.health?'倒地 · 等待队友':p?.hp===0?'队友已倒地':target!=null?'目标 · '+(target===Number(!host)?'你':'队友'):route.state?.peer?.id!=null?'队友正在站圈':p?.inRun&&p.activity||'查看队友');
+  hud.querySelector('small').textContent=peerMenu&&b.coop&&!b.coop.finished?'队友已按 Esc · 按 Esc 暂停':(!b.player.health?'倒地 · 等待队友':p?.hp===0?'队友已倒地':target!=null?'目标 · '+(target===Number(!host)?'你':'队友'):route.state?.peer?.id!=null?'队友正在站圈':p?.inRun&&p.activity||'查看队友');
   const stats=hud.querySelector('.duo-stats');
   const recent=performance.now()-lastFrame<1500&&fps!=null;
   stats.textContent='本机 '+(recent?fps:'–')+' FPS · '+(ping??'–')+' ms';
@@ -339,6 +355,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(m.generation!==generation)return;
   if(m.kind==='gate'&&active)route.receive(m);
   if(m.kind==='away'){away=m.value;waiting(hold);}
+  if(m.kind==='menu'&&active&&round===m.round&&b.coop&&!b.coop.finished){peerMenu=!!m.open;showPause();refresh();}
   if(m.kind==='rank'&&!started&&ASCENSIONS[m.rank]&&modes.has(m.mode)){
    const initial=!host&&!remoteRank;
    if(initial){rank=m.rank;mode.value=m.mode;}
@@ -390,8 +407,8 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   }
  }
  return {
-  get active(){return active;},get rank(){return rank;},get paused(){return active&&(route.locked||offline||!!hold||!!b.coop&&!b.coop.finished&&(away||document.hidden||padLost));},
-  toggleCard,renderFrame,checkpoint:saves.capture,
+  get active(){return active;},get rank(){return rank;},get paused(){return active&&(route.locked||offline||!!hold||!!b.coop&&!b.coop.finished&&(away||document.hidden||padLost||myMenu&&peerMenu));},
+  toggleCard,renderFrame,setMenu,checkpoint:saves.capture,
   setPadLost(value){
    if(padLost===value)return;
    padLost=value;
@@ -450,7 +467,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   },
   fight(node,player){
    if(!active)return;
-   pose=roomPose=null;round=node.id;
+   clearMenus();pose=roomPose=null;round=node.id;
    b.coop=createCoopBattle(b,host,data=>send({kind:'fight',round,data},data.kind==='world'),readPose);
 
    player.position.x+=host?-1:1;
@@ -462,6 +479,6 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
     lastPose=-Infinity;tick(performance.now());
    });
   },
-  retire(){queuedWorld=null;b.coop=null;waiting('');round=null;avatar()?.hide();}
+  retire(){clearMenus();queuedWorld=null;b.coop=null;waiting('');round=null;avatar()?.hide();}
  };
 }
