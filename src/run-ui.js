@@ -216,7 +216,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
  function showResult(){
   mountToolbar(toolbarHome);
   doc.getElementById('run-result-title').textContent=run.status==='won'?'远征完成':run.status==='lost'?'远征失败':`战斗胜利 · +${run.lastGoldReward} 金币`;
-  doc.getElementById('run-result-next').textContent=run.status==='victory'?'下一层':'返回主菜单';result.showModal();
+  doc.getElementById('run-result-next').textContent=run.status==='victory'?'下一层':coop?.active?'返回原房间':'返回主菜单';result.showModal();
  }
  function settleAftermath(){
   const artisan=run.aftermath.artisan;
@@ -243,6 +243,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   rewardAt=performance.now()+(run.aftermath.kind==='chest'?CHEST_REVEAL_DELAY_MS:0);
   checkpoint();return true;
  }
+ let destination=null;
  function leaveAftermath(node){
   if(run?.aftermath?.kind!=='chest')return false;
   const current=run;
@@ -251,10 +252,9 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
    detachMini();
    rewardAt=Infinity;rewardSelection=null;selectedReward=null;
    loot.close();
-   if(node&&!run.pendingTalentChoice){
-    if(coop?.active)map({onReady:()=>travel(node)});
-    else travel(node);
-   }else map();
+   if(node&&coop?.active){destination=node;map();}
+   else if(node&&!run.pendingTalentChoice)travel(node);
+   else map();
   };
   const leave=()=>{
    if(!coop?.active)return depart();
@@ -263,7 +263,9 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
    if(run.aftermath.stage==='claimed')exit();
    else {
     rewardAt=Infinity;
-    together('loot/'+id,'已放弃奖励，等待队友选择',exit);
+    together('loot/'+id,'已放弃奖励，等待队友选择',()=>{
+     run.skipChest();animateReward('claimed');mountToolbar(toolbarHome);
+    });
    }
   };
   if(run.aftermath.stage==='claimed')leave();
@@ -376,12 +378,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   mapTools.mount(MAP_LAYOUT.width,run.map.height);
   updateToolbar();
  }
- function travel(node,committed=false){
-  if(coop?.active&&!committed){
-   if(!run||run.aftermath)return;
-   if(!atGates())map();
-   coop.vote(run,node,selected=>travel(selected,true));return;
-  }
+ function travel(node){
   if(!run||run.aftermath||!run.select(node.id))return;
   closeMapPreview(false);detachMini();screen.hidden=true;onMap();mountToolbar(toolbarHome);
   enterNode(run.selected);
@@ -453,27 +450,29 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   mapButton.disabled=!mapPreview.open&&run.status!=='map'&&!run.aftermath&&!MAP_PREVIEW_STATES.has(run.status);
   inventoryButton.disabled=run.status==='battle';
  }
- function map({save=true,onReady,paired=false}={}){
+ function map({save=true,paired=false}={}){
   approachingRoom=false;closeMapPreview(false);detachMini();
   if(run.status==='map'&&run.pendingTalentChoice){
    run.offerGuideTalent();screen.hidden=true;showLoot();if(save)checkpoint();return;
   }
   if(coop?.active&&run.status==='map'&&!paired){
-   coop.meet('map/'+run.layer,'等待队友领取奖励',()=>map({save,onReady,paired:true}));
+   coop.meet('map/'+run.layer,'等待队友领取奖励',()=>map({save,paired:true}));
    return;
+  }
+  if(destination&&paired){
+   const next=destination;destination=null;travel(next);return;
   }
   if(run.status==='map'&&run.layer>=run.map.rows.length){
    run.status='won';screen.hidden=true;onMap();checkpoint();showResult();return;
   }
   screen.hidden=true;onMap();mountToolbar(toolbarHome);
-  if(run.status==='map')stage({type:'exit',guideId:run.guidedRoute[1],room:run.map.nodes.find(node=>node.id===run.path.at(-1))?.type,nodes:run.available().slice().sort((a,b)=>a.x-b.x),go:travel});
+  if(run.status==='map')stage({type:'exit',route:coop?.active?coop.route:null,routeKey:'map/'+run.layer,guideId:run.guidedRoute[1],room:run.map.nodes.find(node=>node.id===run.path.at(-1))?.type,nodes:run.available().slice().sort((a,b)=>a.x-b.x),go:travel});
   if(save)checkpoint();
   if(atGates()){
    const play=openingPending&&!run.path.length&&run.layer===0;
    openingPending=false;
    if(play&&win?.requestAnimationFrame&&!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)openRouteIntro();
    else showMini();
-   onReady?.();
   }
  }
  function atGates(){
@@ -647,7 +646,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
  viewMap,openAftermath,leaveAftermath:node=>leaveAftermath(node),
  refreshEvent(){eventUI.refresh();},
  hide(){closeMapPreview(false);detachMini();screen.hidden=true;},
- abandon(){approachingRoom=false;openingPending=false;closeMapPreview(false);detachMini();leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
+ abandon(){destination=null;approachingRoom=false;openingPending=false;closeMapPreview(false);detachMini();leaveDialog?.close();leaveAction=null;rewardAt=Infinity;rewardSelection=null;mapTools.reset();eventUI.close();eventWorkshop?.close();shopWorkshop?.close();shop.close();run=null;practiceRun=false;battleEntryPlayer=null;selectedReward=null;mountToolbar(toolbarHome);screen.hidden=true;result.close();loot?.close();},
  exit(){api.abandon();onExit();},
  tick(battle){
   if(run?.aftermath&&performance.now()>=rewardAt)revealRewards();
@@ -668,6 +667,6 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
  doc.getElementById('run-open-settings').addEventListener('click',openSettings);
  mapPreview.addEventListener('cancel',event=>{event.preventDefault();closeMapPreview();});
  mapPreview.addEventListener('close',()=>{if(!mapPreview.open)closeMapPreview();});
- doc.getElementById('run-result-next').addEventListener('click',()=>{result.close();if(run?.advance())map();else api.exit();});
+ doc.getElementById('run-result-next').addEventListener('click',()=>{result.close();if(coop?.active)return coop.returnRoom();if(run?.advance())map();else api.exit();});
  result.addEventListener('cancel',event=>event.preventDefault());loot?.addEventListener('cancel',event=>event.preventDefault());return api;
 }

@@ -3,7 +3,7 @@ import {priceScale} from './ascension.js';
 import {deriveSeed,seededRandom} from './run-random.js';
 import {resolveEquipment,rollSeededEquipment,nextEquipmentUpgrade} from './equipment-rolls.js';
 import {fillEquipmentRewardCard} from './equipment-reward-view.js';
-import {hasUnownedSkill,rollLoot} from './loot.js';
+import {hasUnownedSkill,rollLoot,personalPool,personalSeed} from './loot.js';
 import {SHOP_CATEGORIES} from './run-rules.js';
 import {rollTalentChoices,ALL_TALENTS} from './run-talents.js';
 
@@ -106,12 +106,13 @@ export function resolveRunEvent(node,choice,state,inventory=[],run=null){
  if(option.work&&!(option.work==='both'?state.canBoth:option.work==='upgrade'?state.upgradeItems?.length:state.canReforge))return null;
  if(option.spar&&((state.attack??0)<20||state.maxHealth<120))return null;
  const seed=deriveSeed(node.eventSeed??node.encounterRoll,`choice:${choice}`);
- const roll=(domain,settings)=>rollLoot('monster',seededRandom(deriveSeed(seed,domain)),inventory,undefined,{...settings,ascension:run?.ascension});
+ const seat=run?.lootSeat,own=personalSeed(seed,seat);
+ const roll=(domain,settings)=>rollLoot('monster',seededRandom(deriveSeed(own,domain)),inventory,undefined,{...settings,seat,poolSeed:node.eventSeed??node.encounterRoll,ascension:run?.ascension});
  const gear=option.gear?(roll('gear',{...option.gear,count:1})[0]??roll('gear-copy',{...option.gear,count:1,allowCopies:true})[0]):null;
  const skills=option.skillCount?roll('skill',{slot:'skill',count:option.skillCount}):[];
  if(option.gear&&!gear||option.skillCount&&!skills.length)return null;
  const reward=id=>{
-  const shape=rollSeededEquipment(id,deriveSeed(seed,`shape:${id}`));
+  const shape=rollSeededEquipment(id,deriveSeed(own,`shape:${id}`));
   return {item:id,roll:shape,upgrade:option.upgrade?nextEquipmentUpgrade(id,shape):null};
  };
  const upgrades=[...(state.upgradeItems??[])],upgraded=[];
@@ -130,11 +131,11 @@ export function resolveRunEvent(node,choice,state,inventory=[],run=null){
 const grades=['white','green','blue','purple','gold'];
 const gradeNames=['白色','绿色','蓝色','紫色','金色'];
 export function workshopFee(level){return level<4?20+5*level:null;}
-export function rollWorkshopOffers(node,inventory,protection,ascension,level=0){
+export function rollWorkshopOffers(node,inventory,protection,ascension,level=0,seat=0){
  const seed=node.eventSeed??node.encounterRoll;
  return SHOP_CATEGORIES.filter(([slot])=>slot!=='skill').map(([slot,label])=>{
-  const random=seededRandom(deriveSeed(seed,'workshop-offers:'+slot));
-  const pool=EQUIPMENT.filter(i=>i.slot===slot&&i.droppable!==false);
+  const random=seededRandom(deriveSeed(personalSeed(seed,seat),'workshop-offers:'+slot));
+  const pool=personalPool(EQUIPMENT.filter(i=>i.slot===slot&&i.droppable!==false),seat,seed,3);
   const offers=[];
   // Fixed random quantiles across payments. The target grade gets the most weight.
   for(let n=0;n<3;n++){
@@ -145,7 +146,7 @@ export function rollWorkshopOffers(node,inventory,protection,ascension,level=0){
    pool.splice(pool.indexOf(base),1);
    let id=base.id,copy=0;
    while(inventory.includes(id))id=base.id+'~'+(++copy);
-   const shape=rollSeededEquipment(id,deriveSeed(seed,'workshop-shape:'+id));
+   const shape=rollSeededEquipment(id,deriveSeed(personalSeed(seed,seat),'workshop-shape:'+id));
    offers.push({item:resolveEquipment(id,shape),roll:shape});
   }
   return {slot,label:slot==='armor'?'护甲':label,offers};
@@ -243,7 +244,7 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
    let claimed=false;
    function showCategories(){
     options.replaceChildren();
-    const categories=rollWorkshopOffers(node,run.inventory,run.lootProtection,run.ascension,level);
+    const categories=rollWorkshopOffers(node,run.inventory,run.lootProtection,run.ascension,level,run.lootSeat);
     const fee=workshopFee(level);
     story.hidden=false;
     story.textContent='当前预期稀有度 · '+gradeNames[level]+'　加工后提高高品质装备的出现概率。';

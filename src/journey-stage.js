@@ -300,7 +300,7 @@ export function createJourneyStage(app,asset){
    pad.write(next.options[i]);pad.hinge.rotation.x=-.14;pad.hinge.scale.setScalar(1);pad.mark.visible=pad.hinge.visible=true;
   });
   const exits=next.nodes??[];
-  gates.set(exits,(i,n)=>({x:(i-(n-1)*.5)*Math.min(4.85,13/(n-1||1)),z:-4.25,scale:Math.min(1.47,6.2/n)}),next.guideId);
+  gates.set(exits,(i,n)=>({x:(i-(n-1)*.5)*Math.min(4.85,13/(n-1||1)),z:-4.25,scale:Math.min(1.47,6.2/n)}),next.guideId,!!next.route);
   const pos=next.player.position;
   if(arriving)pos.copy(origin);
   else pos.set((next.side??0)*.88,0,4.15);
@@ -328,7 +328,7 @@ export function createJourneyStage(app,asset){
   const dx=+held.has('KeyD')-held.has('KeyA'),dz=+held.has('KeyS')-held.has('KeyW');
   const speed=Math.hypot(dx,dz),boon=type==='boon',exit=type==='exit';
   // Both lane centres must stay inside the central pad when holding forward.
-  const frontLimit=boon?(state.side?-.45:-.76):-5.1;
+  const frontLimit=boon?(state.side?-.45:-.76):state.route?-4.48:-5.1;
   const moving=!state.seated&&!state.committed&&!locked&&speed>0;
   const startX=pos.x,startZ=pos.z;
   if(moving){
@@ -370,9 +370,14 @@ export function createJourneyStage(app,asset){
    god.spirit.visible=reveal<1;
    if(god.spirit.visible)god.animate(t,dt,T.MathUtils.smoothstep(reveal,0,1));
    gates.update(t,T.MathUtils.smoothstep(reveal,0,.84));
+   if(state.route){
+    const {route,routeKey,nodes,go}=state;
+    const target=reveal>=.95?gates.nearest(pos,true):null;
+    gates.meters(route.update(routeKey,dt,target,id=>go(nodes.find(node=>node.id===id))));
+   }
   }
   const action=state.seated?'':exit?(gates.nearest(pos)?'进入传送门':''):state.interact&&canInteract(pos)?({shop:'进入商店',rest:'休息',event:'查看事件'}[type]??'交互'):'';
-  const hint=state.committed?'已就位 · 等待队友靠近并按 E':
+  const hint=exit&&state.route?'两人同圈站满 2.5 秒 · 金色是你，青色是队友':state.committed?'已就位 · 等待队友靠近并按 E':
    state.peerReady?.()?(action?'队友已就位 · 按 E 一起进入':'队友已就位 · 靠近后按 E'):
    action?'按 E '+action+(state.side&&state.interact?' · 双人确认':''):'';
   prompt.hidden=!hint;
@@ -397,6 +402,7 @@ export function createJourneyStage(app,asset){
    if(code==='KeyE'){
     const {player,type,interact,go}=state;
     if(type==='exit'){
+     if(state.route)return;
      const target=gates.nearest(player.position);
      if(target)go(target);
     }else if(interact&&canInteract(player.position)){

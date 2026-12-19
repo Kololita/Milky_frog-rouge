@@ -1,6 +1,6 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5204 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5206 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browsers=[];
@@ -20,10 +20,17 @@ async function boot(i){
   window.WebSocket=class extends Original{constructor(...args){super(...args);if(this.url.endsWith('/coop'))window.lanSocket=this;}};
  });
  await page.route('**/src/main.js*',async route=>{
- const response=await route.fetch(),body=await response.text();
- await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,run:runGame.run});'});
+ const response=await route.fetch();let body=await response.text();
+ // Optional CPU-only flow pass for machines unable to prewarm two WebGL games.
+ if(process.env.NAIWA_LOGIC||process.env.NAIWA_COLD){
+  const start=body.indexOf('await warmScene(renderer,scene'),end=body.indexOf('wardrobe=createWardrobe',start);
+  assert(start>0&&end>start);
+  body=body.slice(0,start)+"cameraOcclusion.clear();playerEffects.clear();battle.reset('practice');waveView.update(battle);mixer.stopAllAction();bodyBlend.reset();currentAction=undefined;switchAction('Idle');mixer.update(0);"+body.slice(end);
+  if(process.env.NAIWA_LOGIC)body=body.replace('renderer.setPixelRatio(Math.min','renderer.render=()=>{};renderer.setPixelRatio(Math.min');
+ }
+ await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5204/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5206/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -48,6 +55,13 @@ async function collect(p){
  await p.locator('#loot-choices button').first().click({timeout:8000});
  await p.click('#loot-confirm');
 }
+const stand=(p,index)=>p.evaluate(i=>{
+ const {journey,player}=qa();
+ const gates=journey.scene.children.filter(o=>o.visible&&o.name==='路线传送门');
+ if(i<0)player.position.set(0,0,2);
+ else{player.position.copy(gates[i].position);player.position.x+=qa().coop.side*.57;}
+},index);
+const full=p=>p.waitForFunction(()=>qa().coop.route.state?.fill===1,null,{timeout:18000});
 const waitMap=()=>both(p=>p.waitForFunction(()=>qa().run?.status==='map'&&qa().journey.state?.type==='exit'&&!qa().coop.paused,null,{timeout:8000}));
 try{
  // Avoid overlapping two shader compilation passes on low-memory GPUs.
@@ -86,23 +100,19 @@ try{
  assert.deepEqual(await both(p=>p.evaluate(()=>qa().run.ascension)),[2,2]);
  console.log('difficulty, outfit, boon and partner OK');
  console.log('boon',await both(state));
- await a.evaluate(()=>qa().journey.state.go(qa().run.available()[0]));
- await a.waitForSelector('#duo-gates[open]');
- await b.keyboard.down('w');
- await b.waitForFunction(()=>qa().journey.state.player.position.z<.9,null,{timeout:8000});await b.keyboard.up('w');
- await a.waitForFunction(()=>{
-  const partner=qa().journey.scene.getObjectByName('duo-partner');
-  return partner?.visible&&partner.position.z<1.1&&qa().coop.choosingRoute;
- },null,{timeout:5000});
- console.log('Live partner visible through route vote OK');
- await a.screenshot({path:'output/route-live.jpg'});
- await b.evaluate(()=>qa().journey.state.go(qa().run.available()[1]));
- await pause(500);
- console.log('votes',await both(state));
+ await stand(a,0);await stand(b,1);
+ await both(full);
+ await both(p=>p.waitForFunction(()=>qa().coop.route.state?.peer?.fill===1));
  assert((await both(state)).every(x=>x.state==='map'));
- await a.screenshot({path:'output/vote.jpg'});
- await b.click('#duo-back');
- await b.evaluate(()=>qa().journey.state.go(qa().run.available()[0]));
+ assert(await a.evaluate(()=>qa().journey.scene.getObjectByName('duo-partner')?.visible));
+ await a.screenshot({path:'output/route-live.jpg'});
+ await stand(b,-1);
+ await a.waitForFunction(()=>qa().coop.route.state.peer.fill===0);
+ assert(await a.evaluate(()=>qa().coop.route.state.fill===1));
+ await a.keyboard.press('e');await stand(b,0);
+ await a.waitForFunction(()=>qa().coop.route.state?.peer?.fill>.18);
+ await a.screenshot({path:'output/half-circle.jpg'});
+ console.log('separate doors, walking out, live meters OK');
  await both(p=>p.waitForSelector('#equipment-dialog[open]'));
  await a.click('#equipment-start');await pause(450);
  assert.equal((await state(a)).state,'preparing');
@@ -125,6 +135,8 @@ try{
  await b.evaluate(()=>{const {battle:b}=qa();for(const e of b.enemies)b.damageEnemy(e,99999,{label:'qa',impactLevel:0,origin:{x:0,z:0},source:'melee'});});
  await both(p=>p.waitForFunction(()=>qa().run.aftermath?.stage==='unopened',null,{timeout:7000}));
  console.log('cleared',await both(state));
+ const offers=await both(p=>p.evaluate(()=>qa().run.lootChoices));
+ console.log('loot',offers);assert(!offers[0].some(id=>offers[1].includes(id)));
  await a.evaluate(()=>qa().runGame.openAftermath());
  await collect(a);
  await a.waitForSelector('#duo-wait[open]',{timeout:5500});
@@ -132,9 +144,13 @@ try{
  const exit=p=>p.evaluate(()=>{const {runGame,run}=qa();runGame.leaveAftermath(run.available().find(n=>n.type==='event'));if(document.querySelector('#reward-leave-dialog').open)document.querySelector('#reward-leave-confirm').click();});
  await exit(b);
  await a.waitForFunction(()=>qa().run.aftermath.stage==='claimed');
- assert(await b.evaluate(()=>qa().run.aftermath!=null&&qa().coop.paused));
- await exit(a);
- await both(p=>p.waitForFunction(()=>qa().journey.state?.type==='event',null,{timeout:7000}));
+ await both(p=>p.evaluate(()=>{
+  const {victoryScene,run,player}=qa();
+  const i=run.available().slice().sort((a,b)=>a.x-b.x).findIndex(n=>n.type==='event');
+  const gate=victoryScene.root.children.filter(o=>o.visible&&o.name==='路线传送门')[i];
+  player.position.copy(gate.position);
+ }));
+ await both(p=>p.waitForFunction(()=>qa().journey.state?.type==='event',null,{timeout:18000}));
  console.log('independent claim/skip and joint exit OK');
  const ids=await both(p=>p.evaluate(()=>qa().run.selected.eventId));console.log('events',ids);assert.equal(ids[0],ids[1]);
  await a.click('#duo-hud');await a.waitForSelector('#duo-card[open]');console.log(await a.innerText('#duo-details'));
@@ -215,6 +231,8 @@ try{
    await both(p=>p.evaluate(()=>{
     qa().runGame.leaveAftermath();document.querySelector('#reward-leave-confirm').click();
    }));
+   await both(p=>p.waitForFunction(()=>qa().run.aftermath?.stage==='claimed'));
+   await both(p=>p.evaluate(()=>qa().runGame.leaveAftermath()));
    await waitMap();
    assert.deepEqual(await both(p=>p.evaluate(()=>qa().run.talentChoices.length)),[0,0]);
   }
@@ -227,6 +245,47 @@ try{
    console.log('joint trophy OK');
   }
  }
+ const code=await a.locator('#duo-room-code').textContent();
+ async function rematch(){
+  await a.click('#run-result-next');await a.waitForSelector('#duo-wait[open]');
+  await b.click('#run-result-next');
+  await both(p=>p.waitForSelector('#duo-begin:enabled'));
+  for(const p of pages)assert.equal(await p.locator('#duo-room-code').textContent(),code);
+ }
+ await rematch();
+ for(const mode of ['raider','samurai']){
+  await a.selectOption('#duo-mode',mode);
+  await b.waitForSelector('#duo-begin:disabled');
+  await b.selectOption('#duo-mode',mode);
+  await both(p=>p.click('#duo-begin'));
+  await a.click('#equipment-start');await a.waitForSelector('#duo-wait[open]');
+  await b.click('#equipment-start');
+  await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer&&!qa().coop.paused));
+  assert.deepEqual(await both(p=>p.evaluate(()=>qa().battle.ascension)),[2,2]);
+  assert((await both(state)).every(s=>s.mode===mode));
+  if(mode==='raider')await both(p=>p.evaluate(()=>{qa().battle.player.health=0;}));
+  else await a.evaluate(()=>{qa().battle.enemy.health=0;qa().battle.enemy.state='dead';});
+  await both(p=>p.waitForSelector('#run-result[open]'));
+  for(const p of pages)assert.equal(await p.innerText('#run-result-title'),mode==='raider'?'双人挑战失败':'双人挑战成功');
+  await rematch();
+  console.log('arena',mode,'return to same lobby OK');
+ }
+ await both(p=>p.selectOption('#duo-mode',''));
+ await both(p=>p.click('#duo-begin'));
+ await both(async p=>{
+  await p.locator('#run-class-roster button').first().click();
+  await p.click('#run-class-detail-confirm');await p.click('#wardrobe-save');
+  await p.waitForFunction(()=>qa().journey.state?.type==='boon');
+  await p.evaluate(()=>{const j=qa().journey.state;j.choose(j.options[2]);});
+ });
+ await waitMap();await both(p=>stand(p,0));
+ await both(p=>p.click('#equipment-start'));
+ await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer&&!qa().coop.paused));
+ await both(p=>p.evaluate(()=>{qa().battle.player.health=0;}));
+ await both(p=>p.waitForSelector('#run-result[open]'));
+ for(const p of pages)assert.equal(await p.innerText('#run-result-title'),'远征失败');
+ await rematch();
+ console.log('expedition defeat returned both to original room');
  assert.deepEqual(errors,[]);
  console.log('EDGE COOP OK');
 } catch(e){console.log('FAIL',e.stack);process.exitCode=1;

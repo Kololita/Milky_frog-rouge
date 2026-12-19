@@ -377,7 +377,7 @@ const equipmentMenu=createEquipmentMenu(document,window,{
   equip:loadout=>{battle.applyEquipment(loadout);battleHUD.update(battle);},
   canOpen:()=>!inPractice||battle.encounter.kind==='training'||Boolean(runGame?.run?.aftermath),
   onOpen(){
-    document.getElementById('arena-rank').hidden=Boolean(runGame?.run)||!document.getElementById('equipment-dialog').classList.contains('prebattle');
+    document.getElementById('arena-rank').hidden=Boolean(coop?.active||runGame?.run)||!document.getElementById('equipment-dialog').classList.contains('prebattle');
     attackInputsHeld.clear();if(battle.counterCharge)cancelHeldCounterCharge();keys.clear();shiftTap.reset();blockButtonHeld=false;blockQueuedAt=null;releaseBlock({immediate:true});pointerX=undefined;menuOpenedAt=performance.now()/1000;},
   onClose(){resumeMenuTimers();runGame?.refreshEvent();restSite.refresh();},
 });
@@ -416,7 +416,7 @@ function enterArena(mode='practice',{run=false,floor=0}={}){
   cameraOcclusion.clear();combatCamera.reset();
   const mapRun=run?runGame?.run:null;
   const modifiers=mapRun?.playerModifiers??{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0};
-  settings.close();battle.reset(mode,{floor,ascension:settings.values.ascension,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??null,runTalents:mapRun?.talents??null});
+  settings.close();battle.reset(mode,{floor,ascension:coop?.active?coop.rank:settings.values.ascension,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??(coop?.arena?equipmentMenu.loadout.ultimate:null),runTalents:mapRun?.talents??null});
   if(mapRun)for(const enemy of battle.enemies)enemy.seed=deriveSeed(mapRun.seedFor('enemy-ai'),enemy.id);
   blinkRandom=mapRun?seededRandom(mapRun.seedFor('blink')):Math.random;
   blinkCountdown=nextBlinkDelay(blinkRandom);
@@ -475,8 +475,21 @@ coop=createCoop({
  profile:()=>({run:runGame?.run,name:settings.values.nickname||'奶蛙',look:wardrobe?.teamLook()}),
  animation:()=>({action:Object.keys(actions).find(id=>actions[id]===currentAction),clip:currentAction?.time,y:modelPivot.position.y,yaw:modelPivot.rotation.y}),
  clear:clearInput,
- launch(seed){
-  homeScreen.hidden=true;runStart.open(seed);
+ resetGame(){
+  settings.close();equipmentMenu.close({starting:true});showHome();
+  document.getElementById('developer-jump-go').disabled=false;
+  document.getElementById('developer-equipment-get').disabled=false;
+ },
+ launch(seed,rank,mode){
+  homeScreen.hidden=true;
+  if(mode){
+   equipmentMenu.sandbox({maxLevel:true});
+   battle.reset('practice',{ascension:rank,floor:0});
+   const node={id:'arena-'+mode,encounter:mode};
+   const open=()=>equipmentMenu.open({beforeBattle:true,onCancel:()=>queueMicrotask(open),
+    onStart:()=>coop.prepare(node,()=>{enterArena(mode);coop.fight(node,player);})});
+   open();
+  }else runStart.open(seed);
   document.getElementById('developer-jump-go').disabled=true;
   document.getElementById('developer-equipment-get').disabled=true;
  },
@@ -550,7 +563,7 @@ runGame=createRunUI(document,{
     const away=distance>1e-4?startAngle:heading+Math.PI*.82;
     player.position.set(Math.sin(away)*clearance,0,Math.cos(away)*clearance);
    }
-   victoryScene.show(state,layout.heading,layout.radius,coop?.active?0:Math.atan2(player.position.x,player.position.z),destinations,i=>layout.positions[i],runGame.run.guidedRoute[1]);
+   victoryScene.show(state,layout.heading,layout.radius,coop?.active?0:Math.atan2(player.position.x,player.position.z),destinations,i=>layout.positions[i],runGame.run.guidedRoute[1],coop?.active);
    document.getElementById('app').classList.add('on-aftermath');
    faceVictoryTarget();
   },
@@ -606,7 +619,7 @@ const runStart=createRunStartUI(document,{
   },
   start(seed,setup){
     if(!loaded||(!coop?.active&&runSave.read())){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
-    const begin=()=>runGame.start(seed,{...setup,ascension:coop?.active?coop.rank:settings.values.ascension});
+    const begin=()=>runGame.start(seed,{...setup,lootSeat:coop?.side??0,ascension:coop?.active?coop.rank:settings.values.ascension});
     if(coop?.active)coop.meet('boon','等待队友选择开局赠礼',begin);
     else begin();
   },
@@ -832,7 +845,10 @@ function dispatchBinding(event,down,physical) {
       event.preventDefault();
       if(down&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
         const target=victoryScene.nearest(player.position);
-        if(target?.id!=null){clearInput();runGame.leaveAftermath(target);}
+        if(target?.id!=null){
+          if(coop?.active&&aftermath.stage==='claimed')return;
+          clearInput();runGame.leaveAftermath(target);
+        }
         else if(target&&runGame.openAftermath())gameAudio.sound('loot',target==='chest' ? .22:.64);
       }
       return;
@@ -1926,9 +1942,7 @@ renderer.setAnimationLoop(time => {
   if(equipmentMenu.opened&&tutorial.active)tutorial.update(tutorialState(),[],battle);
   if(coop?.paused||settings.opened&&!coop?.fighting||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
   if(journey?.state){
-    const choosing=coop?.choosingRoute&&journey.state.type==='exit';
-    if(choosing)journey.pause();
-    const step=document.hidden||(!choosing&&document.querySelector('dialog[open]'))?0:Math.max(0,(time-previousTime)/1000);
+    const step=document.hidden||document.querySelector('dialog[open]')?0:Math.max(0,(time-previousTime)/1000);
     previousTime=nextFrameAt=time;
     if(!step){journey.pause();return;}
     professionAppearance.set(journey.state.ultimate??battle.professionId);
@@ -2060,7 +2074,11 @@ renderer.setAnimationLoop(time => {
   orbit.distance=advanceZoom(orbit.distance,targetDistance,dt);
   updateCamera(dt);
   coop?.draw(dt);
-  victoryScene.update(player.position);
+  const run=runGame?.run;
+  if(coop?.active&&run?.aftermath){
+   victoryScene.update(player.position,coop.route,dt,'after/'+run.selected.id,
+    id=>runGame.leaveAftermath(run.available().find(n=>n.id===id)));
+  }else victoryScene.update(player.position);
   playerEffects.updateSkills(battle,camera,battleEvents,activeGesture,currentAction,!activeGesture&&!activeDodge&&!activeJump,dt);
   battleHUD.updateTarget(battle,camera,settings.values.ui!=='none');
   for(let i=0;i<battle.enemies.length;i++){
@@ -2104,6 +2122,12 @@ renderer.setAnimationLoop(time => {
   profile?.endPass('gpuRenderMs');
   profile?.mark('renderMs', performance.now() - renderStart);
   runGame?.tick(battle);
+  if(coop?.arena&&battle.coop?.finished){
+   coop.retire();clearInput();inPractice=false;settings.close();
+   document.getElementById('run-result-title').textContent=battle.player.health>0?'双人挑战成功':'双人挑战失败';
+   document.getElementById('run-result-next').textContent='返回原房间';
+   document.getElementById('run-result').showModal();
+  }
   profile?.end();
 });
 updateCamera();

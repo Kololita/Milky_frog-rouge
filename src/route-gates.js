@@ -23,27 +23,50 @@ function badge(node,guided){
  emblems.set(key,texture);return texture;
 }
 
+// The party stands in front of the portal, clear of its opaque vortex.
+const GATE_OFFSET=.88;
+// One half of the frame for each player. Only draw ranges change while filling.
+function createMeters(root){
+ const frame=new T.Group();root.add(frame);
+ const material=(color,opacity=1)=>new T.MeshBasicMaterial({color,toneMapped:false,transparent:true,opacity,depthWrite:false,side:T.DoubleSide});
+ const floor=new T.Mesh(new T.RingGeometry(1.01,1.09,80),material('#b3fff4',.72));
+ floor.rotation.x=-Math.PI/2;floor.position.y=.044;frame.add(floor);
+ const halves=[1,-1].map((sign,i)=>{
+  const arc=new T.RingGeometry(.84,.975,96,1,Math.PI/2+.035,Math.PI-.07);
+  const track=new T.Mesh(new T.RingGeometry(.808,1.007,96,1,Math.PI/2+.018,Math.PI-.036),material('#0c1c24',.92));
+  track.position.set(0,1.15,.115-GATE_OFFSET);track.scale.x=sign;frame.add(track);
+  const bar=new T.Mesh(arc,material(i?'#52ffec':'#ffbb29'));
+  bar.position.set(0,1.15,.125-GATE_OFFSET);bar.scale.x=sign;bar.renderOrder=3;frame.add(bar);
+  return bar;
+ });
+ return {frame,show(a,b){
+  frame.visible=true;
+  for(const [i,fraction] of [a,b].entries())halves[i].geometry.setDrawRange(0,6*Math.floor(96*fraction));
+ }};
+}
 // Geometry, scroll clock and particle buffers are shared across all exits.
 export function createRouteGates(parent,textures=atlas()){
  const base=new T.Group(),animate=starGate(base,textures);
  const slots=[];
  function allocate(){
-  const root=base.clone(),core=root.children.find(o=>o.material?.uniforms?.routeTint);
+  const root=new T.Group(),model=base.clone();root.add(model);
+  const core=model.children.find(o=>o.material?.uniforms?.routeTint);
   core.material=core.material.clone();
   core.material.uniforms.clock=base.children.find(o=>o.material?.uniforms?.routeTint).material.uniforms.clock;
   const icon=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false,toneMapped:false}));
-  root.add(icon);
+  model.add(icon);
   root.name='路线传送门';root.userData.cameraOcclusion=false;
   parent.add(root);
-  return {root,icon,core};
+  return {root,model,icon,core};
  }
  return {
   ready:textures.ready(),
-  set(nodes,placement,guideId){
+  set(nodes,placement,guideId,duo=false){
    for(const slot of slots)slot.root.visible=false;
    nodes.forEach((node,i)=>{
     const slot=slots[i]??(slots[i]=allocate());
-    slot.node=node;
+    slot.node=node;slot.model.position.z=duo?-GATE_OFFSET:0;
+    if(slot.meter)slot.meter.frame.visible=false;
     const {x,z,yaw=0,scale=1}=placement(i,nodes.length);
     slot.root.position.set(x,0,z);slot.root.rotation.y=yaw;
     slot.size=scale;slot.root.scale.setScalar(scale);slot.root.visible=true;
@@ -55,11 +78,18 @@ export function createRouteGates(parent,textures=atlas()){
     slot.icon.position.y=2.7;
    });
   },
-  nearest(p){
+  meters(s){
+   for(const slot of slots)if(slot.root.visible){
+    if(!s){if(slot.meter)slot.meter.frame.visible=false;continue;}
+    const meter=slot.meter??=createMeters(slot.root);
+    meter.show(s.id===slot.node.id?s.fill:0,s.peer?.id===slot.node.id?s.peer.fill:0);
+   }
+  },
+  nearest(p,duo=false){
    let best,distance=Infinity;
    for(const slot of slots)if(slot.root.visible){
     const d=Math.hypot(p.x-slot.root.position.x,p.z-slot.root.position.z);
-    if(d<distance&&d<Math.max(1.36,slot.root.scale.x*1.04)){best=slot.node;distance=d;}
+    if(d<distance&&d<(duo?slot.root.scale.x*1.09:Math.max(1.36,slot.root.scale.x*1.04))){best=slot.node;distance=d;}
    }
    return best;
   },

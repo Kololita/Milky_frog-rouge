@@ -4,7 +4,7 @@ import {rollMonsterEquipment} from './monster-equipment.js';
 import {deriveSeed,formatMapSeed,newMapSeed,seededRandom} from './run-random.js';
 import {arrangeRunMap} from './run-map-layout.js';
 import {nextEquipmentUpgrade,rollSeededEquipment} from './equipment-rolls.js';
-import {rollLoot,rollBattleLoot,createLootProtection,hasLootAtLeast,gearCatalog} from './loot.js';
+import {personalSeed,personalPool,rollLoot,rollBattleLoot,createLootProtection,hasLootAtLeast,gearCatalog} from './loot.js';
 import {STARTING_ITEMS,EQUIPMENT} from './equipment-catalog.js';
 import {chooseElite,chooseFormation} from './encounter-formations.js';
 import {ENERGY_STATS,POTION_STATS} from './battle-values.js';
@@ -141,13 +141,14 @@ export function generateRunMap(seed){
  arrangeRunMap(rows,MAP_LAYOUT,seededRandom(deriveSeed(root,'map-layout')));
  return {seed:root,rows,nodes,height:MAP_LAYOUT.height};
 }
-export function shopOffers(node,inventory){
+export function shopOffers(node,inventory,seat=0){
  const seed=node.shopSeed??deriveSeed(node.encounterRoll,'shop');
+ const own=personalSeed(seed,seat);
  const pool=[...gearCatalog(inventory),...EQUIPMENT.filter(item=>item.slot==='skill'&&item.droppable!==false&&!inventory.includes(item.id))].filter(item=>SHOP_PRICES[item.rarity]!=null);
  return SHOP_CATEGORIES.flatMap(([slot])=>{
-  const category=shuffle(pool.filter(item=>item.slot===slot),seededRandom(deriveSeed(seed,`stock:${slot}`)));
+  const category=shuffle(personalPool(pool.filter(item=>item.slot===slot),seat,seed,slot==='skill'?1:2),seededRandom(deriveSeed(own,`stock:${slot}`)));
   return category.slice(0,slot==='skill'?1:2).map(item=>({
-   id:item.id,price:SHOP_PRICES[item.rarity],roll:rollSeededEquipment(item.id,deriveSeed(seed,`shape:${item.id}`)),
+   id:item.id,price:SHOP_PRICES[item.rarity],roll:rollSeededEquipment(item.id,deriveSeed(own,`shape:${item.id}`)),
   }));
  });
 }
@@ -180,6 +181,7 @@ export class RunProgress{
   return {...state,map:{seed:map.seed,rows:map.rows,height:map.height},selected:selected?.id??null};
  }
  constructor(seed=newMapSeed(),setup=null,ascension=setup?.ascension){
+  if(setup?.lootSeat)this.lootSeat=setup.lootSeat;
   this.ascension=rankOf(ascension);
   const mapSeed=formatMapSeed(seed);
   const boon=setup?rollRunBoons(mapSeed).find(option=>option.id===setup.boon):undefined;
@@ -195,9 +197,9 @@ export class RunProgress{
    this.status='startingReward';
   }
   if(boon?.reward){
-   const random=seededRandom(deriveSeed(mapSeed,'starting-reward'));
-   this.lootChoices=rollLoot('monster',random,this.inventory,createLootProtection(),{...boon.reward,ascension:this.ascension});
-   this.lootRolls=Object.fromEntries(this.lootChoices.map(id=>[id,rollSeededEquipment(id,deriveSeed(mapSeed,`starting-shape:${id}`))]));
+   const random=seededRandom(deriveSeed(personalSeed(mapSeed,this.lootSeat),'starting-reward'));
+   this.lootChoices=rollLoot('monster',random,this.inventory,createLootProtection(),{...boon.reward,...this.lootOptions});
+   this.lootRolls=Object.fromEntries(this.lootChoices.map(id=>[id,rollSeededEquipment(id,deriveSeed(personalSeed(mapSeed,this.lootSeat),`starting-shape:${id}`))]));
    if(this.lootChoices.length)this.status='startingReward';
   }
  }
@@ -283,6 +285,8 @@ export class RunProgress{
    this.variedRouteReady=new Set(this.variedRouteRooms).size===3;
   }
  }
+ get lootOptions(){return {ascension:this.ascension,seat:this.lootSeat,poolSeed:this.seedFor('offers')};}
+ gearSeed(domain){return personalSeed(this.seedFor(domain),this.lootSeat);}
  seedFor(domain){return deriveSeed(this.map.seed,`${domain}:${this.selected?.id??'run'}`);}
  battleStart(){
   const {hunt,blessing,cache}=this.plans;
@@ -346,7 +350,7 @@ export class RunProgress{
  finishRest(){if(this.status!=='rest')return false;this.restActions=[];this.restReforge=null;delete this.plans.rest;this.visit(this.selected);this.status='map';this.selected=null;return true;}
  beginShop(){
   if(this.status!=='preparing'||this.selected.type!=='shop')return false;
-  this.shopStock=shopOffers(this.selected,this.inventory);this.shopEquipmentBought=false;this.status='shop';
+  this.shopStock=shopOffers(this.selected,this.inventory,this.lootSeat);this.shopEquipmentBought=false;this.status='shop';
   const bond=this.plans.bond;
   if(bond?.early&&bond.type==='shop')this.settleBond(bond.deposit+bond.bonus,'履约');
   return true;
@@ -415,34 +419,36 @@ export class RunProgress{
   const {cache,cargo}=this.plans,type=this.selected.type;
   this.settleBattlePlans(type,healthDamaged);
   if(this.selected.type==='boss'&&this.cachePending){
-   const id=rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{ascension:this.ascension,count:1,rarities:['purple','gold'],allowCopies:!hasLootAtLeast(this.inventory,'purple')})[0];
+   const id=rollLoot('elite',seededRandom(this.gearSeed('cache-reward')),this.inventory,undefined,{...this.lootOptions,count:1,rarities:['purple','gold'],allowCopies:!hasLootAtLeast(this.inventory,'purple')})[0];
    delete this.plans.cache;
-   if(id){this.lootChoices=[id];this.lootRolls={[id]:rollSeededEquipment(id,this.seedFor('cache-shape'))};this.status='reward';return true;}
+   if(id){this.lootChoices=[id];this.lootRolls={[id]:rollSeededEquipment(id,this.gearSeed('cache-shape'))};this.status='reward';return true;}
   }
   if(this.selected.type==='boss'){
    this.promoteEventTalents();
    this.status=this.talentChoices.length?'reward':finalBoss&&!aftermath?'won':'victory';return true;
   }
-  const cacheReward=this.cachePending?rollLoot('elite',seededRandom(this.seedFor('cache-reward')),this.inventory,undefined,{ascension:this.ascension,count:1,rarities:['purple','gold'],allowCopies:!hasLootAtLeast(this.inventory,'purple')})[0]:null;
+  const cacheReward=this.cachePending?rollLoot('elite',seededRandom(this.gearSeed('cache-reward')),this.inventory,undefined,{...this.lootOptions,count:1,rarities:['purple','gold'],allowCopies:!hasLootAtLeast(this.inventory,'purple')})[0]:null;
   delete this.plans.cache;
   const skipGold=type==='monster'&&cargo;
   if(type==='monster'){
    if(cache)delete this.plans.cache;
    if(cargo)delete this.plans.cargo;
   }
-  const random=seededRandom(this.seedFor('loot'));
+  const random=seededRandom(this.gearSeed('loot'));
   const goldRandom=seededRandom(this.seedFor('gold'));
   const [min,max]=GOLD_DROPS[this.selected.type];
   this.lastGoldReward=0;
   if(!skipGold)for(let i=0;i<enemyCount;i++)this.lastGoldReward+=min+Math.floor(goldRandom()*(max-min+1));
   this.lastGoldReward=Math.round(this.lastGoldReward*goldScale(this.ascension)*talentMultiplier(this.talents,'gold'));
   if(!aftermath)this.gold+=this.lastGoldReward;
-  const skillRandom=seededRandom(this.seedFor('elite-skill'));
-  const exclusive=rollMonsterEquipment(this.selected.encounter,this.inventory,seededRandom(this.seedFor('monster-equipment')));
-  const reward=rollBattleLoot(type,random,skillRandom,this.inventory,this.lootProtection,{ascension:this.ascension,guaranteedSkill:this.guaranteedEliteSkill,count:variedRoute?4:3,reserved:cacheReward?[cacheReward]:[],exclusive});
+  const skillRandom=seededRandom(this.gearSeed('elite-skill'));
+  // Opposite halves of the same draw keep each 30% drop chance without a duplicate relic.
+  const relic=seededRandom(this.seedFor('monster-equipment'));
+  const exclusive=rollMonsterEquipment(this.selected.encounter,this.inventory,this.lootSeat===1?()=>(relic()+.5)%1:relic);
+  const reward=rollBattleLoot(type,random,skillRandom,this.inventory,this.lootProtection,{...this.lootOptions,guaranteedSkill:this.guaranteedEliteSkill,count:variedRoute?4:3,reserved:cacheReward?[cacheReward]:[],exclusive});
   if(variedRoute){this.variedRouteReady=false;this.variedRouteRooms=[];}
   this.lootChoices=reward.choices;this.guaranteedEliteSkill=reward.guaranteedSkill;
-  this.lootRolls=Object.fromEntries(this.lootChoices.map(id=>[id,rollSeededEquipment(id,this.seedFor(`equipment-shape:${id}`))]));
+  this.lootRolls=Object.fromEntries(this.lootChoices.map(id=>[id,rollSeededEquipment(id,this.gearSeed(`equipment-shape:${id}`))]));
   this.lootUpgrades={};
   if(type==='monster'&&this.ordinaryBattles<=this.startingBoon?.upgradedBattles){
    for(const id of this.lootChoices){
@@ -452,7 +458,7 @@ export class RunProgress{
    }
   }
   if(cacheReward){
-   this.extraLoot={id:cacheReward,roll:rollSeededEquipment(cacheReward,this.seedFor('cache-shape'))};
+   this.extraLoot={id:cacheReward,roll:rollSeededEquipment(cacheReward,this.gearSeed('cache-shape'))};
   }
   this.talentChoices=type==='elite'?rollTalentChoices(seededRandom(this.seedFor('elite-talent'))):[];
   this.promoteEventTalents();
@@ -473,11 +479,15 @@ export class RunProgress{
   }else this.aftermath.stage='claimed';
   return true;
  }
- leaveAftermath(){
+ skipChest(){
   if(this.aftermath?.kind!=='chest')return false;
   this.lootChoices=[];this.lootRolls={};this.lootUpgrades={};this.talentChoices=[];this.extraLoot=null;
+  this.status='victory';this.aftermath.stage='claimed';this.aftermath.artisan=false;
+  return true;
+ }
+ leaveAftermath(){
+  if(!this.skipChest())return false;
   delete this.aftermath;
-  this.status='victory';
   return this.advance();
  }
  promoteExtraLoot(){
