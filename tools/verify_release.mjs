@@ -27,8 +27,9 @@ async function verifyAssets(relative=''){
 }
 await verifyAssets();
 const entries=listPackage(archive).map(name=>name.replaceAll('\\','/'));assert(!entries.some(name=>/^\/(?:assets-source|tools|output|src)\//.test(name)));
-for(const file of ['desktop/lan-host.mjs','desktop/lan-network.mjs','desktop/lan-discovery.mjs','node_modules/ws/package.json'])assert(packaged(file).length>0,file);
+for(const file of ['desktop/lan-host.mjs','desktop/lan-network.mjs','desktop/lan-discovery.mjs','desktop/lan-invite.mjs','node_modules/ws/package.json'])assert(packaged(file).length>0,file);
 assert(html.includes('home-coop')&&html.includes('arena-coop'));
+assert(main.includes('naiwa-xbox-v1')&&preload.includes('naiwa-xbox-v1'),'Missing Xbox settings storage');
 const artifacts=[];
 const name=`Naiwa-${expected}-Setup-x64.exe`,data=await fs.readFile(path.join(release,name));
 assert(data.length>1e6);assert.equal(data.subarray(0,2).toString(),'MZ');artifacts.push({name,bytes:data.length,sha256:hash(data)});

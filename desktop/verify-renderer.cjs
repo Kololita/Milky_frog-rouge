@@ -19,7 +19,11 @@ async function verifyRenderer(win,version,errors){
  const port=await evaluate("window.naiwaWindow.startLan()");
  const page=await fetch('http://127.0.0.1:'+port+'/');
  assert(page.ok&&(await page.text()).includes('home-coop'));
- await evaluate("document.getElementById('duo-exit').click()");
+ assert(await evaluate("document.getElementById('duo-direct').value.startsWith('NW1-')"));
+ await evaluate("document.getElementById('duo-lobby').dispatchEvent(new Event('cancel',{cancelable:true}))");
+ await until("document.getElementById('settings-dialog').open&&!document.getElementById('return-home').hidden");
+ await evaluate("document.getElementById('return-home').click()");
+ await until("!document.getElementById('duo-lobby').open&&!document.getElementById('settings-dialog').open");
  const interactions=process.argv.includes('--verify-wardrobe')
   ?await verifyWardrobe(evaluate)
   :await require('./verify-interactions.cjs').verifyInteractions(win);

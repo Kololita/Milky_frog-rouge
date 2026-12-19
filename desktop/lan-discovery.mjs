@@ -1,7 +1,7 @@
 import {createSocket} from 'node:dgram';
 import {createHmac,randomBytes} from 'node:crypto';
 import {WebSocket} from 'ws';
-import {parseInvite} from '../src/coop-invite.js';
+import {parseInvite} from './lan-invite.mjs';
 import {allowsPeer} from './lan-network.mjs';
 
 const PORT=45986,GROUP='239.255.79.80';

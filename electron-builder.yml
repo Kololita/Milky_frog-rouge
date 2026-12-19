@@ -7,7 +7,6 @@ directories:
 files:
   - dist/**/*
   - desktop/**/*
-  - src/coop-invite.js
   - package.json
 win:
   target:

@@ -4,7 +4,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {WebSocket} from 'ws';
 import {once} from 'node:events';
 import {startLanHost} from '../desktop/lan-host.mjs';
-import {parseInvite,encodeInvite} from '../src/coop-invite.js';
+import {parseInvite,encodeInvite} from '../desktop/lan-invite.mjs';
 import {openLink} from '../src/coop-link.js';
 const host=5224,local=await startLanHost(0),links=[];
 function connect(port,options={}){
