@@ -1,6 +1,6 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5216 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5218 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browsers=[];
@@ -41,7 +41,7 @@ async function boot(i){
  }
  await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5216/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5218/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -83,6 +83,19 @@ try{
  // Avoid overlapping two shader compilation passes on low-memory GPUs.
  await boot(0);await boot(1);
  const [a,b]=pages;
+ const tabId=await both(p=>p.evaluate(()=>performance.timeOrigin));
+ const home=async()=>{await both(p=>p.waitForFunction(()=>!qa().coop.active&&!qa().run&&!document.querySelector('dialog[open]')&&!document.querySelector('#home-screen').hidden));
+  assert.deepEqual(await both(p=>p.evaluate(()=>performance.timeOrigin)),tabId);
+ };
+ const rejoin=async()=>{
+  await both(p=>p.click('#home-coop'));
+  await a.click('#duo-host');
+  await a.waitForSelector('#duo-links input');
+  await b.fill('#duo-code',(await a.innerText('#duo-room-code')).slice(-6));
+  await b.click('#duo-join');
+  await both(p=>p.waitForSelector('#duo-begin:enabled'));
+ };
+ const progress=p=>p.evaluate(()=>{const {run:r}=qa();return [r.path,r.map.seed,r.ascension,r.startingUltimate,r.gold,r.inventory,r.talents,r.selected?.id];});
  await a.selectOption('#duo-rank','2');await a.click('#duo-host');
  await a.waitForSelector('#duo-room-code');
  console.log(await a.innerText('#duo-room-code'));
@@ -151,6 +164,20 @@ try{
  assert.equal((await state(a)).state,'preparing');
  await b.click('#equipment-start');
  await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer));
+ const before=await both(progress);
+ await b.keyboard.press('Escape');await b.click('#return-home',{timeout:5000});
+ await home();
+ assert((await both(p=>p.evaluate(()=>!localStorage.getItem('milk-heroes-run-v1')))).every(Boolean));
+ await rejoin();
+ await both(p=>p.waitForSelector('#duo-resume:visible',{timeout:5000}));
+ await a.click('#duo-resume');await b.waitForSelector('#duo-begin:disabled');
+ await b.click('#duo-resume');await a.click('#duo-begin');
+ assert(await a.isVisible('#duo-lobby'));await b.click('#duo-begin');
+ await both(p=>p.waitForSelector('#equipment-dialog[open]',{timeout:6500}));
+ assert.deepEqual(await both(progress),before);
+ await both(p=>p.click('#equipment-start'));
+ await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer&&!qa().coop.paused));
+ console.log('Guest exit, no reload, same two saves, joint restart OK');
  console.log('fight',await both(state));
  await both(p=>p.waitForSelector('.duo-aggro:not([hidden])',{timeout:30000}));
  const labels=await both(p=>p.evaluate(()=>[...document.querySelectorAll('.duo-aggro:not([hidden])')].map(n=>n.textContent)));
@@ -326,7 +353,11 @@ try{
  await both(p=>p.waitForSelector('#run-result[open]'));
  for(const p of pages)assert.equal(await p.innerText('#run-result-title'),'远征失败');
  await rematch();
- console.log('expedition defeat returned both to original room');
+ assert((await both(p=>p.evaluate(()=>JSON.parse(localStorage.getItem('milk-heroes-duo-v1')).length===0))).every(Boolean));
+ await a.click('#duo-exit');await home();await rejoin();
+ assert((await both(p=>p.isHidden('#duo-resume'))).every(Boolean));
+ await b.click('#duo-exit');await home();
+ console.log('expedition defeat cleared both saves, same room, no reload and rejoin OK');
  assert.deepEqual(errors,[]);
  console.log('EDGE COOP OK');
 } catch(e){console.log('FAIL',e.stack);process.exitCode=1;

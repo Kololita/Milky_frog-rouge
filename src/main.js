@@ -480,20 +480,24 @@ coop=createCoop({
  animation:()=>({action:Object.keys(actions).find(id=>actions[id]===currentAction),clip:currentAction?.time,y:modelPivot.position.y,yaw:modelPivot.rotation.y}),
  clear:clearInput,
  resetGame(){
-  settings.close();equipmentMenu.close({starting:true});showHome();
+  settings.close();equipmentMenu.close({starting:true});
+  document.getElementById('run-class-screen').hidden=true;
+  for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+  showHome();
   document.getElementById('developer-jump-go').disabled=false;
   document.getElementById('developer-equipment-get').disabled=false;
  },
- launch(seed,rank,mode){
+ launch(seed,rank,mode,save){
   homeScreen.hidden=true;
   if(mode){
    equipmentMenu.sandbox({maxLevel:true});
    battle.reset('practice',{ascension:rank,floor:0});
    const node={id:'arena-'+mode,encounter:mode};
-   const open=()=>equipmentMenu.open({beforeBattle:true,onCancel:()=>queueMicrotask(open),
+   const open=()=>equipmentMenu.open({beforeBattle:true,onCancel:()=>queueMicrotask(()=>{if(coop?.active)open();}),
     onStart:()=>coop.prepare(node,()=>{enterArena(mode);coop.fight(node,player);})});
    open();
-  }else runStart.open(seed);
+  }else if(save)runGame.resume(save);
+  else runStart.open(seed);
   document.getElementById('developer-jump-go').disabled=true;
   document.getElementById('developer-equipment-get').disabled=true;
  },
@@ -518,7 +522,7 @@ runGame=createRunUI(document,{
   onNew(save,progress){
    const assembly=save?.assembly??progress.startingAssembly;
    equipmentMenu.startRun({...assembly,rolls:{...progress.equipmentRolls,...assembly?.rolls}},progress.inventory,{fixedUltimate:progress.startingUltimate});
-   battle.reset('practice',{floor:0,...progress.playerModifiers,runGold:progress.gold,profession:progress.startingUltimate});
+   battle.reset('practice',{floor:0,...progress.playerModifiers,runGold:progress.gold,profession:progress.startingUltimate,ascension:progress.ascension,runTalents:progress.talents});
    battle.flaskRefillClaims=new Set(save?.player.flaskRefillClaims??battle.flaskEquipmentIds);
    if(save){
     const oldMax=save.player.maxHealth;
@@ -532,7 +536,7 @@ runGame=createRunUI(document,{
   stage:showStage,
   onMap(){closeStage();restSite.close();document.getElementById('app').classList.remove('on-home');document.getElementById('app').classList.remove('on-rest');clearCombatEffects();targetLock.clear();inPractice=false;if(homeScreen)homeScreen.hidden=true;document.getElementById('app').classList.add('on-map');},
   prepare(node,start,cancel){
-   const open=()=>equipmentMenu.open({beforeBattle:true,onStart:()=>coop?.active?coop.prepare(node,start):start(),onCancel:coop?.active?()=>queueMicrotask(open):cancel});
+   const open=()=>equipmentMenu.open({beforeBattle:true,onStart:()=>coop?.active?coop.prepare(node,start):start(),onCancel:coop?.active?()=>queueMicrotask(()=>{if(coop?.active)open();}):cancel});
    open();
   },
   startBattle(node,opening={energy:0,enemyHealthFactor:1}){
@@ -698,7 +702,10 @@ const saveAndExit=document.getElementById('return-home');
 const openHomeSettings=document.getElementById('home-settings');
 openHomeSettings?.addEventListener('click',()=>settings.open());
 document.getElementById('settings-dialog')?.addEventListener('toggle',event=>{
-  if(event.newState==='open'&&saveAndExit)saveAndExit.hidden=!homeScreen.hidden;
+  if(event.newState==='open'&&saveAndExit){
+    saveAndExit.hidden=!homeScreen.hidden;
+    saveAndExit.textContent=coop?.active?(coop.arena?'退出双人竞技场':'保存并退出双人'):'保存并退出';
+  }
 });
 document.getElementById?.('return-home')?.addEventListener('click',()=>{
   if(!runGame.save()){reportSaveError();return;}
@@ -1954,6 +1961,21 @@ async function loadPlayer() {
     if(practiceButton)practiceButton.textContent='加载失败 · 请重新启动';
   }
 }
+// Reuse the last shadow atlas between updates. The camera, movement, hit
+// tests and telegraphs still update at the full render rate.
+let nextShadow=0,shadowMode;
+function renderArena(time){
+  const shadows=renderer.shadowMap;
+  if(!coop?.fighting||!settings.values.adaptiveArena||settings.values.resolution!=='native'||!shadows.enabled||!shadows.autoUpdate){
+    nextShadow=0;renderer.render(scene,camera);return;
+  }
+  if(shadowMode!==battle.mode||time>=nextShadow){
+    shadowMode=battle.mode;nextShadow=time+(arenaPixels.scale<.8?49:32);
+    renderer.render(scene,camera);return;
+  }
+  shadows.autoUpdate=false;
+  try{renderer.render(scene,camera);}finally{shadows.autoUpdate=true;}
+}
 function sampleTeamFrame(time){
   coop.renderFrame(time);
   if(arenaPixels.sample(coop.side<0?'duo-host':'duo-guest',time,settings.values,window.innerHeight*Math.min(window.devicePixelRatio||1,2)))resize(settings.values);
@@ -2201,12 +2223,12 @@ renderer.setAnimationLoop(time => {
     camera.rotateX(guardKick.pitch);
     camera.rotateZ(guardKick.roll);
     camera.updateMatrixWorld(true);
-    try{renderer.render(scene,camera);}
+    try{renderArena(time);}
     finally{
       camera.quaternion.copy(cameraBeforeGuardKick);
       camera.updateMatrixWorld(true);
     }
-  }else renderer.render(scene,camera);
+  }else renderArena(time);
   profile?.endPass('gpuRenderMs');
   profile?.mark('renderMs', performance.now() - renderStart);
   runGame?.tick(battle);

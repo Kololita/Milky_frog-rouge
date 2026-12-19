@@ -17,6 +17,10 @@ function networks(refresh=false){
 }
 const addresses=()=>[...networks(true).map(n=>n.address),...v6];
 const rooms=new Map();
+// Invited tabs can still lazy-load music and images while playing solo.
+// This grant never opens a room, page, game script or socket.
+const media=new Map();
+const mediaKey=(req,cookie)=>req.headers.host+'|'+req.socket.remoteAddress+'|'+cookie;
 function access(req,url){
  return requestAccess(req,url,{nets:networks(),v6,rooms,port});
 }
@@ -30,7 +34,11 @@ const server=createServer((req,res)=>{
  try{
   if(!['GET','HEAD'].includes(req.method))throw Error();
   const url=new URL(req.url,'http://localhost'),path=decodeURIComponent(url.pathname);
-  const grant=access(req,url);
+  let grant=access(req,url);
+  if(!grant&&/^\/(audio|images|textures)\/[\w./-]+$/.test(path)&&!path.includes('..')&&/\.(ogg|json|webp|jpg|png|gif|svg)$/i.test(path)){
+   const cookie=req.headers.cookie?.split(/;\s*/).find(c=>c.startsWith('naiwa'+port+'='));
+   if(cookie&&media.get(mediaKey(req,cookie))>Date.now())grant={};
+  }
   if(!grant)throw Error();
   res.setHeader('Referrer-Policy','no-referrer');
   if(grant.expired){
@@ -38,6 +46,9 @@ const server=createServer((req,res)=>{
    return res.end('邀请已过期或链接不完整。请让房主重新复制当前房间的完整链接。');
   }
   if(grant.first){
+   for(const [key,until] of media)if(until<Date.now())media.delete(key);
+   if(media.size>=128)media.delete(media.keys().next().value);
+   media.set(mediaKey(req,grant.key),Date.now()+12*60*60*1000);
    res.setHeader('Set-Cookie',grant.key+'; HttpOnly; Path=/; SameSite=Lax');
    if(req.method==='GET')progress(grant.room,'page');
   }

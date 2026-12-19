@@ -73,8 +73,10 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   const leave=leaveAction;leaveAction=null;leaveDialog.close();leave?.();
  });
  let practiceRun=false,battleEntryPlayer;
- function saveProgress(){
-  if(coop?.active||!run||practiceRun||!saveStore)return true;
+ function saveProgress(phase){
+  if(!run||practiceRun)return true;
+  if(coop?.active)return coop.checkpoint(run,phase,()=>({run:run.snapshot(),player:eventState(),assembly:getAssembly(),rewardId:null}));
+  if(!saveStore)return true;
   if(['lost','won'].includes(run.status))return saveStore.clear();
   const savedRun=run.snapshot();
   if(run.status==='battle'){
@@ -264,7 +266,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
    else {
     rewardAt=Infinity;
     together('loot/'+id,'已放弃奖励，等待队友选择',()=>{
-     run.skipChest();animateReward('claimed');mountToolbar(toolbarHome);
+     run.skipChest();animateReward('claimed');mountToolbar(toolbarHome);checkpoint();
     });
    }
   };
@@ -425,6 +427,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
     }
     checkpoint();
     prepare(node,()=>{
+     if(coop?.active&&!saveProgress('ready'))onSaveError();
      const entry={state:eventState(),lastOrdinary:run.lastOrdinary};
      if(!run.begin())return;
      battleEntryPlayer=entry;

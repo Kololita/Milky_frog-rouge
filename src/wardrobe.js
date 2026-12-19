@@ -353,6 +353,7 @@ export function createWardrobe(doc,win,renderer,model,appearance,sound=()=>{},ap
     showcase.oncancel=e=>{e.preventDefault();finish();};
     skip.onclick=finish;
     function render(now){
+      if(!showcase.open){appearance.set(null);return;}
       // Shader compilation and background tabs must not consume the entire turn.
       if(previous!=null)elapsed+=Math.min(.08,(now-previous)/1000);
       previous=now;

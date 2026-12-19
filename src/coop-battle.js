@@ -29,10 +29,26 @@ const fields=('x z heading height health maxHealth attackPower state elapsed mov
 // Each packet is self-contained. Positional fields avoid repeating long names and
 // still clear stale values after a lost packet or a change of attack.
 const wireFields=fields.filter(k=>k!=='move'&&k!=='circuit');
+// Standard moves already exist on both devices. Only send the table index
+// and instance overrides, retaining a full fallback for procedurally built moves.
+function packMove(e){
+ const move=e.move;
+ if(!move)return null;
+ const base=e.stats.moves?.[e.moveIndex];
+ if(move===base)return e.moveIndex;
+ if(base&&Object.getPrototypeOf(move)===base)return [e.moveIndex,{...move}];
+ return wireMove(move);
+}
+function unpackMove(e,m){
+ if(typeof m==='number')return e.stats.moves[m];
+ if(Array.isArray(m))return Object.assign(Object.create(e.stats.moves[m[0]]),m[1]);
+ if(m&&m.windup==null)m.windup=m.prepare+m.swing;
+ return m;
+}
 function packEnemy(e){
  const values=wireFields.map(k=>e[k]??null);
  while(values.length&&values.at(-1)===null)values.pop();
- return {v:values,move:wireMove(e.move),circuit:e.circuit??null,effects:[...e.effects.entries],aim:e.aggro?.id};
+ return {v:values,move:packMove(e),circuit:e.circuit??null,effects:[...e.effects.entries],aim:e.aggro?.id};
 }
 const pick=(e,keys)=>Object.fromEntries(keys.map(k=>[k,e[k]??null]));
 // Ground attacks inherit their base move via Object.create, which JSON omits.
@@ -64,7 +80,7 @@ export function createCoopBattle(b,host,send,readPose){
   for(const [i,f] of m.foes.entries()){
    const e=b.enemies[i];
    const {circuit,effects,v,move,aim}=f;
-   const rest={move,aim};
+   const rest={move:unpackMove(e,move),aim};
    for(let j=0;j<wireFields.length;j++)rest[wireFields[j]]=v[j]??null;
    if(rest.health<=0)b.defeated++;
    if(b.backThrow?.target===e&&rest.health>0)continue;
@@ -73,7 +89,6 @@ export function createCoopBattle(b,host,send,readPose){
     if(e.activeAura?.until!==rest.activeAura.until)e.localAuraHit=0;
     rest.activeAura.nextHit=e.localAuraHit??0;
    }
-   if(rest.move&&rest.move.windup==null)rest.move.windup=rest.move.prepare+rest.move.swing;
    if(circuit&&e.circuit)Object.assign(e.circuit,circuit);
    if(b.coolingValves.length)e.waterZones=b.coolingValves;
    Object.assign(e,rest);
