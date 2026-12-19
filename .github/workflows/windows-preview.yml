@@ -16,7 +16,11 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-fund --no-audit
-      - run: npm run package:win -- --publish never
+      - run: npm run build
+      - name: Verify and extract the Electron runtime with PowerShell 7
+        shell: pwsh
+        run: ./tools/prepare-desktop.ps1
+      - run: ./node_modules/.bin/electron-builder.cmd --win --x64 --publish never
       - name: Archive and verify Windows x64 packages
         run: ./tools/verify-windows-preview.ps1
       - uses: actions/upload-artifact@v4
