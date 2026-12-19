@@ -101,7 +101,7 @@ export function createMapTools(doc,scroll,map,toolbar){
   suppressClick=true;
   const mode=right?'pen':tool;
   gesture={pointerId:event.pointerId,button:event.button,mode,x:event.clientX,y:event.clientY};
-  scroll.setPointerCapture(event.pointerId);
+  if(event.isTrusted)scroll.setPointerCapture(event.pointerId);
   updateCursor();
   if(mode){palette.hidden=true;gesture.last=point(event);stroke(gesture.last,gesture.last,mode);}
   else scroll.classList.add('is-panning');

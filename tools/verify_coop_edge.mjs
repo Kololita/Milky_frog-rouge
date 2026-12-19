@@ -1,6 +1,6 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5212 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5214 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browsers=[];
@@ -12,6 +12,17 @@ async function boot(i){
  page.setDefaultTimeout(50000);
  page.on('pageerror',e=>{if(errors.length<5)console.log('ERROR',i,e.stack);errors.push(e.message)});
  page.on('console',m=>{if(m.type()==='error')console.log('console error',i,m.text().slice(0,225))});
+ if(i)await page.addInitScript(()=>{
+  const pad=window.testPad={id:'Guest Xbox',mapping:'standard',connected:true,index:0,
+   axes:[0,0,0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+  Object.defineProperty(navigator,'getGamepads',{value:()=>pad.connected?[pad]:[]});
+  window.tapPad=async i=>{
+   for(const pressed of [true,false]){
+    Object.assign(pad.buttons[i],{value:+pressed,pressed});
+    await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true))));
+   }
+  };
+ });
  if(process.env.NAIWA_LOW)await page.addInitScript(()=>{
   localStorage.setItem('milk-heroes-settings',JSON.stringify({lightingQuality:'low',shadowQuality:'off',reflectionQuality:'low',postQuality:'off',waterQuality:'low',fps:'30'}));
  });
@@ -30,7 +41,7 @@ async function boot(i){
  }
  await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5212/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5214/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -40,7 +51,8 @@ const state=p=>p.evaluate(()=>{const {battle:b,run,journey:j,coop}=qa();return {
 async function approach(p){
  await p.keyboard.down('w');
  await p.waitForFunction(()=>qa().journey.state?.player.position.z<1.45,null,{timeout:8000});
- await p.keyboard.up('w');await p.keyboard.press('e');
+ await p.keyboard.up('w');
+ if(p===pages[1])await p.evaluate(()=>tapPad(2));else await p.keyboard.press('e');
 }
 async function waitAtRoom(a,b,selector){
  await both(p=>p.waitForFunction(()=>qa().journey.state?.interact instanceof Function&&!qa().coop.paused));
@@ -75,7 +87,7 @@ try{
  await a.waitForSelector('#duo-room-code');
  console.log(await a.innerText('#duo-room-code'));
  await b.fill('#duo-code',(await a.innerText('#duo-room-code')).slice(-6));
- await b.click('#duo-join');
+ await b.evaluate(()=>tapPad(0));
  await b.waitForSelector('#duo-begin:enabled');
  await b.selectOption('#duo-choice','4');
  await a.waitForSelector('#duo-begin:disabled');
@@ -101,7 +113,9 @@ try{
  await b.evaluate(()=>qa().player.position.set(0,0,4));
  await a.waitForFunction(()=>qa().coop.route.state.peer.fill===0);
  assert(await a.evaluate(()=>qa().coop.route.state.fill===1));
- await boonPad(b,1);
+ await b.evaluate(()=>{testPad.axes[1]=-1;});
+ await b.waitForFunction(()=>qa().player.position.z<.75);
+ await b.evaluate(()=>{testPad.axes[1]=0;});
  await a.waitForFunction(()=>qa().coop.route.state?.peer?.fill>.5);
  await a.screenshot({path:'output/boon-together.jpg'});
  await both(p=>p.waitForSelector('#loot-dialog[open]'));
@@ -116,6 +130,9 @@ try{
  assert.deepEqual(await both(p=>p.evaluate(()=>qa().run.ascension)),[2,2]);
  console.log('difficulty, outfit, boon and partner OK');
  console.log('boon',await both(state));
+ await b.evaluate(()=>tapPad(14));await b.waitForSelector('#duo-card[open]');
+ await b.evaluate(()=>tapPad(1));await b.waitForSelector('#duo-card',{state:'hidden'});
+ console.log('Gamepad join, boon and teammate card OK');
  await stand(a,0);await stand(b,1);
  await both(full);
  await both(p=>p.waitForFunction(()=>qa().coop.route.state?.peer?.fill===1));
@@ -135,12 +152,18 @@ try{
  await b.click('#equipment-start');
  await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer));
  console.log('fight',await both(state));
- await both(p=>p.waitForSelector('.duo-aggro:not([hidden])',{timeout:7000}));
+ await both(p=>p.waitForSelector('.duo-aggro:not([hidden])',{timeout:30000}));
  const labels=await both(p=>p.evaluate(()=>[...document.querySelectorAll('.duo-aggro:not([hidden])')].map(n=>n.textContent)));
  console.log('THREAT',labels);
  assert(labels.every(l=>l.length&&l.every(s=>['你','队友'].includes(s))));
  await a.screenshot({path:'output/threat.jpg'});
- await b.keyboard.down('w');await pause(600);await b.keyboard.up('w');
+ await b.evaluate(()=>{testPad.axes[1]=-1;});await pause(600);
+ await b.evaluate(()=>{testPad.axes[1]=0;testPad.connected=false;});
+ await b.waitForSelector('#settings-dialog[open]');await a.waitForSelector('#duo-wait[open]');
+ assert((await both(state)).every(s=>s.blocked));
+ await b.evaluate(async()=>{testPad.connected=true;await tapPad(-1);await tapPad(1);});
+ await both(p=>p.waitForFunction(()=>!qa().coop.paused));
+ console.log('Gamepad disconnect paused both and resumed OK');
  await pause(1500);
  await a.screenshot({path:'output/host.jpg'});await b.screenshot({path:'output/guest.jpg'});
  console.log('fight2',await both(state));

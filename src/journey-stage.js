@@ -326,19 +326,19 @@ export function createJourneyStage(app,asset){
  function canInteract(pos){
   return Math.hypot(Math.max(0,Math.abs(pos.x)-(state.type==='shop'?2.4:1)),pos.z+1.7)<3.5;
  }
- function update(delta,aspect){
+ function update(delta,aspect,stick,interact='E'){
   const dt=Math.min(delta,.1);
   const {player,type,options,choose}=state;
   const pos=player.position;
   t+=dt;stars.rotation.y=t*.036;stars.position.y=.2*Math.sin(t*.54);
-  const dx=+held.has('KeyD')-held.has('KeyA'),dz=+held.has('KeyS')-held.has('KeyW');
+  const dx=stick?.r?stick.x:+held.has('KeyD')-held.has('KeyA'),dz=stick?.r?stick.y:+held.has('KeyS')-held.has('KeyW');
   const speed=Math.hypot(dx,dz),boon=type==='boon',exit=type==='exit';
   // Both lane centres must stay inside the central pad when holding forward.
   const frontLimit=boon?(state.side?-.45:-.76):state.route?-4.48:-5.1;
   const moving=!state.seated&&!state.committed&&!locked&&speed>0;
   const startX=pos.x,startZ=pos.z;
   if(moving){
-   const step=dt*(held.has('ShiftLeft')?5.6:3.6)/speed;
+   const step=dt*(stick?.r||1)*(held.has('ShiftLeft')?5.6:3.6)/speed;
    const width=type==='event'?3.18:3.95;
    const x=clamp(pos.x+dx*step,-7.38,7.38);
    const z=clamp(pos.z+dz*step,frontLimit,5.25);
@@ -395,9 +395,9 @@ export function createJourneyStage(app,asset){
   }
   const action=state.seated?'':exit?(gates.nearest(pos)?'进入传送门':''):state.interact&&canInteract(pos)?({shop:'进入商店',rest:'休息',event:'查看事件'}[type]??'交互'):'';
   const hint=boon&&state.route?(locked?'已选中「'+options[selected].name+'」':'同一赠礼站满 '+BOON_SECONDS+' 秒 · 金色是你，青色是队友'):
-   exit&&state.route?ROUTE_HINT:state.committed?'已就位 · 等待队友靠近并按 E':
-   state.peerReady?.()?(action?'队友已就位 · 按 E 一起进入':'队友已就位 · 靠近后按 E'):
-   action?'按 E '+action+(state.side&&state.interact?' · 双人确认':''):'';
+   exit&&state.route?ROUTE_HINT:state.committed?'已就位 · 等待队友确认':
+   state.peerReady?.()?(action?'队友已就位 · 按 '+interact+' 一起进入':'队友已就位 · 靠近后按 '+interact):
+   action?'按 '+interact+' '+action+(state.side&&state.interact?' · 双人确认':''):'';
   prompt.hidden=!hint;
   if(prompt.textContent!==hint)prompt.textContent=hint;
   camera.aspect=aspect;

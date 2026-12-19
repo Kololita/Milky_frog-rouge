@@ -24,7 +24,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  <div id="duo-difficulty" hidden><label>玩法 <select id="duo-mode"><option value="">双人远征</option></select></label><label>我的进阶 <select id="duo-choice"></select></label>
  <small id="duo-penalty"></small><div id="duo-peer-rank"></div>
  <button class="primary" id="duo-begin">确认进阶</button></div></section>
- <footer>敌人生命 ×2.5　伤害 ×1.5　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>两人同圈选赠礼需 ${BOON_SECONDS} 秒，选路约 ${ROUTE_SECONDS.toFixed(1)} 秒。事件到场按 E 互动。装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P 查看队友。</footer>
+ <footer>敌人生命 ×2.5　伤害 ×1.5　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>两人同圈选赠礼需 ${BOON_SECONDS} 秒，选路约 ${ROUTE_SECONDS.toFixed(1)} 秒。事件到场按 E / 手柄 X 互动。装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P / 十字键左查看队友。</footer>
  </dialog>
  <button id="duo-hud" hidden><strong></strong><span></span><i></i><small></small></button>
  <dialog class="duo" id="duo-card"><header>队友档案<button id="duo-card-close">关闭</button></header><div id="duo-details"></div></dialog>
@@ -54,6 +54,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  let generation=0,attempt=0;
  let rankReady=false,remoteRank=null,roomPose=null,rolePreview=null;
  let link,host,rank,active=false,linked=false,started=false,other,pose,seat,offline=false;
+ let padLost=false;
  let pending,stage,round,away=false,lastCard=0,lastPose=0,hold='',ping=0,lastPing=0;
  const early=new Map();
  const send=(m,fast)=>link?.send({...m,generation},fast);
@@ -61,7 +62,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  const show=dialog=>{if(!dialog.open)dialog.showModal();};
  const waiting=text=>{
   hold=text;
-  const awayInFight=b.coop&&!b.coop.finished&&(away||document.hidden);
+  const awayInFight=!padLost&&b.coop&&!b.coop.finished&&(away||document.hidden);
   $('duo-message').textContent=offline?'正在重连…':awayInFight?'等待双方返回游戏':text;
   if(offline||text||awayInFight){clear();show(wait);}else wait.close();
  };
@@ -95,7 +96,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
   const token=++attempt;
-  let port=5211;
+  let port=5213;
   if(window.naiwaWindow?.startLan){
    try{port=await window.naiwaWindow.startLan();}
    catch{if(token===attempt)status('无法启动局域网服务，请重试。');return;}
@@ -135,7 +136,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
    if(type==='linked'){
     linked=true;offline=false;waiting(hold);lastCard=0;
     $('duo-help').hidden=true;$('duo-copy6').hidden=true;
-    if(started)return;
+    if(started){send({kind:'away',value:document.hidden||padLost});return;}
     for(const id of ['duo-links','duo-copy','duo-additional'])$(id).hidden=true;
     if(host||remoteRank)sendRank();
     else status('正在同步进阶…');
@@ -145,7 +146,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  function start(seed){
   if(started)return;
   started=active=true;round=null;lobby.close();hud.hidden=false;
-  send({kind:'away',value:document.hidden});launch(seed,rank,mode.value);refresh();
+  send({kind:'away',value:document.hidden||padLost});launch(seed,rank,mode.value);refresh();
  }
  function renderRank(){
   if(started)return;
@@ -188,9 +189,10 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  window.addEventListener('keydown',e=>{
   if(!active||offline||hold||e.code!=='KeyP'||e.repeat||e.target.matches?.('input,textarea')||b.coop&&!b.coop.finished)return;
   e.preventDefault();e.stopImmediatePropagation();
-  if(card.open)card.close();else inspect();
+  toggleCard();
  },true);
- hud.title='查看队友档案（P）';
+ function toggleCard(){if(card.open)card.close();else inspect();}
+ hud.title='查看队友档案（P / 十字键左）';
  hud.onclick=inspect;$('duo-card-close').onclick=()=>card.close();
  function refresh(){
   if(!active)return;
@@ -262,7 +264,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  }
  document.addEventListener('visibilitychange',()=>{
   if(!active)return;
-  send({kind:'away',value:document.hidden});
+  send({kind:'away',value:document.hidden||padLost});
   waiting(hold);
  });
  function receive(m){
@@ -313,7 +315,15 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   }
  }
  return {
-  get active(){return active;},get rank(){return rank;},get paused(){return active&&(route.locked||offline||!!hold||!!b.coop&&!b.coop.finished&&(away||document.hidden));},
+  get active(){return active;},get rank(){return rank;},get paused(){return active&&(route.locked||offline||!!hold||!!b.coop&&!b.coop.finished&&(away||document.hidden||padLost));},
+  toggleCard,
+  setPadLost(value){
+   if(padLost===value)return;
+   padLost=value;
+   if(!active)return;
+   send({kind:'away',value:document.hidden||padLost});
+   waiting(hold);
+  },
   get arena(){return active&&!!mode.value;},route,returnRoom,
   get fighting(){return active&&b.coop&&!b.coop.finished;},
   ready(){

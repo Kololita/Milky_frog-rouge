@@ -18,6 +18,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 async function main(){
   const saveFiles=new Map([
     ['milk-heroes-settings','settings.json'],
+    ['naiwa-xbox-v1','xbox-v1.json'],
     ['milk-heroes-run-v1','run-v1.json'],
     ['milk-heroes-assembly-v2','assembly-v2.json'],
     ['milk-heroes-equipment-v1','equipment.json'],
