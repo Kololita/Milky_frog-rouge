@@ -163,7 +163,7 @@ export function createEquipmentMenu(doc,win,{equip=()=>{},characterRows,onOpen=(
  }
  // Only the software cursor moves: browsers do not permit moving the OS pointer.
  function snapPointer(){
-  const active=drag??selected;if(!opened||!active||!lastPointer)return;
+  const active=drag??selected;if(!opened||!active||!lastPointer||doc.body?.classList?.contains?.('xbox'))return;
   updateAnchor(active);const at=gridPoint(lastPointer.x+pointerOffset.x,lastPointer.y+pointerOffset.y);if(!at)return;
   const snap=nearestAssemblySnap(model,active,at);if(!snap)return;
   pointerOffset.x+=(snap.x+active.grab[0]-at.x)*at.unit;
@@ -177,7 +177,9 @@ export function createEquipmentMenu(doc,win,{equip=()=>{},characterRows,onOpen=(
   event.preventDefault?.();event.stopImmediatePropagation?.();const result=placeAt(selected,at.x,at.y);
   if(result.ok){selected=null;clearGhost();text('');commit();}else text(result.reason);
  },true);
- doc.addEventListener?.('pointermove',pointerMove,{passive:false});doc.addEventListener?.('pointerup',pointerUp);doc.addEventListener?.('pointercancel',()=>{drag=null;clearGhost();render();});
+ doc.addEventListener?.('pointermove',event=>{
+  if(!doc.body?.classList?.contains?.('xbox')||drag)pointerMove(event);
+ },{passive:false});doc.addEventListener?.('pointerup',pointerUp);doc.addEventListener?.('pointercancel',()=>{drag=null;clearGhost();render();});
  doc.addEventListener?.('keydown',event=>{
   if(!opened)return;event.stopPropagation?.();if(detail?.open)return;
   if(['KeyT','KeyY'].includes(event.code)&&(drag||selected)){event.preventDefault();if(event.repeat)return;const active=drag??selected,count=pivotCells(find(active.id).shape).length;if(!count)return;if(event.code==='KeyY'){active.bendIndex=((active.bendIndex??0)+1)%count;if(count>1)interactionCounts.switchBend++;}else if(model.bend(active.id,active.bendIndex??0)){interactionCounts.bend++;updateAnchor(active);if(drag)drag.moved=true;commit();}if(lastPointer)showGhost(lastPointer.x,lastPointer.y);return;}
@@ -187,6 +189,23 @@ export function createEquipmentMenu(doc,win,{equip=()=>{},characterRows,onOpen=(
  });
  list?.addEventListener('wheel',event=>{event.preventDefault();event.stopPropagation();list.scrollTop+=(event.deltaY??0)*(event.deltaMode===1?16:event.deltaMode===2?list.clientHeight:1);},{passive:false});
  const api={
+  padStart(){
+   const cells=[...board.children];
+   if(!selected)return cells[0];
+   updateAnchor(selected);
+   return cells.find(cell=>{
+    const [x,y]=dropOrigin(selected,+cell.dataset.x,+cell.dataset.y);
+    return model.check(selected.id,x,y,selected.rotation).ok;
+   })??cells.find(cell=>cell.classList.contains('is-open'));
+  },
+  padCell(x,y){return board.querySelector('[data-x="'+x+'"][data-y="'+y+'"]');},
+  padPreview(x,y){if(selected){pointerOffset={x:0,y:0};lastPointer={x,y};showGhost(x,y);showRotationHint(x,y);}},
+  padActivate(x,y,remove){
+   if(selected){api.padCell(x,y).click();return;}
+   const piece=model.placements.find(p=>shapeCells(find(p.id).shape,p.rotation).some(([a,b])=>p.x+a===x&&p.y+b===y));
+   if(!piece)return;
+   if(remove)api.remove(piece.id);else selectItem(piece.id,piece.rotation);
+  },
   refresh:render,
   startRun(snapshot={},inventory=STARTING_ITEMS,{fixedUltimate:ultimate=null}={}){
    clearGhost();owned=new Set(inventory);fixedUltimate=ultimate;

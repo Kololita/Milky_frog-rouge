@@ -1,0 +1,18 @@
+#xbox-settings{width:min(490px,90vw);max-height:88vh;padding:22px;border:1px solid #b89a61;border-radius:18px;background:#14262b;color:#ffefd2;box-shadow:0 20px 70px #0009}
+#xbox-settings[open]{display:flex;flex-direction:column}
+#xbox-settings::backdrop{background:#081318bb}
+#xbox-settings header,#xbox-settings label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#xbox-settings strong{font-size:22px}
+#xbox-settings section{overflow:auto;padding:7px 10px}
+#xbox-settings label{padding:7px 2px;border-bottom:1px solid #ffffff18;min-height:40px}
+#xbox-settings p{font-size:13px;color:#ffcb77;overflow-wrap:anywhere}
+#xbox-settings button,#pad-open{border:1px solid #bea578;border-radius:9px;background:#273d42;color:#ffeab7;padding:8px 16px;min-width:78px;font-weight:bold}
+#xbox-settings input{accent-color:#ffbe59;margin-left:auto}
+#xbox-settings footer{padding-top:12px}
+#xbox-settings .conflict{color:#ff7979;border-color:#ff7979}
+body.xbox .pad-focus{outline:3px solid #ffcc58!important;outline-offset:-3px!important;box-shadow:inset 0 0 0 5px #301e0b75,0 0 14px #ffcb5575!important}
+body.xbox,body.xbox *{cursor:none!important}
+body.xbox .assembly-snap-cursor{display:none!important}
+body.xbox .assembly-rotate-hint{font-size:0!important;max-width:95%;left:50%!important;transform:translateX(-50%);pointer-events:none}
+body.xbox .assembly-rotate-hint:after{content:"LB / RB 旋转　X 翻转　Y 折弯　RT 切换　LT 卸下";font-size:12px}
+body.xbox .run-map-preview:after{content:"";pointer-events:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:10px;height:10px;border:2px solid white;border-radius:50%;box-shadow:0 0 0 1px #212122}

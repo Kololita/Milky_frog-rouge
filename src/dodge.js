@@ -6,8 +6,8 @@ export const DODGE_TUNING=tunable('DODGE_TUNING',{rollDistance:CHARACTER_HEIGHT*
 export const DODGE_NAMES = ['DodgeRoll', 'DodgeBackflip', 'DodgeSideL', 'DodgeSideR'];
 
 /** Free movement faces the requested direction first; links retain their facing. */
-export function planDodge(keys, cameraForward, heading, free) {
-  const direction=screenInputDirection(keys,cameraForward) ?? (free
+export function planDodge(keys, cameraForward, heading, free, stick) {
+  const direction=screenInputDirection(keys,cameraForward,stick) ?? (free
     ? {x:Math.sin(heading),z:Math.cos(heading)} : screenDodgeDirection(keys,cameraForward));
   return planDirectionalDodge(direction,heading,free);
 }

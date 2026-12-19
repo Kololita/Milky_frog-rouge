@@ -42,11 +42,24 @@ export function createTutorial(doc,{bindings,exit,ascension=()=>4,prepareAssembl
  const snapshot=s=>({...s,assemblyActions:{...s.assemblyActions}});
  const groups={basics,equipment,moves};
  function attachPanel(){if(!panel)return;if(section==='equipment'&&!lessons[index]?.close){const dialog=doc.getElementById('equipment-dialog');if(dialog)dialog.insertBefore(panel,dialog.querySelector('.equipment-layout'));}else host?.append(panel);}
- function render(){if(!panel)return;panel.hidden=index<0;if(index<0)return;const lesson=lessons[index];panel.querySelector('h2').textContent=done?'本部分完成':`${index+1} / ${lessons.length}　${lesson.title}`;panel.querySelector('p').textContent=done?'按 Enter 返回教程目录。':lesson.text();panel.querySelector('progress').max=lessons.length;panel.querySelector('progress').value=done?lessons.length:index;const footer=panel.querySelector('small');if(footer)footer.textContent=section==='moves'?'N 下一招 · P 上一招 · Esc 返回目录':lesson.manual?'N 继续 · Esc 返回目录':'N 跳过此步 · Esc 返回目录';}
+ let padMode=false;
+ function padText(lesson){
+  return ({
+   '移动':'推动左摇杆，走出几步。',
+   '观察四周':'推动右摇杆转动视角。',
+   '选择装配台':'选中上方的大招图标，按 A 打开列表并选择大招。',
+   '放入装备':'在“添加装备”中按 A 拿起装备，用方向键移动，按 A 放入。',
+   '旋转装备':'按 LB 或 RB 旋转，X 翻转，再按 A 放回棋盘。',
+   '折叠装备':'选中守势拳套，按 Y 折叠，再按 A 放回。',
+   '切换拐点':'拿起守势拳套，按 RT 切换拐点，再按 Y 折叠并放回。',
+   '卸下装备':'移动到已放置的装备，按 LT 卸下。'
+  })[lesson.title]??lesson.text().replace('左右甩动鼠标','左右拨动右摇杆').replaceAll('点击','选择');
+ }
+ function render(){if(!panel)return;panel.hidden=index<0;if(index<0)return;const lesson=lessons[index];panel.querySelector('h2').textContent=done?'本部分完成':`${index+1} / ${lessons.length}　${lesson.title}`;panel.querySelector('p').textContent=padMode?(done?'按 A 返回教程目录。':padText(lesson)):done?'按 Enter 返回教程目录。':lesson.text();panel.querySelector('progress').max=lessons.length;panel.querySelector('progress').value=done?lessons.length:index;const footer=panel.querySelector('small');if(footer)footer.textContent=padMode?(section==='equipment'?'':section==='moves'?'← 上一招 · → 下一招':'→ 继续'):section==='moves'?'N 下一招 · P 上一招 · Esc 返回目录':lesson.manual?'N 继续 · Esc 返回目录':'N 跳过此步 · Esc 返回目录';}
  function stop(){index=-1;readyAt=null;done=false;entered=false;if(host&&panel)host.append(panel);render();}
  function enter(battle){const lesson=lessons[index];entered=true;if(section==='moves')prepareMove(lesson.id);if(lesson.close){closeAssembly();attachPanel();prepareSkill();}if(lesson.gold){battle.player.counterReady=true;battle.player.counterUntil=battle.time+120;}if(lesson.potion){battle.player.health=battle.maxHealth*.4;battle.player.potions=Math.max(1,battle.player.potions);}battle.enemy.state='idle';battle.enemy.elapsed=0;}
  doc.addEventListener('keydown',event=>{if(index<0)return;if(['Escape','KeyN'].includes(event.code)||section==='moves'&&event.code==='KeyP'||done&&event.code==='Enter'){event.preventDefault();event.stopImmediatePropagation();if(event.code==='Escape'||done){stop();exit();}else if(event.code==='KeyP'){index=Math.max(0,index-1);readyAt=null;entered=false;render();}else readyAt=0;}},true);
- return {stop,get active(){return index>=0;},get section(){return section;},start(state,part='basics'){section=groups[part]?part:'basics';lessons=groups[section];index=0;baseline=snapshot(state);readyAt=null;done=false;entered=false;if(section==='equipment')prepareAssembly();attachPanel();render();},update(s,events,battle){
+ return {stop,get done(){return done;},setPad(value){if(padMode!==value){padMode=value;render();}},get active(){return index>=0;},get section(){return section;},start(state,part='basics'){section=groups[part]?part:'basics';lessons=groups[section];index=0;baseline=snapshot(state);readyAt=null;done=false;entered=false;if(section==='equipment')prepareAssembly();attachPanel();render();},update(s,events,battle){
   if(index<0)return;if(!entered)enter(battle);
   const lesson=lessons[index],clock=s.now??battle.time;
   if(!lesson.live||done){if(!['thrown','down','rising'].includes(battle.enemy.state)){battle.enemy.state='hurt';battle.enemy.elapsed=0;battle.enemy.stun=100;}battle.enemy.knockX=0;battle.enemy.knockZ=0;}

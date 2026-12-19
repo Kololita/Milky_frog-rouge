@@ -5,11 +5,11 @@ export function nextBlinkDelay(random = Math.random) {
   return 10 + random() * 3;
 }
 
-export function movementInput(keys, cameraForward = {x:0,z:1}) {
-  const direction = screenInputDirection(keys,cameraForward);
+export function movementInput(keys, cameraForward = {x:0,z:1},stick) {
+  const direction = screenInputDirection(keys,cameraForward,stick);
   return {
     direction,
-    move: direction ? 1 : 0,
+    move: direction ? stick?.r||1 : 0,
     sprint: Boolean(direction) && (keys.has('ShiftLeft') || keys.has('ShiftRight')),
   };
 }

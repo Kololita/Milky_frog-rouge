@@ -320,17 +320,17 @@ export function createJourneyStage(app,asset){
  function canInteract(pos){
   return Math.hypot(Math.max(0,Math.abs(pos.x)-(state.type==='shop'?2.4:1)),pos.z+1.7)<3.5;
  }
- function update(delta,aspect){
+ function update(delta,aspect,stick,interact='E'){
   const dt=Math.min(delta,.1);
   const {player,type,options,choose}=state;
   const pos=player.position;
   t+=dt;stars.rotation.y=t*.036;stars.position.y=.2*Math.sin(t*.54);
-  const dx=+held.has('KeyD')-held.has('KeyA'),dz=+held.has('KeyS')-held.has('KeyW');
+  const dx=stick?.r?stick.x:+held.has('KeyD')-held.has('KeyA'),dz=stick?.r?stick.y:+held.has('KeyS')-held.has('KeyW');
   const speed=Math.hypot(dx,dz),boon=type==='boon',exit=type==='exit';
   const moving=!state.seated&&!locked&&speed>0;
   const startX=pos.x,startZ=pos.z;
   if(moving){
-   const step=dt*(held.has('ShiftLeft')?5.6:3.6)/speed;
+   const step=dt*(stick?.r||1)*(held.has('ShiftLeft')?5.6:3.6)/speed;
    const width=type==='event'?3.18:3.95;
    const x=clamp(pos.x+dx*step,-7.38,7.38);
    const z=clamp(pos.z+dz*step,boon?-.76:-5.1,5.25);
@@ -371,7 +371,7 @@ export function createJourneyStage(app,asset){
   }
   const action=state.seated?'':exit?(gates.nearest(pos)?'进入传送门':''):state.interact&&canInteract(pos)?({shop:'进入商店',rest:'休息',event:'查看事件'}[type]??'交互'):'';
   prompt.hidden=!action;
-  if(action&&prompt.textContent!=='按 E '+action)prompt.textContent='按 E '+action;
+  const hint='按 '+interact+' '+action;if(action&&prompt.textContent!==hint)prompt.textContent=hint;
   camera.aspect=aspect;
   const factor=Math.max(1,1.53/aspect);
   const seat=state.seated;
