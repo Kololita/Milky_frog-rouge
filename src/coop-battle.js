@@ -26,6 +26,14 @@ export function chooseTarget(e,players,now){
 }
 const worldEvents=new Set(['monsterSwing','monsterMove','bossSwing','bossLightning','bossTransitionStarted','groundDischarge','mantisShock','mantisCrash','inductionPulse','terrainFissure','stoneUpheaval','fissureSpray','enemyDefeated','enemyAuraStarted','enemyProjectileReleased','eliteBreakout','coolingActivated','enemyAuraEnded']);
 const fields=('x z heading height health maxHealth attackPower state elapsed moving phase transitionDuration transitionHit transitionTo transitionStrikeAt lightningAt evadeDuration windup telegraph swingDuration hitAt hitResolved recovery linkRecovery flash dazeUntil stun actionSuperArmor move throwVisual riseUntil riseDuration downUntil backThrowImmuneUntil groundLightning groundPulses plateReady activeAura recoveryTarget recoveryStrikeResolved healthThresholdMoveCount extractStart extracting swordAnchor parryFeedbackStart parryFeedbackDuration parryGlowUntil field circuit').split(' ');
+// Each packet is self-contained. Positional fields avoid repeating long names and
+// still clear stale values after a lost packet or a change of attack.
+const wireFields=fields.filter(k=>k!=='move'&&k!=='circuit');
+function packEnemy(e){
+ const values=wireFields.map(k=>e[k]??null);
+ while(values.length&&values.at(-1)===null)values.pop();
+ return {v:values,move:wireMove(e.move),circuit:e.circuit??null,effects:[...e.effects.entries],aim:e.aggro?.id};
+}
 const pick=(e,keys)=>Object.fromEntries(keys.map(k=>[k,e[k]??null]));
 // Ground attacks inherit their base move via Object.create, which JSON omits.
 function wireMove(move){
@@ -38,7 +46,6 @@ export function scaleCoopEnemies(enemies,otherMax){
  for(const [i,e] of enemies.entries()){
   // Each player's encounter modifier applies to their half of the shared pool.
   e.health=e.maxHealth=Math.round((e.maxHealth+(otherMax?.[i]??e.maxHealth))*125)/100;
-  e.attackPower*=1.5;
  }
 }
 const point=p=>pick(p,['x','z','height','heading','width','length','attackPower','damageMultiplier']);
@@ -48,16 +55,19 @@ export function createCoopBattle(b,host,send,readPose){
  const aiPose=()=>({...readPose(),hp:b.player.health});
  const live=()=>[aiPose(),peer??{...aiPose(),hp:0}];
  function snapshot(){
-  return {kind:'world',seq:++sim,time:b.enemyTime,foes:b.enemies.map(e=>({...pick(e,fields),effects:[...e.effects.entries],move:wireMove(e.move),aim:e.aggro?.id})),
+  return {kind:'world',seq:++sim,time:b.enemyTime,foes:b.enemies.map(packEnemy),
    shots:b.enemyProjectiles.map(({owner,...s})=>({...s,owner:owner.id})),valves:b.coolingValves};
  }
  function sync(m){
   if(m.seq<=received||m.foes.length!==b.enemies.length)return;
-  received=m.seq;b.enemyTime=m.time;b.defeated=m.foes.filter(f=>f.health<=0).length;
+  received=m.seq;b.enemyTime=m.time;b.defeated=0;
   for(const [i,f] of m.foes.entries()){
    const e=b.enemies[i];
-   if(b.backThrow?.target===e&&f.health>0)continue;
-   const {circuit,effects,...rest}=f;
+   const {circuit,effects,v,move,aim}=f;
+   const rest={move,aim};
+   for(let j=0;j<wireFields.length;j++)rest[wireFields[j]]=v[j]??null;
+   if(rest.health<=0)b.defeated++;
+   if(b.backThrow?.target===e&&rest.health>0)continue;
    e.effects.entries=new Map(effects);
    if(rest.activeAura){
     if(e.activeAura?.until!==rest.activeAura.until)e.localAuraHit=0;

@@ -4,7 +4,7 @@ import {chromium} from 'playwright-core';
 import {WebSocket} from 'ws';
 import {openLink} from '../src/coop-link.js';
 import assert from 'node:assert/strict';
-const port=Number(process.argv[2]||5213),rate=Number(process.argv[3]||0);
+const port=Number(process.argv[2]||5215),rate=Number(process.argv[3]||0);
 const origin='http://127.0.0.1:'+port;
 class Socket extends WebSocket{constructor(url){super(url,{origin});}}
 let seat;

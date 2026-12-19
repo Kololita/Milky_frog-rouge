@@ -4,7 +4,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {atlas,modelParts,lathe,surface} from './celestial-model.js';
 import {mountainSky} from './observatory.js';
 import {createRouteGates,createSplitMeter} from './route-gates.js';
-import {BOON_SECONDS,ROUTE_HINT} from './coop-route.js';
+import {BOON_SECONDS,SOLO_BOON_SECONDS,ROUTE_HINT} from './coop-route.js';
 
 const tau=Math.PI*2,clamp=T.MathUtils.clamp;
 const gold=surface(0xf3b952,.6,.33),wood=surface(0x773628),ink=surface(0x281b36),cream=surface(0xffdaa4);
@@ -364,7 +364,7 @@ export function createJourneyStage(app,asset){
    }else if(!locked){
     if(inside!==selected){elapsed=0;selected=inside;}
     else if(selected>=0)elapsed+=delta;
-    if(elapsed>=BOON_SECONDS){locked=true;back.hidden=true;held.clear();}
+    if(elapsed>=SOLO_BOON_SECONDS){locked=true;back.hidden=true;held.clear();}
    }
    if(locked)departure+=dt;
    god.animate(t,dt,0);
@@ -375,7 +375,7 @@ export function createJourneyStage(app,asset){
     if(joint){
      const full=locked&&active;
      pad.split.show(full?1:active?meter?.fill??0:0,full?1:peer?meter.peer.fill:0);
-    }else pad.ring.geometry.setDrawRange(0,active?Math.min(120,Math.floor(elapsed/BOON_SECONDS*120))*6:0);
+    }else pad.ring.geometry.setDrawRange(0,active?Math.min(120,Math.floor(elapsed/SOLO_BOON_SECONDS*120))*6:0);
     pad.mark.visible=!locked||active;
     const fall=clamp(departure/.69,0,1);
     if(active)pad.hinge.scale.setScalar(1-T.MathUtils.smoothstep(departure,.39,.8));
@@ -394,7 +394,7 @@ export function createJourneyStage(app,asset){
    }
   }
   const action=state.seated?'':exit?(gates.nearest(pos)?'进入传送门':''):state.interact&&canInteract(pos)?({shop:'进入商店',rest:'休息',event:'查看事件'}[type]??'交互'):'';
-  const hint=boon&&state.route?(locked?'已选中「'+options[selected].name+'」':'同一赠礼站满 '+BOON_SECONDS+' 秒 · 金色是你，青色是队友'):
+  const hint=boon&&state.route?(locked?'已选中「'+options[selected].name+'」':'同一赠礼站满约 '+BOON_SECONDS.toFixed(1)+' 秒 · 金色是你，青色是队友'):
    exit&&state.route?ROUTE_HINT:state.committed?'已就位 · 等待队友确认':
    state.peerReady?.()?(action?'队友已就位 · 按 '+interact+' 一起进入':'队友已就位 · 靠近后按 '+interact):
    action?'按 '+interact+' '+action+(state.side&&state.interact?' · 双人确认':''):'';

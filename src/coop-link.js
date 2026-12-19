@@ -8,7 +8,7 @@ export function openLink({code,onState,onData,Socket=WebSocket,address}){
   if(closed)return;
   const m={type:'packet',data,ack:seen};
   if(!volatile){m.seq=++seq;queue.set(seq,m);}
-  if(connected&&(!volatile||ws.bufferedAmount<256000))write(m);
+  if(connected&&(!volatile||ws.bufferedAmount<32768))write(m);
  }
  function finish(reason){
   if(closed)return;

@@ -17,7 +17,7 @@ function pair(mode='stonekeeper',delay=0){
   },()=>({...pose}));
   const base=b.enemy.maxHealth,power=b.enemy.attackPower;
   scaleCoopEnemies(b.enemies);
-  assert.equal(b.enemy.maxHealth,Math.round(base*250)/100);assert.equal(b.enemy.attackPower,power*1.5);
+  assert.equal(b.enemy.maxHealth,Math.round(base*250)/100);assert.equal(b.enemy.attackPower,power);
   b.coop.setPeer(poses[1-i]);
   return b;
  });
@@ -107,6 +107,33 @@ for(const mode of [...ENCOUNTERS.keys()].filter(id=>id!=='practice')){
  console.log(mode,'30s, 2 frames latency',Math.round(t.bytes/30000),'KB/s');
 }
 {
+ // Backpressure may discard any number of world packets. A fresh, complete
+ // sample must clear attacks, optional fields and effects even after a gap.
+ const [h,g]=pair('scythemoth').duo;
+ const packets=[];
+ h.coop=createCoopBattle(h,true,m=>packets.push(JSON.stringify(m)),()=>({x:0,z:0}));
+ h.coop.setPeer({x:1,z:1,hp:100});
+ h.enemy.field=shuffled(()=>.12);
+ h.enemy.move={motion:'test-swing',prepare:.3,swing:.2};
+ h.coop.step([]);
+ const receive=i=>g.coop.receive(JSON.parse(packets[i]));
+ receive(0);
+ assert(g.enemy.field&&g.enemy.move);
+ for(let i=1;i<=12;i++){
+  h.enemyTime+=.05;
+  h.enemy.x=i*.2;
+  h.enemy.field=h.enemy.move=null;
+  h.coop.step([]);
+ }
+ assert.equal(packets.length,13);
+ receive(12);receive(10);
+ assert.equal(g.enemy.x,h.enemy.x);
+ assert.equal(g.enemy.move,null);assert.equal(g.enemy.field,null);
+ h.enemy.health=0;h.enemy.state='dead';h.coop.step([]);receive(13);
+ assert(g.coop.finished&&g.allDefeated);
+ console.log('World snapshots OK: burst loss, stale packet, cleared attack, final settlement');
+}
+{
  const t=pair('cinderWarden'),[h,g]=t.duo;
  damageCoolingValve(g,g.coolingValves[0],5000);t.receive();t.tick(2);assert.equal(h.coolingValves[0].health,0);assert.equal(g.coolingValves[0].health,0);
 }
@@ -125,7 +152,7 @@ for(const mode of [...ENCOUNTERS.keys()].filter(id=>id!=='practice')){
  const foes=[{maxHealth:120,attackPower:11}];
  scaleCoopEnemies(foes,[80]);
  assert.equal(foes[0].maxHealth,250);
- assert.equal(foes[0].attackPower,16.5);
+ assert.equal(foes[0].attackPower,11);
  const e={id:0,x:0,z:0,state:'idle'};
  const players=[{x:-1,z:0,hp:5},{x:2,z:0,hp:5}];
  chooseTarget(e,players,0);

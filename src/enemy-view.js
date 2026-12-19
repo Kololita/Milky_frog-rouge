@@ -240,6 +240,7 @@ export function createEnemyView(scene) {
       }else plantedAnchor=null;
       if(twoHanded)supportGrip(gripWeight);
   }
+  let lastReplica;
   return {group,body,warning,health,dazeStars,impactParticles,sword,arms,monsterVisuals,
     warmRupture(draw){
       fissureSize.value.set(3,23.3,0);
@@ -254,8 +255,19 @@ export function createEnemyView(scene) {
       empowered.update(!dead&&e.effects.has('damageIncrease'),battle.enemyTime,
         e.radius*1.26+.23,battle.enemyStats.bodyHeight,.91+.09*Math.sin(battle.enemyTime*5));
       const boss=battle.enemyStats.visual==='samurai';
-      group.position.set(e.x,0,e.z);
-      group.rotation.y=e.heading;
+      // Smooth only the replica's travel. Never move the authoritative hitbox
+      // or delay an attack, a grab, a teleport or the first frame of a warning.
+      const replica=battle.coop&&!battle.coop.host&&!battle.coop.finished;
+      if(replica&&lastReplica===e&&(e.state==='chase'||e.state==='circle')&&
+         Math.hypot(group.position.x-e.x,group.position.z-e.z)<.65){
+        const t=1-Math.exp(-40*dt),angle=e.heading-group.rotation.y;
+        group.position.x+=(e.x-group.position.x)*t;group.position.z+=(e.z-group.position.z)*t;
+        group.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*t;
+      }else{
+        group.position.set(e.x,0,e.z);
+        group.rotation.y=e.heading;
+      }
+      lastReplica=replica?e:null;
       body.visible=!monsterVisuals.update(battle);
       if(body.visible)updateFallbackPose(battle,e,boss,dead);
       else plantedAnchor=null;

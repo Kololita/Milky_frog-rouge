@@ -6,6 +6,11 @@ export const keyLabel=code=>({Mouse0:'鼠标左键',Mouse1:'鼠标中键',Mouse2
 export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMusic=()=>{},onOpen=()=>{},onClose=()=>{}}={}) {
   let values={...DEFAULT_SETTINGS,bindings:{...DEFAULT_BINDINGS}},opened=false,capture=null;
   const storage=win.naiwaSettings??win.localStorage;
+  // A new invitation origin starts without the user's local graphics settings.
+  // Keep water and model quality, and let explicit preferences override the defaults.
+  if(new URLSearchParams(win.location?.search??'').has('invite')){
+    values.shadowQuality='medium';values.reflectionQuality='medium';
+  }
   try {const stored=JSON.parse(storage?.getItem('milk-heroes-settings')??'null');if(stored){values={...values,...stored,bindings:{...DEFAULT_BINDINGS,...stored.bindings}};
     for(const action of Object.keys(values.bindings))if(!Object.hasOwn(DEFAULT_BINDINGS,action))delete values.bindings[action];
     if((stored.bindingRevision??1)<2&&(stored.bindings?.KeyH??'KeyH')==='KeyH'&&(stored.bindings?.KeyR??'KeyR')==='KeyR'){values.bindings.KeyH='KeyR';values.bindings.KeyR='KeyH';}

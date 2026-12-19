@@ -1,6 +1,6 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5214 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5216 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browsers=[];
@@ -18,7 +18,7 @@ async function boot(i){
   Object.defineProperty(navigator,'getGamepads',{value:()=>pad.connected?[pad]:[]});
   window.tapPad=async i=>{
    for(const pressed of [true,false]){
-    Object.assign(pad.buttons[i],{value:+pressed,pressed});
+    if(i>=0)Object.assign(pad.buttons[i],{value:+pressed,pressed});
     await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true))));
    }
   };
@@ -41,7 +41,7 @@ async function boot(i){
  }
  await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5214/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5216/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -155,6 +155,8 @@ try{
  await both(p=>p.waitForSelector('.duo-aggro:not([hidden])',{timeout:30000}));
  const labels=await both(p=>p.evaluate(()=>[...document.querySelectorAll('.duo-aggro:not([hidden])')].map(n=>n.textContent)));
  console.log('THREAT',labels);
+ await both(p=>p.waitForFunction(()=>/\d+ FPS.*\d+ ms/.test(document.querySelector('.duo-stats').textContent)));
+ console.log('Rendered frames and RTT',await both(p=>p.innerText('.duo-stats')));
  assert(labels.every(l=>l.length&&l.every(s=>['你','队友'].includes(s))));
  await a.screenshot({path:'output/threat.jpg'});
  await b.evaluate(()=>{testPad.axes[1]=-1;});await pause(600);

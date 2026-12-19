@@ -24,9 +24,9 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  <div id="duo-difficulty" hidden><label>玩法 <select id="duo-mode"><option value="">双人远征</option></select></label><label>我的进阶 <select id="duo-choice"></select></label>
  <small id="duo-penalty"></small><div id="duo-peer-rank"></div>
  <button class="primary" id="duo-begin">确认进阶</button></div></section>
- <footer>敌人生命 ×2.5　伤害 ×1.5　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>两人同圈选赠礼需 ${BOON_SECONDS} 秒，选路约 ${ROUTE_SECONDS.toFixed(1)} 秒。事件到场按 E / 手柄 X 互动。装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P / 十字键左查看队友。</footer>
+ <footer>敌人生命 ×2.5　伤害同单人　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>两人同圈选赠礼约 ${BOON_SECONDS.toFixed(1)} 秒，选路约 ${ROUTE_SECONDS.toFixed(1)} 秒。事件到场按 E / 手柄 X 互动。装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P / 十字键左查看队友。</footer>
  </dialog>
- <button id="duo-hud" hidden><strong></strong><span></span><i></i><small></small></button>
+ <button id="duo-hud" hidden><strong></strong><span></span><i></i><small></small><span class="duo-stats"></span></button>
  <dialog class="duo" id="duo-card"><header>队友档案<button id="duo-card-close">关闭</button></header><div id="duo-details"></div></dialog>
  <dialog class="duo" id="duo-wait"><header>双人联机<button id="duo-leave">退出联机</button></header><h2 id="duo-message"></h2><p>队友就绪后将自动继续。</p></dialog>`);
  const lobby=$('duo-lobby'),hud=$('duo-hud'),card=$('duo-card'),wait=$('duo-wait');
@@ -55,7 +55,18 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  let rankReady=false,remoteRank=null,roomPose=null,rolePreview=null;
  let link,host,rank,active=false,linked=false,started=false,other,pose,seat,offline=false;
  let padLost=false;
- let pending,stage,round,away=false,lastCard=0,lastPose=0,hold='',ping=0,lastPing=0;
+ let frameStart=0,lastFrame=0,frameCount=0,fps=null;
+ function renderFrame(now){
+  if(!lastFrame||now-lastFrame>1000){frameStart=now;frameCount=0;fps=null;}
+  else{
+   frameCount++;
+   if(now-frameStart>=1000){
+    fps=Math.round(frameCount*1000/(now-frameStart));frameCount=0;frameStart=now;
+   }
+  }
+  lastFrame=now;
+ }
+ let pending,stage,round,away=false,lastCard=0,lastPose=0,hold='',ping=null,lastPing=0;
  const early=new Map();
  const send=(m,fast)=>link?.send({...m,generation},fast);
  const route=createRouteHold(()=>host,send);
@@ -96,7 +107,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
   const token=++attempt;
-  let port=5213;
+  let port=5215;
   if(window.naiwaWindow?.startLan){
    try{port=await window.naiwaWindow.startLan();}
    catch{if(token===attempt)status('无法启动局域网服务，请重试。');return;}
@@ -202,7 +213,11 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   hud.querySelector('i').hidden=!p?.inRun;
   hud.querySelector('i').style.setProperty('--life',((p?.hp??0)/(p?.max||1)*100)+'%');
   const target=b.coop&&!b.coop.finished?(b.enemy.aggro?.id??b.enemy.aim):null;
-  hud.querySelector('small').textContent=(!b.player.health?'倒地 · 等待队友':p?.hp===0?'队友已倒地':target!=null?'目标 · '+(target===Number(!host)?'你':'队友'):route.state?.peer?.id!=null?'队友正在站圈':p?.inRun&&p.activity||'查看队友')+'　'+ping+' ms';
+  hud.querySelector('small').textContent=(!b.player.health?'倒地 · 等待队友':p?.hp===0?'队友已倒地':target!=null?'目标 · '+(target===Number(!host)?'你':'队友'):route.state?.peer?.id!=null?'队友正在站圈':p?.inRun&&p.activity||'查看队友');
+  const stats=hud.querySelector('.duo-stats');
+  const recent=performance.now()-lastFrame<1500&&fps!=null;
+  stats.textContent='本机 '+(recent?fps:'–')+' FPS · '+(ping??'–')+' ms';
+  stats.classList.toggle('slow',!!(recent&&fps<25||ping>120));
  }
  function publish(){
   const {run,name,look}=profile(),load=b.loadout;
@@ -316,7 +331,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  }
  return {
   get active(){return active;},get rank(){return rank;},get paused(){return active&&(route.locked||offline||!!hold||!!b.coop&&!b.coop.finished&&(away||document.hidden||padLost));},
-  toggleCard,
+  toggleCard,renderFrame,
   setPadLost(value){
    if(padLost===value)return;
    padLost=value;

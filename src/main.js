@@ -1954,6 +1954,10 @@ async function loadPlayer() {
     if(practiceButton)practiceButton.textContent='加载失败 · 请重新启动';
   }
 }
+function sampleTeamFrame(time){
+  coop.renderFrame(time);
+  if(arenaPixels.sample(coop.side<0?'duo-host':'duo-guest',time,settings.values,window.innerHeight*Math.min(window.devicePixelRatio||1,2)))resize(settings.values);
+}
 let previousTime = performance.now();
 let nextFrameAt=previousTime;
 let padFlickReady=true,padFlickTime=-Infinity;
@@ -2006,7 +2010,7 @@ renderer.setAnimationLoop(time => {
   profile?.raf(time);
   if(loaded)coop?.tick(time);
   if(loaded)gameAudio.frame(battle,inPractice,runGame?.run,journey?.state?.type,settings.opened,equipmentMenu.opened);
-  if(loaded&&!inPractice&&arenaPixels.scale!==1){
+  if(loaded&&!inPractice&&!(coop?.active&&journey?.state)&&arenaPixels.scale!==1){
     arenaPixels.reset();resize(settings.values);
   }
   if(!combatPointerActive()){
@@ -2022,6 +2026,7 @@ renderer.setAnimationLoop(time => {
     const step=document.hidden||document.querySelector('dialog[open]')?0:Math.max(0,(time-previousTime)/1000);
     previousTime=nextFrameAt=time;
     if(!step){journey.pause();return;}
+    if(coop?.active)sampleTeamFrame(time);
     professionAppearance.set(journey.state.ultimate??battle.professionId);
     const moving=journey.update(step,camera.aspect,xbox.move,xbox.active?xbox.bindings(settings.values.bindings).Laugh:undefined);
     gameAudio.walk(moving?3:0,step);
@@ -2039,7 +2044,8 @@ renderer.setAnimationLoop(time => {
   const frameLimit=Number(settings.values.fps);
   if(frameLimit>0){if(time<nextFrameAt-.1)return;const interval=1000/frameLimit;nextFrameAt=Math.max(nextFrameAt+interval,time-interval*.5);}else nextFrameAt=time;
   const quality=settings.values;
-  if(loaded&&!document.hidden&&arenaPixels.sample(battle.mode,time,quality,window.innerHeight*Math.min(window.devicePixelRatio||1,2))){
+  if(coop?.active&&!document.hidden)sampleTeamFrame(time);
+  else if(loaded&&!document.hidden&&arenaPixels.sample(battle.mode,time,quality,window.innerHeight*Math.min(window.devicePixelRatio||1,2))){
     resize(quality);
   }
   const dt = Math.min(Math.max((time - previousTime) / 1000, 0), 0.05);

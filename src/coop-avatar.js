@@ -51,16 +51,17 @@ export function createCompanion(scene,asset,bounds){
   }
   waves.forEach((m,i)=>{m.visible=!!p.orbs[i];if(m.visible)m.position.set(...p.orbs[i]);});
  }
- let last,identity;
+ let last,identity,lastProfile,lastClip;
  return {hide(){root.visible=effects.visible=false;},draw(p,profile,dt,enemies,parent=scene){
   if(!p||!profile||(!p.id&&!p.hp)){this.hide();return;}
   if(root.parent!==parent){parent.add(root);root.visible=false;}
   if(p.id){effects.visible=halo.visible=false;}
   else feedback(p,enemies);
   root.position.y=p.lift??0;
-  const key=JSON.stringify([profile.role,profile.look]);
+  const key=profile===lastProfile?identity:JSON.stringify([profile.role,profile.look]);
+  lastProfile=profile;
   if(key!==identity){
-   face(faceValues(profile.look?.face));appearance.wear(profile.look?.clothes);appearance.set(profile.role);identity=key;
+   face(faceValues(profile.look?.face));appearance.wear(profile.look?.clothes);appearance.set(profile.role);identity=key;lastClip=undefined;
   }
   const t=root.visible&&Math.hypot(p.x-root.position.x,p.z-root.position.z)<3?1-Math.exp(-30*dt):1;
   root.visible=true;root.position.x+=(p.x-root.position.x)*t;root.position.z+=(p.z-root.position.z)*t;
@@ -69,7 +70,8 @@ export function createCompanion(scene,asset,bounds){
   pivot.visible=!p.rolling;orb.visible=!!p.rolling;
   if(orb.visible)orb.rotation.x+=dt*4;
   const action=Object.hasOwn(actions,p.action)?actions[p.action]:actions.Idle;
+  if(action===last&&lastClip===(p.clip??0))return;
   if(action!==last){last?.stop();action.reset().play();action.paused=true;last=action;}
-  action.time=p.clip??0;mixer.update(0);
+  action.time=lastClip=p.clip??0;mixer.update(0);
  }};
 }

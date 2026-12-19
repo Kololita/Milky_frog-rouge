@@ -1,7 +1,8 @@
 // Only the host proposes a crossing. A fresh reply prevents a stale full meter
 // from committing after the guest has stepped out and back into the same gate.
-export const BOON_SECONDS=2.5;
-export const ROUTE_SECONDS=2.5/1.4;
+export const SOLO_BOON_SECONDS=2.5;
+export const BOON_SECONDS=SOLO_BOON_SECONDS/1.5;
+export const ROUTE_SECONDS=2.5/1.4/1.5;
 export const ROUTE_HINT='同门站满约 '+ROUTE_SECONDS.toFixed(1)+' 秒 · 金色是你，青色是队友';
 export function createRouteHold(isHost,send){
  let current,serial=0;

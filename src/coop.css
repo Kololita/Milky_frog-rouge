@@ -27,6 +27,8 @@ dialog.duo button.primary,dialog.duo button.primary:hover{background:#f2cf78;col
 #duo-hud>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #duo-hud i{height:4px;background:linear-gradient(90deg,#82e0bd var(--life),#49625b var(--life));border-radius:3px;margin:5px 0}
 #duo-hud small{color:#f1d797}
+#duo-hud .duo-stats{font-size:11px;color:#a2d8d0;font-variant-numeric:tabular-nums}
+#duo-hud .duo-stats.slow{color:#ffb595}
 #duo-hud:hover{border-color:#e9cf8d}
 @media(max-width:850px){#duo-hud{width:146px;right:8px;padding:6px 9px;font-size:11px}}
 #duo-difficulty:not([hidden]){display:grid;gap:12px;border-top:1px solid #8edfc84d;margin-top:12px;padding-top:18px}

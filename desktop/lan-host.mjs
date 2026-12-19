@@ -118,6 +118,9 @@ sockets.on('connection',(ws,req)=>{
   if(seat.ws!==ws||!rooms.has(room.code))return;
   if(m.type==='leave')return end(room,'队友已离开房间');
   if(m.type==='packet'&&other.ws?.readyState===1){
+   // Drop stale, replaceable samples before they can queue behind a slow Wi-Fi client.
+   // Commands, parries, event messages and final snapshots always have a sequence.
+   if(!m.seq&&other.ws.bufferedAmount>32768)return;
    if(other.ws.bufferedAmount>2097152)return other.ws.terminate();
    other.ws.send(data,{binary:false});
   }
