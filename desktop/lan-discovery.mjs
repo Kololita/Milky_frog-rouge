@@ -99,7 +99,7 @@ export function createDiscovery(rooms,networks,port){
   };
   let seated=false;
   peer.on('error',()=>{if(!reconnect&&!seated)fail('已找到房间，但连接失败。请尝试房主的邀请链接。');});
-  peer.on('open',()=>send(peer,JSON.stringify({type:m.type,version:m.version,code:m.code,...(reconnect?{token}:{})})));
+  peer.on('open',()=>send(peer,JSON.stringify({type:m.type,version:m.version,build:m.build,code:m.code,...(reconnect?{token}:{})})));
   peer.on('message',data=>{
    if(!seated){
     let reply;

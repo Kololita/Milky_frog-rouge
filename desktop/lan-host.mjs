@@ -4,13 +4,18 @@ import {createReadStream,statSync,readFileSync,existsSync} from 'node:fs';
 import {extname,resolve,relative,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {local,lanNetworks,lanIPv6,requestAccess} from './lan-network.mjs';
-import {randomBytes,randomInt} from 'node:crypto';
+import {gunzipSync} from 'node:zlib';
+import {createHash,randomBytes,randomInt} from 'node:crypto';
 import {createDiscovery} from './lan-discovery.mjs';
 import {WebSocketServer} from 'ws';
-const root=fileURLToPath(new URL('../dist/',import.meta.url));
-export async function startLanHost(port,localOrigin){
+export async function startLanHost(port,localOrigin,launcher=null,embedded=null){
+const root=embedded?'':fileURLToPath(new URL('../dist/',import.meta.url));
+// Vite embeds content hashes for the game's JS/CSS in index.html.
+const index=embedded?embedded('index.html').bytes:existsSync(resolve(root,'index.html'))?readFileSync(resolve(root,'index.html')):null;
+const build=index?createHash('sha256').update(index).digest('hex'):null;
+const landing=launcher?readFileSync(new URL('./local-page.html',import.meta.url),'utf8'):null;
 const manifest=resolve(root,'.lan/index.json');
-const variants=existsSync(manifest)?JSON.parse(readFileSync(manifest,'utf8')):{};
+const variants=!embedded&&existsSync(manifest)?JSON.parse(readFileSync(manifest,'utf8')):{};
 let nets=lanNetworks(),v6=lanIPv6(),updated=Date.now();
 function networks(refresh=false){
  if(refresh||Date.now()-updated>=2000){nets=lanNetworks();v6=lanIPv6();updated=Date.now();}
@@ -54,9 +59,42 @@ const server=createServer((req,res)=>{
    res.setHeader('Set-Cookie',grant.key+'; HttpOnly; Path=/; SameSite=Lax');
    if(req.method==='GET')progress(grant.room,'page');
   }
+  // Only the distribution host offers a launcher. No directory listing,
+  // arbitrary path parameters, source checkout, or personal saves.
+  if(launcher&&existsSync(launcher)){
+   const size=statSync(launcher).size;
+   if(path==='/local' || (path==='/'&&!grant.local&&url.searchParams.get('play')!=='1')){
+    const html=landing.replaceAll('%SIZE%',(size/1048576).toFixed(1));
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+     'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"});
+    return res.end(req.method==='HEAD'?undefined:html);
+   }
+   if(path==='/Naiwa-Local.exe'){
+    res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':size,
+     'Content-Disposition':'attachment; filename="Naiwa-Local.exe"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+    if(req.method==='HEAD')return res.end();
+    const file=createReadStream(launcher);res.once('close',()=>file.destroy());
+    file.on('error',()=>res.destroy()).pipe(res);return;
+   }
+  }
   if(path==='/invite-ready'&&grant.room){
    progress(grant.room,'ready');
    return res.writeHead(204,{'Cache-Control':'no-store'}).end();
+  }
+  if(embedded){
+   const key=path==='/'?'index.html':path.slice(1),type=types[extname(key)];
+   const item=type&&embedded(key);
+   if(!item)throw Error();
+   if(grant.room&&type==='text/javascript'&&grant.room.progress==='page')progress(grant.room,'loading');
+   let bytes=item.bytes;
+   if(item.encoding){
+    res.setHeader('Vary','Accept-Encoding');
+    if(/\bgzip\b/i.test(req.headers['accept-encoding']??''))res.setHeader('Content-Encoding',item.encoding);
+    else bytes=gunzipSync(bytes);
+   }
+   res.writeHead(200,{'Cache-Control':'private, no-cache','Content-Type':item.type??type,
+    'Content-Length':bytes.length,'X-File-Size':item.decoded??bytes.length,'X-Content-Type-Options':'nosniff'});
+   return res.end(req.method==='HEAD'?undefined:bytes);
   }
   const file=resolve(root,path==='/'?'index.html':path.slice(1)),type=types[extname(file)];
   const key=relative(root,file).split(sep).join('/');
@@ -123,10 +161,11 @@ sockets.on('connection',(ws,req)=>{
    if(!room&&local(req.socket.localAddress)&&local(req.socket.remoteAddress)&&
       (m.type==='join'||m.type==='resume')&&typeof m.code==='string'&&/^\d{6}$/.test(m.code)){
     ws.off('message',direct);clearTimeout(auth);
-    discovery.join(ws,m,fail).catch(()=>fail('房间查找失败，请尝试邀请链接。'));
+    discovery.join(ws,{...m,build},fail).catch(()=>fail('房间查找失败，请尝试邀请链接。'));
     return;
    }
    if(!room||req.invitedRoom&&room!==req.invitedRoom)return fail('房间不存在或已关闭');
+   if(!host&&build&&m.build&&m.build!==build)return fail('双方游戏代码版本不同，请从房主的邀请页重新下载本地版。');
    const i=host?0:m.type==='join'?1:room.seats.findIndex(s=>s.token===m.token);
    if(i<0||(!host&&m.type==='join'&&room.seats[i].claimed))return fail('房间已满或重连凭证无效');
    seat=room.seats[i];other=room.seats[1-i];

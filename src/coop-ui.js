@@ -158,7 +158,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(link)return;
   status(code&&local?'正在局域网查找房间 '+code+'…':'正在连接…');rank=Number($('duo-rank').value);
   const token=++attempt;
-  let port=5219;
+  let port=location.port==='5223'?5223:5221;
   if(window.naiwaWindow?.startLan){
    try{port=await window.naiwaWindow.startLan();}
    catch{if(token===attempt)status('无法启动局域网服务，请重试。');return;}
@@ -170,7 +170,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
    if(type==='end'){leave(msg);return;}
    if(type==='offline'){linked=false;offline=true;waiting(hold);return;}
    if(type==='progress'&&host&&!linked){
-    status(({page:'邀请页已送达，等待浏览器加载资源。',loading:'队友正在加载游戏，首次打开需要下载角色和场景。',ready:'队友已加载完毕，等待点击「加入房间」。'})[msg]);
+    status(({page:'邀请页已送达，等待队友启动游戏。',loading:'队友正在加载游戏，首次打开需要下载角色和场景。',ready:'队友已加载完毕，等待点击「加入房间」。'})[msg]);
    }
    if(type==='seat'){
     seat=msg;host=seat.host;
@@ -183,7 +183,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
     $('duo-help').hidden=!host||!seat.ips.length;
     $('duo-copy6').hidden=true;
     if(host){
-     status(seat.ips.length?'把六位房间码告诉队友。对方打开游戏，进入双人远征并输入房间码。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
+     status(seat.ips.length?'把六位房间码告诉队友。未启动游戏的队友可打开下方链接。':'没有可用的局域网地址。请连接 Wi-Fi 或网线后重新建房。');
      for(const ip of seat.ips){
       const el=document.createElement('input');el.readOnly=true;el.onclick=()=>el.select();
       el.value='http://'+ip+':'+port+'/?invite='+seat.invite+'&room='+seat.code;

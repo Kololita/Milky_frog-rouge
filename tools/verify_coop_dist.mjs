@@ -11,11 +11,12 @@ async function open(url){
  p.on('pageerror',e=>errors.push(e.message));
  p.on('response',r=>{if(!r.ok()&&r.status()!==304)errors.push([r.status(),r.url()]);});
  await p.goto(url,{waitUntil:'domcontentloaded'});
+ if(await p.locator('#play-web').count())await p.click('#play-web');
  await p.waitForSelector('#home-coop:enabled');
  return p;
 }
 try{
- const h=await open('http://127.0.0.1:5219/');
+ const h=await open('http://127.0.0.1:5221/');
  await h.click('#home-coop');await h.click('#duo-host');
  await h.waitForSelector('#duo-links input',{timeout:6500});
  const links=await h.locator('#duo-links input,#duo-more input').evaluateAll(fields=>fields.map(e=>e.value));

@@ -4,7 +4,7 @@ import {chromium} from 'playwright-core';
 import {WebSocket} from 'ws';
 import {openLink} from '../src/coop-link.js';
 import assert from 'node:assert/strict';
-const port=Number(process.argv[2]||5219),rate=Number(process.argv[3]||0);
+const port=Number(process.argv[2]||5221),rate=Number(process.argv[3]||0);
 const origin='http://127.0.0.1:'+port;
 class Socket extends WebSocket{constructor(url){super(url,{origin});}}
 let seat;
@@ -16,7 +16,7 @@ let browser;
 try{
  for(let i=0;i<100&&!seat;i++)await new Promise(resolve=>setTimeout(resolve,50));
  assert(seat?.ips.length);
- const url='http://'+seat.ips[0]+':'+port+'/?invite='+seat.invite+'&room='+seat.code;
+ const url='http://'+seat.ips[0]+':'+port+'/?play=1&invite='+seat.invite+'&room='+seat.code;
  browser=await chromium.launch({channel:'msedge',headless:true,args:['--no-proxy-server']});
  const page=await browser.newPage({viewport:{width:1120,height:760},reducedMotion:'reduce'});
  const cdp=await page.context().newCDPSession(page);

@@ -1,10 +1,10 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5220 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5222 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browsers=[];
-const guestService=process.env.NAIWA_DISCOVERY?await (await import('../desktop/lan-host.mjs')).startLanHost(0,'http://127.0.0.1:5220'):null;
+const guestService=process.env.NAIWA_DISCOVERY?await (await import('../desktop/lan-host.mjs')).startLanHost(0,'http://127.0.0.1:5222'):null;
 const launch=i=>chromium.launch({channel:'msedge',headless:true,args:[...(i&&process.env.NAIWA_SOFT_GUEST?['--use-angle=swiftshader']:[]),'--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-proxy-server']});
 const errors=[],pages=[];
 async function boot(i){
@@ -43,7 +43,7 @@ async function boot(i){
  }
  await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5220/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5222/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
