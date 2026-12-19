@@ -27,7 +27,8 @@ import {RUN_EVENTS as jumpEvents} from './run-events.js';
 import {createRunStartUI} from './run-start.js';
 import {NODE_LABELS} from './run-map.js';
 import {createTutorial,TUTORIAL_SECTIONS} from './tutorial.js';
-import {loadEnemyModels} from './enemy-models.js';
+import {loadEnemyModels,ENEMY_MODEL_IDS} from './enemy-models.js';
+import {watchModelLoading} from './model-loading.js';
 import * as THREE from 'three';
 import { FROG_HIT_ANIMATION_URL, loadAnimatedModel } from './assets.js';
 import './style.css';
@@ -1715,20 +1716,43 @@ function updateBattle(dt) {
   return events;
 }
 async function loadPlayer() {
-  let loadingFailed=false;
+  let stopProgress;
   try {
     showStartupProgress(0,'正在加载资源…');
-    let resourcesReady=0;
-    const trackResource=async task=>{
+    const complete=new Set();
+    let last=0,lastTime=0;
+    const refresh=(models,force=false)=>{
+      const now=performance.now();
+      if(!force&&now-lastTime<110)return;
+      lastTime=now;
+      let frog=0,enemies=0,environment=0,bytes=0,enemyCount=0;
+      for(const [url,item] of models){
+        const f=item.done?1:item.total?Math.min(.97,item.loaded/item.total):0;
+        bytes+=item.loaded;
+        if(url.includes('/enemies/')){enemies+=f;if(item.done)enemyCount++;}
+        else if(url.includes('/characters/'))frog=f;
+        else environment+=f;
+      }
+      const progress=2+(complete.has('frog')?5:4*frog)+(complete.has('enemies')?16:16*enemies/ENEMY_MODEL_IDS.length)
+        +(complete.has('scene')?7:Math.min(6,environment*.75));
+      last=Math.max(last,Math.min(29,progress));
+      const group=complete.has('enemies')?(complete.has('scene')?'角色动画':'场景贴图'):'敌人 '+enemyCount+' / '+ENEMY_MODEL_IDS.length;
+      showStartupProgress(last,bytes?'已读取模型 '+(bytes/1048576).toFixed(1)+' MB · '+group:'正在下载角色和场景资源…');
+    };
+    let transfers;
+    stopProgress=watchModelLoading(items=>{transfers=items;refresh(items,last===0);});
+    const trackResource=async (name,task)=>{
       const result=await task;
-      if(!loadingFailed)showStartupProgress(++resourcesReady*10,'正在加载资源…');
+      complete.add(name);
+      if(stopProgress)refresh(transfers,true);
       return result;
     };
     const [asset] = await Promise.all([
-      trackResource(loadAnimatedModel('/models/characters/frog.glb?v=welded-lip-2',FROG_HIT_ANIMATION_URL)),
-      trackResource(loadEnemyModels()),
-      trackResource(Promise.all([arenaView.ready,victoryScene.ready,arenaView.boiler.ready])),
+      trackResource('frog',loadAnimatedModel('/models/characters/frog.glb?v=welded-lip-2',FROG_HIT_ANIMATION_URL)),
+      trackResource('enemies',loadEnemyModels()),
+      trackResource('scene',Promise.all([arenaView.ready,victoryScene.ready,arenaView.boiler.ready])),
     ]);
+    stopProgress();stopProgress=null;
     if(profile)window.naiwaProfile.bakedHitClips=asset.bakedHitClips;
     showStartupProgress(30,'正在准备角色和动画…');
     await yieldStartup();
@@ -1917,9 +1941,9 @@ async function loadPlayer() {
     });
     updateCamera();
   } catch (error) {
-    loadingFailed=true;
+    stopProgress?.();stopProgress=null;
     console.error('奶娃加载失败', error);
-    if(startupStatus)startupStatus.textContent='加载失败，请刷新重试';
+    if(startupStatus)startupStatus.textContent='加载失败 · '+String(error?.message??'资源不可用').slice(0,100)+' · 请刷新重试';
     if(practiceButton)practiceButton.textContent='加载失败 · 请重新启动';
   }
 }

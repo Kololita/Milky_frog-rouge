@@ -95,7 +95,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
   const token=++attempt;
-  let port=5207;
+  let port=5209;
   if(window.naiwaWindow?.startLan){
    try{port=await window.naiwaWindow.startLan();}
    catch{if(token===attempt)status('无法启动局域网服务，请重试。');return;}

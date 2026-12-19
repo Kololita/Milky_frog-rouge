@@ -5,12 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#dce8e9" />
     <title>奶蛙 · %GAME_VERSION%</title>
+    <script>
+      // The module itself may fail to download or create a WebGL context.
+      window.addEventListener('error',function(event){
+        const status=document.getElementById('startup-status');
+        if(!status)return;
+        if(event.target?.tagName==='SCRIPT'){
+          status.textContent='游戏脚本下载失败，请从房主复制完整邀请链接后重试';
+        }else if(event.message){
+          status.textContent=/webgl/i.test(event.message)?'无法启动 WebGL 2，请启用浏览器图形加速并重启浏览器':'启动失败 · '+event.message.slice(0,100);
+        }
+      },true);
+    </script>
   </head>
   <body>
     <main id="app" class="on-home">
       <section id="startup-loading" aria-label="游戏加载">
         <strong>奶蛙</strong>
-        <p id="startup-status" role="status">正在加载资源…</p>
+        <p id="startup-status" role="status">正在下载游戏程序…</p>
         <div class="startup-progress">
           <progress id="startup-progress" value="0" max="100" aria-label="游戏加载进度"></progress>
           <span id="startup-percent" aria-hidden="true">0%</span>

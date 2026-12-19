@@ -28,8 +28,8 @@ import {lanNetworks,allowsPeer,lanIPv6,normalize,requestAccess} from '../desktop
  assert(!accept('203.0.116.1',wifi,false));
  const room={code:'123456',invite:'test-only'},rooms=new Map([[room.code,room]]);
  const check=(path,cookie,remoteAddress='203.0.120.1')=>requestAccess({
-  headers:{host:wifi+':5207',cookie},socket:{localAddress:wifi,remoteAddress}
- },new URL(path,'http://'+wifi+':5207'),{nets,rooms,v6:[],port:5207});
+  headers:{host:wifi+':5209',cookie},socket:{localAddress:wifi,remoteAddress}
+ },new URL(path,'http://'+wifi+':5209'),{nets,rooms,v6:[],port:5209});
  assert.equal(check('/'),null);
  assert.equal(check('/?invite=wrong&room=123456').expired,true);
  const grant=check('/?invite=test-only&room=123456');
@@ -88,6 +88,17 @@ try{
   const response=await fetch(url);
   const cookie=response.headers.get('set-cookie').split(';')[0];
   await response.arrayBuffer();
+  const modelPath='/models/enemies/raider.glb';
+  const model=await fetch(base+modelPath,{headers:{cookie}});
+  assert.equal(model.status,200);
+  const payload=Buffer.from(await model.arrayBuffer());
+  assert.equal(payload.toString('ascii',0,4),'glTF');
+  assert.equal(Number(model.headers.get('x-file-size')),payload.length);
+  const tag=model.headers.get('etag');
+  assert(tag);
+  assert.equal((await fetch(base+modelPath,{headers:{cookie,'if-none-match':tag}})).status,304);
+  const original=await fetch('http://127.0.0.1:'+port+modelPath,{method:'HEAD'});
+  assert(Number(model.headers.get('content-length'))<Number(original.headers.get('content-length')));
   const ready=()=>fetch(base+'/invite-ready',{headers:{cookie}}).then(r=>r.status);
   assert.equal(await ready(),204);
   await until(()=>host.states.includes('progress'));

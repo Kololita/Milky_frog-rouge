@@ -1,13 +1,15 @@
 // Serve only the compiled game. Do not expose the Vite server, source or saves.
 import {createServer} from 'node:http';
-import {createReadStream,statSync} from 'node:fs';
-import {extname,resolve} from 'node:path';
+import {createReadStream,statSync,readFileSync,existsSync} from 'node:fs';
+import {extname,resolve,relative,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {local,lanNetworks,lanIPv6,requestAccess} from './lan-network.mjs';
 import {randomBytes,randomInt} from 'node:crypto';
 import {WebSocketServer} from 'ws';
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
 export async function startLanHost(port,localOrigin){
+const manifest=resolve(root,'.lan/index.json');
+const variants=existsSync(manifest)?JSON.parse(readFileSync(manifest,'utf8')):{};
 let nets=lanNetworks(),v6=lanIPv6(),updated=Date.now();
 function networks(refresh=false){
  if(refresh||Date.now()-updated>=2000){nets=lanNetworks();v6=lanIPv6();updated=Date.now();}
@@ -44,10 +46,30 @@ const server=createServer((req,res)=>{
    return res.writeHead(204,{'Cache-Control':'no-store'}).end();
   }
   const file=resolve(root,path==='/'?'index.html':path.slice(1)),type=types[extname(file)];
-  if(!file.startsWith(root)||!type||!statSync(file).isFile())throw Error();
+  const key=relative(root,file).split(sep).join('/');
+  if(!file.startsWith(root)||!type||key.startsWith('.lan/')||!statSync(file).isFile())throw Error();
   if(grant.room&&type==='text/javascript'&&grant.room.progress==='page')progress(grant.room,'loading');
-  res.writeHead(200,{'Content-Type':type,'Cache-Control':grant.first?'no-store':'no-cache','X-Content-Type-Options':'nosniff'});
-  createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+  // The original files stay local. Only serve a smaller variant after checking
+  // the invitation, including on a cache revalidation.
+  const candidate=!grant.local&&variants[key];
+  const variant=candidate&&(!candidate.encoding||/\bgzip\b/i.test(req.headers['accept-encoding']??''))?candidate:null;
+  const source=variant?resolve(root,'.lan',variant.file):file;
+  const stat=statSync(source);
+  const tag=variant?.etag??('W/"'+stat.size+'-'+stat.mtimeMs+'"');
+  if(candidate?.encoding)res.setHeader('Vary','Accept-Encoding');
+  if(type.startsWith('text/html'))res.setHeader('Cache-Control','no-store');
+  else{
+   res.setHeader('Cache-Control','private, no-cache');
+   res.setHeader('ETag',tag);
+   if(req.headers['if-none-match']===tag){res.writeHead(304);res.end();return;}
+  }
+  if(variant?.encoding)res.setHeader('Content-Encoding',variant.encoding);
+  res.writeHead(200,{'Content-Type':variant?.type??type,'Content-Length':stat.size,
+   'X-File-Size':variant?.decoded??stat.size,'X-Content-Type-Options':'nosniff'});
+  if(req.method==='HEAD'){res.end();return;}
+  const input=createReadStream(source);
+  res.once('close',()=>input.destroy());
+  input.on('error',()=>res.destroy()).pipe(res);
  }catch{res.writeHead(404).end();}
 });
 const sockets=new WebSocketServer({server,path:'/coop',maxPayload:128*1024,verifyClient:({req,origin})=>{

@@ -9,7 +9,7 @@
   "scripts": {
     "lan": "npm run build && node tools/lan-server.mjs",
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "build": "vite build && node tools/build-lan-assets.mjs",
     "verify": "node tools/verify-game.mjs",
     "verify:coop": "node tools/verify_coop.mjs && node tools/verify_coop_routes.mjs && node tools/verify_coop_link.mjs",
     "verify:coop:edge": "node tools/verify_coop_edge.mjs",
@@ -26,6 +26,7 @@
     "electron": "45.0.0",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.0",
+    "sharp": "0.34.5",
     "vite": "7.3.7"
   },
   "engines": {
