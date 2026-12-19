@@ -113,8 +113,11 @@ export function createCoopBattle(b,host,send,readPose){
  function track(e,who){
   if(e.aggro){e.aggro.hitAt=b.enemyTime;e.aggro.lastAttacker=who;}
  }
+ // Cosmetic events use the reliable channel. Never insert a peer shot into
+ // b.waves or the local attack queue: its owner already resolves collisions.
+ const visuals={waves:[],wind:[]};
  const api={
-  host,get peer(){return peer;},get finished(){return finished;},get otherAlive(){return (peer?.hp??1)>0;},
+  visuals,host,get peer(){return peer;},get finished(){return finished;},get otherAlive(){return (peer?.hp??1)>0;},
   get rain(){return peer?.rain?{...peer.rain,id:'rain',stats:ELEMENTAL_ULTIMATES.rain}:null;},
   setPeer(p){peer=p;},
   target(e,dt){
@@ -154,6 +157,15 @@ export function createCoopBattle(b,host,send,readPose){
   },
   receive(m){
    if(finished)return;
+   if(m.kind==='playerFx'){
+    const {shot}=m;
+    if(m.effect==='waveReleased'&&shot&&visuals.waves.length<16){
+     visuals.waves.push({...shot,travel:0});
+    }else if((m.effect==='windShot'||m.effect==='windReflect')&&visuals.wind.length<16){
+     visuals.wind.push({...shot,type:m.effect});
+    }
+    return;
+   }
    const e=b.enemies[m.enemy];
    if(!host){
     if(m.kind==='world')sync(m);
@@ -196,7 +208,13 @@ export function createCoopBattle(b,host,send,readPose){
    }
   },
   step(events){
-   if(!host||finished)return;
+   if(finished)return;
+   for(const {type,shot,x,y,z,heading,range,hand} of events){
+    if(type==='waveReleased'||type==='windShot'||type==='windReflect'){
+     send({kind:'playerFx',effect:type,shot:shot??{x,y,z,heading,range,hand}});
+    }
+   }
+   if(!host)return;
    let instant=false;
    for(const {enemy,...event} of events){
     if(!worldEvents.has(event.type))continue;

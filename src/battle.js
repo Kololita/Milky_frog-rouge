@@ -876,7 +876,9 @@ export class Battle {
     const damageType={...COMBAT_DAMAGE_TYPES.chargedOrb,element:this.chargedOrbElement};
     const damage=this.playerDamage(WAVE_STATS.motionMultiplier*(this.attack?.chargeMultiplier??1),damageType);
     const attackStart={x:this.counterOrbOrigin?.x??pose.x,z:this.counterOrbOrigin?.z??pose.z};
-    const wave={attackStart,...attackHeight(pose,WAVE_STATS),...damageType,id:++this.nextWaveId,x:this.counterOrbOrigin?.x??pose.x,z:this.counterOrbOrigin?.z??pose.z,visualY:this.counterOrbOrigin?.y,heading:pose.heading,travel:0,range:WAVE_STATS.range*this.attackRangeMultiplier,damage};this.waves.push(wave);this.emit('waveReleased',{...damageType,x:pose.x,z:pose.z});return wave;
+    const wave={attackStart,...attackHeight(pose,WAVE_STATS),...damageType,id:++this.nextWaveId,x:this.counterOrbOrigin?.x??pose.x,z:this.counterOrbOrigin?.z??pose.z,visualY:this.counterOrbOrigin?.y,heading:pose.heading,travel:0,range:WAVE_STATS.range*this.attackRangeMultiplier,damage};this.waves.push(wave);this.emit('waveReleased',{...damageType,x:pose.x,z:pose.z,
+      shot:{x:wave.x,z:wave.z,visualY:wave.visualY??(wave.yMin+wave.yMax)/2,element:wave.element,
+        heading:wave.heading,range:wave.range,speed:WAVE_STATS.speed}});return wave;
   }
   updateWaves(dt,targets=this.enemies){
     for(const wave of this.waves){

@@ -34,8 +34,8 @@ footer{display:flex;gap:28px;font-size:15px;color:#f6d79d}
   <a id="install-local" href="/Naiwa-Local.exe" download="Naiwa-Local.exe">下载本地版 <span>↓</span></a>
   <small>Windows x64　·　%SIZE% MB　·　v0.8.0</small>
  </nav>
- <p id="hint" hidden>打开下载的文件后，请保留启动窗口。在「双人远征」中输入房间码即可加入。</p>
- <footer><a id="play-web" href="/?play=1">直接玩网页版</a><a id="local" href="http://127.0.0.1:5223/">已启动，进入本地版 ↗</a></footer>
+ <p id="hint" hidden>打开下载的文件后，请保留启动窗口。在「双人远征」中粘贴直连邀请码或邀请链接即可加入。</p>
+ <footer><a id="play-web" href="/?play=1">直接玩网页版</a><a id="local" href="http://127.0.0.1:5226/">已启动，进入本地版 ↗</a></footer>
 </main>
 <script>
 const url=new URL(location.href),code=url.searchParams.get('room');
@@ -44,7 +44,10 @@ document.getElementById('play-web').href=url.href;
 if(/^\d{6}$/.test(code)){
  const room=document.getElementById('room');
  room.textContent='房间码　'+code;room.hidden=false;
- document.getElementById('local').href+='?room='+code;
+ const local=document.getElementById('local');
+ const invite=url.searchParams.get('invite');
+ local.href+=/^[\w-]{24}$/.test(invite)?'#join='+encodeURIComponent(url.href):'?room='+code;
+ local.textContent='已启动，带邀请进入 ↗';
 }
 document.getElementById('install-local').onclick=()=>{document.getElementById('hint').hidden=false;};
 </script>

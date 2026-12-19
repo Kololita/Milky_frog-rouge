@@ -8,7 +8,7 @@ import {gunzipSync} from 'node:zlib';
 import {createHash,randomBytes,randomInt} from 'node:crypto';
 import {createDiscovery} from './lan-discovery.mjs';
 import {WebSocketServer} from 'ws';
-export async function startLanHost(port,localOrigin,launcher=null,embedded=null){
+export async function startLanHost(port,localOrigin,launcher=null,embedded=null,reserved=new Map()){
 const root=embedded?'':fileURLToPath(new URL('../dist/',import.meta.url));
 // Vite embeds content hashes for the game's JS/CSS in index.html.
 const index=embedded?embedded('index.html').bytes:existsSync(resolve(root,'index.html'))?readFileSync(resolve(root,'index.html')):null;
@@ -23,6 +23,12 @@ function networks(refresh=false){
 }
 const addresses=()=>[...networks(true).map(n=>n.address),...v6];
 const rooms=new Map();
+function reserve(room){
+ // Dormant invitations grant no HTTP or socket access until explicitly reopened.
+ const record={token:room.seats[0].token,invite:room.invite};
+ reserved.set(room.code,record);
+ setTimeout(()=>{if(reserved.get(room.code)===record)reserved.delete(room.code);},600000).unref();
+}
 let discovery;
 // Invited tabs can still lazy-load music and images while playing solo.
 // This grant never opens a room, page, game script or socket.
@@ -125,14 +131,15 @@ const server=createServer((req,res)=>{
 });
 const sockets=new WebSocketServer({server,path:'/coop',maxPayload:128*1024,verifyClient:({req,origin})=>{
  const ip=req.socket.remoteAddress,host=req.headers.host;
- const grant=access(req);
+ const grant=access(req,new URL(req.url,'http://localhost'));
  req.invitedRoom=grant?.room;
- return !!grant&&
+ return !!grant&&!grant.expired&&
   (origin==='http://'+host||local(ip)&&origin===localOrigin);
 }});
 const send=(ws,msg)=>{if(ws?.readyState===1)ws.send(JSON.stringify(msg));};
 function end(room,reason){
- rooms.delete(room.code);discovery.update();clearTimeout(room.expire);
+ if(rooms.get(room.code)!==room)return;
+ reserve(room);rooms.delete(room.code);discovery.update();clearTimeout(room.expire);
  for(const seat of room.seats){send(seat.ws,{type:'end',reason});seat.ws?.close();}
 }
 function link(room){
@@ -150,15 +157,36 @@ sockets.on('connection',(ws,req)=>{
   let m;try{m=JSON.parse(data.toString());}catch{return fail('消息格式错误');}
   if(!m||typeof m.type!=='string')return;
   if(!seat){
-   const host=m.type==='create';
+   const recover=m.type==='recover',host=m.type==='create'||recover;
    if(m.version!=='0.8.0')return fail('版本不同，请刷新页面');
    if(host){
     if(!local(req.socket.localAddress)||!local(req.socket.remoteAddress))return fail('请在房主电脑上创建房间');
-    let code;do{code=String(randomInt(100000,1000000));}while(rooms.has(code));
-    room={code,invite:randomBytes(18).toString('base64url'),seats:[0,1].map(()=>({token:randomBytes(20).toString('hex')}))};
+    let code=m.code,invite,guest,epoch=0;
+    if(recover){
+     const current=rooms.get(code),prior=reserved.get(code);
+     if(typeof m.token!=='string'||m.token!==(current?.seats[0].token??prior?.token))return fail('原房间已过期，请重新建房。');
+     if(current?.seats[0].ws?.readyState===1)return fail('原房间仍在另一个窗口中，请先返回原窗口。');
+     invite=current?.invite??prior.invite;
+     reserved.delete(code);
+     if(current){
+      clearTimeout(current.expire);
+      epoch=current.epoch+1;
+      // Keep the guest's connection. A fresh host page cannot replay an
+      // in-memory fight, so both return to the lobby and compare checkpoints.
+      if(current.seats[1].ws?.readyState===1)guest=current.seats[1];
+     }
+    }else{
+     do{code=String(randomInt(100000,1000000));}while(rooms.has(code)||reserved.has(code));
+    }
+    const fresh=()=>({token:randomBytes(20).toString('hex')});
+    room={code,invite:invite??randomBytes(18).toString('base64url'),epoch,seats:[fresh(),guest??fresh()]};
+    if(guest){
+     guest.attach(room);
+     send(guest.ws,{type:'recovered',epoch});
+    }
     rooms.set(code,room);discovery.update();
    }else room=rooms.get(m.code);
-   if(!room&&local(req.socket.localAddress)&&local(req.socket.remoteAddress)&&
+   if((!room||m.invitation)&&local(req.socket.localAddress)&&local(req.socket.remoteAddress)&&
       (m.type==='join'||m.type==='resume')&&typeof m.code==='string'&&/^\d{6}$/.test(m.code)){
     ws.off('message',direct);clearTimeout(auth);
     discovery.join(ws,{...m,build},fail).catch(()=>fail('房间查找失败，请尝试邀请链接。'));
@@ -166,14 +194,17 @@ sockets.on('connection',(ws,req)=>{
    }
    if(!room||req.invitedRoom&&room!==req.invitedRoom)return fail('房间不存在或已关闭');
    if(!host&&build&&m.build&&m.build!==build)return fail('双方游戏代码版本不同，请从房主的邀请页重新下载本地版。');
-   const i=host?0:m.type==='join'?1:room.seats.findIndex(s=>s.token===m.token);
+   const i=host?0:m.type==='join'?1:m.type==='resume'?room.seats.findIndex(s=>s.token===m.token):-1;
+   if(i===0&&!host&&(!local(req.socket.localAddress)||!local(req.socket.remoteAddress)))return fail('请在房主电脑上恢复房间');
    if(i<0||(!host&&m.type==='join'&&room.seats[i].claimed))return fail('房间已满或重连凭证无效');
-   seat=room.seats[i];other=room.seats[1-i];
+   seat=room.seats[i];
+   seat.attach=next=>{room=next;other=room.seats[1-i];};
+   seat.attach(room);
    const old=seat.ws;seat.ws=ws;seat.claimed=true;old?.terminate();
-   send(ws,{type:'seat',host:i===0,code:room.code,token:seat.token,ips:i===0?addresses():[],invite:i===0?room.invite:undefined});
+   send(ws,{type:'seat',epoch:room.epoch,host:i===0,code:room.code,token:seat.token,ips:i===0?addresses():[],invite:i===0?room.invite:undefined});
    link(room);return;
   }
-  if(seat.ws!==ws||!rooms.has(room.code))return;
+  if(seat.ws!==ws||rooms.get(room.code)!==room||(m.epoch??0)!==room.epoch)return;
   if(m.type==='leave')return end(room,'队友已离开房间');
   if(m.type==='packet'&&other.ws?.readyState===1){
    // Drop stale, replaceable samples before they can queue behind a slow Wi-Fi client.
@@ -185,9 +216,9 @@ sockets.on('connection',(ws,req)=>{
  });
  ws.on('close',()=>{
   clearTimeout(auth);
-  if(!seat||seat.ws!==ws||!rooms.has(room.code))return;
+  if(!seat||seat.ws!==ws||rooms.get(room.code)!==room)return;
   seat.ws=null;send(other.ws,{type:'offline'});
-  clearTimeout(room.expire);room.expire=setTimeout(()=>end(room,'重连超时'),30000);
+  clearTimeout(room.expire);room.expire=setTimeout(()=>end(room,'重连超时'),120000);
  });
 });
 const heartbeat=setInterval(()=>{for(const ws of sockets.clients){if(!ws.alive)ws.terminate();else{ws.alive=false;ws.ping();}}},5000).unref();

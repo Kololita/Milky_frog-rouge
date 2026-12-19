@@ -402,7 +402,7 @@ createDeveloperSettings(document,window,{onApply(){
   }
 }});
 function showHome(){
-  if(coop?.active){coop.close();return;}
+  if(coop?.active)return;
   tutorial?.stop();
   if(!homeScreen)return;
   closeStage();runGame?.abandon();restSite.close();document.getElementById('app').classList.remove('on-map','on-rest');
@@ -469,7 +469,7 @@ const runSave=createRunSaveStore({
 });
 function reportSaveError(){window.alert('无法保存远征进度，请检查本地存储是否可用。');}
 coop=createCoop({
- battle,readPose:battlePose,avatar:()=>companion,
+ battle,readPose:battlePose,avatar:()=>companion,openSettings:()=>settings.open(),closeSettings:()=>settings.close(),
  readScene(){
   const run=runGame?.run,stage=journey?.state;
   const kind=stage?.type??(run?.aftermath?'aftermath':null);
@@ -632,7 +632,8 @@ const runStart=createRunStartUI(document,{
     if(coop?.active)coop.meet('boon','正在领取共同选择的赠礼',begin);
     else begin();
   },
-  back:seed=>coop?.active?coop.close():openRunStart(seed),
+  inRoom:()=>coop?.inRoom,
+  back:seed=>openRunStart(seed),
 });
 function openRunStart(seed){
   if(!runStart)return;
@@ -699,18 +700,24 @@ customGameForm?.addEventListener('submit',event=>{
 
 document.getElementById?.('potion-use')?.addEventListener('click',()=>{if(inPractice&&!runGame?.run?.aftermath&&!settings.opened&&!equipmentMenu.opened)battle.usePotion();});
 
+// A pre-battle loadout is mandatory in co-op. Esc still needs a way to
+// reach the settings menu after the current drag/selection is dismissed.
+document.getElementById('equipment-dialog')?.addEventListener('cancel',event=>{
+ if(!coop?.active||!event.currentTarget.classList.contains('prebattle'))return;
+ event.preventDefault();event.stopImmediatePropagation();settings.open();
+},true);
 const saveAndExit=document.getElementById('return-home');
 const openHomeSettings=document.getElementById('home-settings');
 openHomeSettings?.addEventListener('click',()=>settings.open());
 document.getElementById('settings-dialog')?.addEventListener('toggle',event=>{
   if(event.newState==='open'&&saveAndExit){
-    saveAndExit.hidden=!homeScreen.hidden;
-    saveAndExit.textContent=coop?.active?(coop.arena?'退出双人竞技场':'保存并退出双人'):'保存并退出';
+    saveAndExit.hidden=!coop?.inRoom&&!homeScreen.hidden;
+    saveAndExit.textContent=coop?.inRoom?(coop.active&&!coop.arena&&runGame.run?'保存并退出联机':'退出联机'):'保存并退出';
   }
 });
 document.getElementById?.('return-home')?.addEventListener('click',()=>{
   if(!runGame.save()){reportSaveError();return;}
-  settings.close();showHome();
+  settings.close();if(coop?.inRoom)coop.close();else showHome();
 });
 window.addEventListener('pagehide',()=>runGame.save());
 window.addEventListener('storage',()=>{if(!homeScreen.hidden)updateHomeRunButtons();});

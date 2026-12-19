@@ -1,10 +1,10 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5222 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5225 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browsers=[];
-const guestService=process.env.NAIWA_DISCOVERY?await (await import('../desktop/lan-host.mjs')).startLanHost(0,'http://127.0.0.1:5222'):null;
+const guestService=process.env.NAIWA_DISCOVERY?await (await import('../desktop/lan-host.mjs')).startLanHost(0,'http://127.0.0.1:5225'):null;
 const launch=i=>chromium.launch({channel:'msedge',headless:true,args:[...(i&&process.env.NAIWA_SOFT_GUEST?['--use-angle=swiftshader']:[]),'--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-proxy-server']});
 const errors=[],pages=[];
 async function boot(i){
@@ -41,9 +41,15 @@ async function boot(i){
   body=body.slice(0,start)+"cameraOcclusion.clear();playerEffects.clear();battle.reset('practice');waveView.update(battle);mixer.stopAllAction();bodyBlend.reset();currentAction=undefined;switchAction('Idle');mixer.update(0);"+body.slice(end);
   if(process.env.NAIWA_LOGIC)body=body.replace('renderer.setPixelRatio(Math.min','renderer.render=()=>{};renderer.setPixelRatio(Math.min');
  }
- await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
+ if(process.env.NAIWA_REJOIN&&!process.env.NAIWA_LOGIC){
+  body=body.replace('  runGame?.tick(battle);',`  if(!window.waveFrame&&battle.coop?.visuals?.waves[0]?.travel>.95){
+   window.waveFrame=renderer.domElement.toDataURL('image/jpeg',.85);
+  }
+  runGame?.tick(battle);`);
+ }
+ await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({scene,battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5222/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5225/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -97,6 +103,88 @@ try{
   await b.click('#duo-join');
   await both(p=>p.waitForSelector('#duo-begin:enabled'));
  };
+ if(process.env.NAIWA_REJOIN){
+  await a.click('#duo-host');
+  await a.waitForSelector('#duo-direct');
+  const invitation=await a.inputValue('#duo-direct');
+  const url=await a.inputValue('#duo-links input');
+  const join=async raw=>{
+   await b.fill('#duo-code',raw);await b.click('#duo-join');
+   await both(p=>p.waitForSelector('#duo-begin:enabled',{timeout:12000}));
+  };
+  const exit=async p=>{
+   await p.keyboard.press('Escape');
+   await p.click('#return-home',{timeout:6000});
+   await home();
+  };
+  await join(invitation);
+  assert(await a.isHidden('#duo-back'));
+  await exit(a);
+  await both(p=>p.click('#home-coop'));
+  await a.click('#duo-recover');
+  await a.waitForSelector('#duo-links input');
+  assert.equal(await a.inputValue('#duo-links input'),url);
+  await join(url);
+  await both(p=>p.selectOption('#duo-mode','raider'));
+  await both(p=>p.click('#duo-begin'));
+  await a.waitForSelector('#equipment-start');
+  await a.keyboard.press('Escape');await a.waitForSelector('#settings-dialog[open]',{timeout:4000});
+  await a.keyboard.press('Escape');await a.click('#equipment-start');
+  await a.waitForSelector('#duo-wait[open]');
+  await a.keyboard.press('Escape');await a.waitForSelector('#settings-dialog[open]',{timeout:4000});
+  await a.keyboard.press('Escape');
+  await b.click('#equipment-start');
+  await both(p=>p.waitForFunction(()=>qa().battle.coop?.peer&&!qa().coop.paused));
+  console.log('Esc settings at lobby, loadout, wait; same invite and direct join OK');
+  await both(p=>p.evaluate(()=>{
+   const {battle,scene}=qa();battle.player.health=999;
+   const fx=scene.getObjectByName('duo-effects');
+   const orb=fx.getObjectByName('气功光球'),wind=fx.getObjectByName('拳风风场');
+   const trace=window.fxTrace={charge:false,trail:false,wind:false};
+   const frame=()=>{
+    if(!battle.coop)return;
+    if(orb.visible&&fx.visible&&orb.children[0].count>0){
+     const attr=orb.children[0].geometry.getAttribute('flight');
+     if(attr.getY(0)>0)trace.trail=true;
+     else if(battle.coop.peer.charge!=null)trace.charge=true;
+    }
+    if(wind.visible&&fx.visible)trace.wind=true;
+    requestAnimationFrame(frame);
+   };frame();
+  }));
+  await both(p=>p.evaluate(()=>{
+   const b=qa().battle;
+   b.counterCharge={start:b.time-.2,scale:5};
+  }));
+  await both(p=>p.waitForFunction(()=>fxTrace.charge,null,{timeout:9000}));
+  await both(p=>p.evaluate(()=>{
+   const {battle:b,player}=qa();
+   b.counterCharge=null;
+   const pose={x:player.position.x,z:player.position.z,height:0,heading:qa().coop.side*Math.PI/2};
+   b.launchWave(pose);b.emit('windShot',{...pose,range:3,hand:1});
+  }));
+  await both(p=>p.waitForFunction(()=>fxTrace.trail&&fxTrace.wind,null,{timeout:9000}));
+  await both(p=>p.waitForFunction(()=>!qa().scene.getObjectByName('duo-effects').getObjectByName('气功光球').visible));
+  if(!process.env.NAIWA_LOGIC){
+   const {writeFileSync}=await import('node:fs');
+   await both(async(p,i)=>{
+    const image=await p.evaluate(()=>window.waveFrame);
+    assert(image?.length>1000);writeFileSync('output/wave-'+i+'.jpg',Buffer.from(image.split(',')[1],'base64'));
+   });
+  }
+  console.log('Both charge sprites, projectile trails, wind ribbons and cleanup OK');
+  await a.reload({waitUntil:'domcontentloaded'});
+  await b.waitForSelector('#duo-wait[open]');
+  await a.click('#home-coop');await a.click('#duo-recover');
+  await both(p=>p.waitForSelector('#duo-begin:enabled',{timeout:10000}));
+  assert(await b.evaluate(()=>!qa().run&&!qa().battle.coop&&!document.querySelector('#home-screen').hidden));
+  await both(p=>p.selectOption('#duo-mode',''));
+  await both(p=>p.click('#duo-begin'));
+  await both(p=>p.waitForSelector('#run-class-back',{state:'hidden'}));
+  await b.keyboard.press('Escape');await b.click('#return-home',{timeout:6000});
+  await both(p=>p.waitForFunction(()=>!qa().coop.inRoom&&!document.querySelector('#home-screen').hidden));
+  console.log('Host tab reload, paired lobby recovery and Esc in class selection OK');
+ }else{
  const progress=p=>p.evaluate(()=>{const {run:r}=qa();return [r.path,r.map.seed,r.ascension,r.startingUltimate,r.gold,r.inventory,r.talents,r.selected?.id];});
  await a.selectOption('#duo-rank','2');await a.click('#duo-host');
  await a.waitForSelector('#duo-room-code');
@@ -378,10 +466,11 @@ try{
  for(const p of pages)assert.equal(await p.innerText('#run-result-title'),'远征失败');
  await rematch();
  assert((await both(p=>p.evaluate(()=>JSON.parse(localStorage.getItem('milk-heroes-duo-v1')).length===0))).every(Boolean));
- await a.click('#duo-exit');await home();await rejoin();
+ await a.keyboard.press('Escape');await a.click('#return-home');await home();await rejoin();
  assert((await both(p=>p.isHidden('#duo-resume'))).every(Boolean));
- await b.click('#duo-exit');await home();
+ await b.keyboard.press('Escape');await b.click('#return-home');await home();
  console.log('expedition defeat cleared both saves, same room, no reload and rejoin OK');
+ }
  assert.deepEqual(errors,[]);
  console.log('EDGE COOP OK');
 } catch(e){console.log('FAIL',e.stack);process.exitCode=1;

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {createWaveView} from './wave-view.js';
+import {createFistWindEffects} from './fist-wind-effects.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {createProfessionAppearance} from './profession-appearance.js';
 import {createFaceEditor,faceValues} from './character-face.js';
@@ -25,8 +27,32 @@ export function createCompanion(scene,asset,bounds){
  const trail=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x9cfaff}));
  const path=new THREE.BufferAttribute(new Float32Array(3*16),3);
  trail.geometry.setAttribute('position',path);trail.frustumCulled=false;effects.add(trail);
- const waves=[],waveGeometry=new THREE.SphereGeometry(.28,12,8);
- const light=new THREE.MeshBasicMaterial({color:0xffe991,transparent:true,opacity:.78});
+ const waveView=createWaveView(effects),hand=model.getObjectByName('handR');
+ const wind=createFistWindEffects(effects,model,root);
+ effects.name='duo-effects';effects.visible=false;
+ const visual={time:0,player:{health:1},waves:[]};
+ const release={name:'CounterWave'};
+ function projectiles(p,dt,fx){
+  visual.time+=dt;
+  visual.player.fistwindUntil=p.wind?Infinity:0;
+  visual.counterCharge=p.charge!=null;
+  visual.counterChargeStageProgress=p.charge;
+  visual.chargedOrbElement=p.element;
+  visual.attack=p.releasing?release:null;
+  visual.waves=fx.waves;
+  waveView.update(visual,hand,p.heading);
+  wind.update(visual,fx.wind,dt,Math.max(0,p.y??0));
+  fx.wind.length=0;
+  let n=0;
+  for(const wave of fx.waves){
+   const step=wave.speed*dt;
+   wave.travel+=step;
+   if(wave.travel>=wave.range)continue;
+   wave.x+=Math.sin(wave.heading)*step;wave.z+=Math.cos(wave.heading)*step;
+   fx.waves[n++]=wave;
+  }
+  fx.waves.length=n;
+ }
  const halo=new THREE.Mesh(new THREE.SphereGeometry(.95,16,8),new THREE.MeshBasicMaterial({transparent:true,opacity:.15,depthWrite:false}));
  halo.position.y=.98;root.add(halo);
  function feedback(p,enemies){
@@ -46,13 +72,9 @@ export function createCompanion(scene,asset,bounds){
    trail.material.color.set(p.root!=null?0x8efa96:0x86dfff);
    path.needsUpdate=true;trail.geometry.setDrawRange(0,count);
   }
-  while(waves.length<p.orbs.length){
-   const m=new THREE.Mesh(waveGeometry,light);waves.push(m);effects.add(m);
-  }
-  waves.forEach((m,i)=>{m.visible=!!p.orbs[i];if(m.visible)m.position.set(...p.orbs[i]);});
  }
  let last,identity,lastProfile,lastClip;
- return {hide(){root.visible=effects.visible=false;},draw(p,profile,dt,enemies,parent=scene){
+ return {hide(){root.visible=effects.visible=false;wind.clear();},draw(p,profile,dt,enemies,parent=scene,fx){
   if(!p||!profile||(!p.id&&!p.hp)){this.hide();return;}
   if(root.parent!==parent){parent.add(root);root.visible=false;}
   if(p.id){effects.visible=halo.visible=false;}
@@ -70,8 +92,10 @@ export function createCompanion(scene,asset,bounds){
   pivot.visible=!p.rolling;orb.visible=!!p.rolling;
   if(orb.visible)orb.rotation.x+=dt*4;
   const action=Object.hasOwn(actions,p.action)?actions[p.action]:actions.Idle;
-  if(action===last&&lastClip===(p.clip??0))return;
-  if(action!==last){last?.stop();action.reset().play();action.paused=true;last=action;}
-  action.time=lastClip=p.clip??0;mixer.update(0);
+  if(action!==last||lastClip!==(p.clip??0)){
+   if(action!==last){last?.stop();action.reset().play();action.paused=true;last=action;}
+   action.time=lastClip=p.clip??0;mixer.update(0);
+  }
+  if(!p.id&&fx)projectiles(p,dt,fx);
  }};
 }

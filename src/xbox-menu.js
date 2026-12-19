@@ -82,7 +82,7 @@ export function createPadMenu(equipment){
     !el.matches(':disabled,.assembly-tile,[type="hidden"],[aria-disabled="true"]')&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
   if(!all.length)return;
   const code=focus?.id==='duo-code';
-  if((code||focus?.id==='custom-game-seed')&&step){
+  if((code&&focus.value.length<=6||focus?.id==='custom-game-seed')&&step){
    if(dx>0&&focus.value.length<(code?6:9))focus.value+='0';
    else if(dx<0&&focus.value)focus.value=focus.value.slice(0,-1);
    else if(dy)focus.value=focus.value.slice(0,-1)+((Number(focus.value.slice(-1))-dy+10)%10);
@@ -90,7 +90,7 @@ export function createPadMenu(equipment){
   }
   // A held across a ready check must never select Leave as the default.
   if(!all.includes(focus)&&root.classList.contains('duo')){
-   const join=byId('duo-code').value.length===6;
+   const join=byId('duo-code').value.trim().length>=6;
    const preferred=['duo-begin','duo-choice','duo-mode','duo-copy',...(join?['duo-join']:[]),'duo-host','duo-code','duo-card-close'];
    const target=preferred.map(byId).find(el=>all.includes(el));
    if(!target&&!hit(4)&&!hit(5))return;

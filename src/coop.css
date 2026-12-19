@@ -15,7 +15,11 @@ dialog.duo button.primary,dialog.duo button.primary:hover{background:#f2cf78;col
 .duo header button{padding:4px 10px;font-size:13px}
 .duo hr{border:0;border-top:1px solid #9ad9be35;width:100%}
 #duo-entry:not([hidden]),#duo-room:not([hidden]),#duo-links{display:grid;gap:10px}
-#duo-entry input,#duo-entry select{width:65%;letter-spacing:3px}
+#duo-entry select{width:65%;letter-spacing:3px}
+#duo-entry input{width:73%;font-size:13px;letter-spacing:0}
+#duo-direct{width:100%;font:13px monospace}
+#duo-recover{color:#ffe1a2}
+#duo-esc,#duo-wait small{letter-spacing:0;color:#a9cfc7}
 #duo-links input,#duo-more input{width:100%;font:13px monospace}
 #duo-more{display:grid;gap:6px;margin-top:6px}
 #duo-additional summary{color:#b5e0cc;cursor:pointer;font-size:13px}

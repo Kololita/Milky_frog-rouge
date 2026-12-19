@@ -60,7 +60,7 @@ export function requestAccess(req,url,{nets,v6,rooms,port}){
  if(!nets.some(n=>n.address===dest)&&!v6.includes(authority(dest)))return null;
  // A campus may route two Wi-Fi clients through different prefixes. Authorize
  // just this invitation and its assets, never a larger IP range.
- if(url?.pathname==='/'&&url.searchParams.has('invite')){
+ if((url?.pathname==='/'||url?.pathname==='/coop')&&url.searchParams.has('invite')){
   const room=rooms.get(url.searchParams.get('room'));
   if(!room||room.invite!==url.searchParams.get('invite'))return {expired:true};
   return {room,first:true,key:cookie+'='+room.code+'.'+session(room,peer)};

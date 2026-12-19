@@ -1,6 +1,7 @@
 import {createSocket} from 'node:dgram';
 import {createHmac,randomBytes} from 'node:crypto';
 import {WebSocket} from 'ws';
+import {parseInvite} from '../src/coop-invite.js';
 import {allowsPeer} from './lan-network.mjs';
 
 const PORT=45986,GROUP='239.255.79.80';
@@ -87,10 +88,13 @@ export function createDiscovery(rooms,networks,port){
   const reconnect=m.type==='resume';
   let token=reconnect?m.token:null;
   const route=routes.get(token);
-  const target=reconnect?(route?.code===m.code&&route.target):await find(m.code,networks(true),ws);
+  const direct=m.invitation?parseInvite(m.invitation):null;
+  if(m.invitation&&(!direct||direct.code!==m.code))return fail('邀请无效，请复制房主当前的完整邀请链接或直连邀请码。');
+  const target=reconnect?(route?.code===m.code&&route.target):direct?.target??await find(m.code,networks(true),ws);
+  const invite=reconnect?route?.invite:direct?.invite;
   if(ws.readyState!==1)return;
   if(!target)return fail('未找到房间。请核对六位房间码和局域网，校园网限制广播时可用邀请链接。');
-  const peer=new WebSocket('ws://'+target+'/coop',{origin:'http://'+target,handshakeTimeout:3000,
+  const peer=new WebSocket('ws://'+target+'/coop'+(invite?'?room='+m.code+'&invite='+invite:''),{origin:'http://'+target,handshakeTimeout:3000,
    perMessageDeflate:false,maxPayload:128*1024});
   const send=(socket,data)=>{
    if(socket.readyState!==1)return;
@@ -98,7 +102,7 @@ export function createDiscovery(rooms,networks,port){
    socket.send(data,{binary:false});
   };
   let seated=false;
-  peer.on('error',()=>{if(!reconnect&&!seated)fail('已找到房间，但连接失败。请尝试房主的邀请链接。');});
+  peer.on('error',()=>{if(!reconnect&&!seated)fail(invite?'直连失败，请检查房主是否在线、邀请是否过期，或改用 IPv6 备用链接。':'已找到房间，但连接失败。请尝试房主的邀请链接。');});
   peer.on('open',()=>send(peer,JSON.stringify({type:m.type,version:m.version,build:m.build,code:m.code,...(reconnect?{token}:{})})));
   peer.on('message',data=>{
    if(!seated){
@@ -106,7 +110,7 @@ export function createDiscovery(rooms,networks,port){
     try{reply=JSON.parse(data);}catch{return peer.terminate();}
     if(reply.type==='seat'&&!reply.host&&reply.code===m.code&&/^[a-f0-9]{40}$/.test(reply.token)){
      seated=true;token=reply.token;
-     routes.set(token,{target,code:m.code,peer});
+     routes.set(token,{target,invite,code:m.code,peer});
     }else if(reply.type!=='error')return peer.terminate();
    }
    send(ws,data);
@@ -115,7 +119,7 @@ export function createDiscovery(rooms,networks,port){
   peer.on('close',()=>ws.close());
   ws.on('close',()=>{
    peer.close();
-   if(seated)setTimeout(()=>{if(routes.get(token)?.peer===peer)routes.delete(token);},32000).unref();
+   if(seated)setTimeout(()=>{if(routes.get(token)?.peer===peer)routes.delete(token);},130000).unref();
   });
  }
  return {update,join,close(){release?.();routes.clear();}};

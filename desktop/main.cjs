@@ -9,6 +9,7 @@ if(verifyingRenderer){
   if(dataDir){const directory=path.resolve(dataDir.slice(18));require('node:fs').mkdirSync(directory,{recursive:true});app.setPath('userData',directory);}
 }
 let server,lan;
+const reservedRooms=new Map();
 function stopLan(){
   const current=lan;lan=null;
   current?.then(host=>host.close(),()=>{});
@@ -62,7 +63,7 @@ async function main(){
   win.webContents.session.setPermissionCheckHandler((contents,permission,requestingOrigin)=>contents===win.webContents&&permission==='pointerLock'&&requestingOrigin===origin);
   ipcMain.handle('desktop-start-lan',async event=>{
     if(event.sender!==win.webContents||event.senderFrame?.url!==origin+'/')throw new Error('Invalid LAN caller');
-    lan??=require('./lan-host.mjs').startLanHost(0,origin);
+    lan??=require('./lan-host.mjs').startLanHost(5227,origin,null,null,reservedRooms);
     try{return (await lan).port;}catch(error){lan=null;throw error;}
   });
   ipcMain.on('desktop-stop-lan',stopLan);
