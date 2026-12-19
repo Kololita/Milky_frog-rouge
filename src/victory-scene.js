@@ -1,4 +1,5 @@
 import {createRouteGates} from './route-gates.js';
+import {ROUTE_HINT} from './coop-route.js';
 import {NODE_LABELS} from './run-rules.js';
 import {atlas} from './celestial-model.js';
 import {treasureChest,coinGeometry} from './victory-models.js';
@@ -106,7 +107,7 @@ export function createVictoryScene(scene,prompt,hud,onCoins=()=>{}){
   if(route&&kind==='chest'&&stage==='claimed'){
    gates.meters(route.update(key,dt,gates.nearest(position,true),go));
    prompt.hidden=false;prompt.firstElementChild.hidden=true;
-   prompt.lastElementChild.textContent='两人同圈站满 2.5 秒 · 金色是你，青色是队友';
+   prompt.lastElementChild.textContent=ROUTE_HINT;
    return;
   }
   const target=nearest(position);

@@ -3,7 +3,8 @@ import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {atlas,modelParts,lathe,surface} from './celestial-model.js';
 import {mountainSky} from './observatory.js';
-import {createRouteGates} from './route-gates.js';
+import {createRouteGates,createSplitMeter} from './route-gates.js';
+import {BOON_SECONDS,ROUTE_HINT} from './coop-route.js';
 
 const tau=Math.PI*2,clamp=T.MathUtils.clamp;
 const gold=surface(0xf3b952,.6,.33),wood=surface(0x773628),ink=surface(0x281b36),cream=surface(0xffdaa4);
@@ -204,7 +205,7 @@ function shrineProps(scene){
  return props;
 }
 
-const CHOICE_TIME=2.5, PAD_RADIUS=1.42;
+const PAD_RADIUS=1.42;
 function divineFrog(parent,asset){
  const spirit=new T.Group(),body=clone(asset.model);
  spirit.add(body);parent.add(spirit);
@@ -273,7 +274,10 @@ export function createJourneyStage(app,asset){
   for(const r of [1.29,PAD_RADIUS])add(mark,new T.TorusGeometry(r,.019,6,80),glow(color)).rotation.x=Math.PI/2;
   const ring=add(mark,new T.RingGeometry(1.05,1.22,120),glow(color),0,.012,0);
   ring.rotation.x=-Math.PI/2;
-  return {...board,mark,ring,pool};
+  const split=createSplitMeter(mark,1.025,1.23);
+  split.frame.rotation.x=-Math.PI/2;
+  split.frame.position.y=.018;
+  return {...board,mark,ring,pool,split};
  });
  const hud=document.createElement('div');hud.className='journey-hud';app.append(hud);hud.hidden=true;
  const prompt=document.createElement('div');prompt.className='interaction-prompt';hud.append(prompt);
@@ -297,6 +301,8 @@ export function createJourneyStage(app,asset){
   choice.visible=offering;
   for(const [kind,prop] of Object.entries(props))prop.visible=kind===next.type;
   if(offering)pads.forEach((pad,i)=>{
+   pad.ring.visible=!next.route;pad.split.frame.visible=!!next.route;
+   if(next.route)pad.split.show(0,0);
    pad.write(next.options[i]);pad.hinge.rotation.x=-.14;pad.hinge.scale.setScalar(1);pad.mark.visible=pad.hinge.visible=true;
   });
   const exits=next.nodes??[];
@@ -348,17 +354,28 @@ export function createJourneyStage(app,asset){
   relic.position.y=2.53+.16*Math.sin(t*1.65);relic.rotation.set(.23,t,.24);
   if(boon){
    const inside=pads.findIndex(({mark})=>Math.hypot(pos.x-mark.position.x,pos.z-mark.position.z)<=PAD_RADIUS);
-   if(!locked){
+   const joint=state.route;
+   if(!locked&&joint){
+    selected=inside;
+    joint.update('boon',dt,options[inside],id=>{
+     selected=options.findIndex(option=>option.id===id);
+     locked=true;held.clear();
+    },BOON_SECONDS);
+   }else if(!locked){
     if(inside!==selected){elapsed=0;selected=inside;}
     else if(selected>=0)elapsed+=delta;
-    if(elapsed>=CHOICE_TIME){locked=true;back.hidden=true;held.clear();}
+    if(elapsed>=BOON_SECONDS){locked=true;back.hidden=true;held.clear();}
    }
    if(locked)departure+=dt;
    god.animate(t,dt,0);
    pads.forEach((pad,i)=>{
     const active=selected===i;
-    pad.pool.material.opacity=active?.42:.15+.04*Math.sin(t*2.5);
-    pad.ring.geometry.setDrawRange(0,active?Math.min(120,Math.floor(elapsed/CHOICE_TIME*120))*6:0);
+    const meter=joint?.state,peer=meter?.peer?.id===options[i].id;
+    pad.pool.material.opacity=(active||peer) ? .42 : .15+.04*Math.sin(t*2.5);
+    if(joint){
+     const full=locked&&active;
+     pad.split.show(full?1:active?meter?.fill??0:0,full?1:peer?meter.peer.fill:0);
+    }else pad.ring.geometry.setDrawRange(0,active?Math.min(120,Math.floor(elapsed/BOON_SECONDS*120))*6:0);
     pad.mark.visible=!locked||active;
     const fall=clamp(departure/.69,0,1);
     if(active)pad.hinge.scale.setScalar(1-T.MathUtils.smoothstep(departure,.39,.8));
@@ -377,7 +394,8 @@ export function createJourneyStage(app,asset){
    }
   }
   const action=state.seated?'':exit?(gates.nearest(pos)?'进入传送门':''):state.interact&&canInteract(pos)?({shop:'进入商店',rest:'休息',event:'查看事件'}[type]??'交互'):'';
-  const hint=exit&&state.route?'两人同圈站满 2.5 秒 · 金色是你，青色是队友':state.committed?'已就位 · 等待队友靠近并按 E':
+  const hint=boon&&state.route?(locked?'已选中「'+options[selected].name+'」':'同一赠礼站满 '+BOON_SECONDS+' 秒 · 金色是你，青色是队友'):
+   exit&&state.route?ROUTE_HINT:state.committed?'已就位 · 等待队友靠近并按 E':
    state.peerReady?.()?(action?'队友已就位 · 按 E 一起进入':'队友已就位 · 靠近后按 E'):
    action?'按 E '+action+(state.side&&state.interact?' · 双人确认':''):'';
   prompt.hidden=!hint;

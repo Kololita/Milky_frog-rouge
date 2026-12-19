@@ -1,6 +1,8 @@
 // Only the host proposes a crossing. A fresh reply prevents a stale full meter
 // from committing after the guest has stepped out and back into the same gate.
-export const ROUTE_SECONDS=2.5;
+export const BOON_SECONDS=2.5;
+export const ROUTE_SECONDS=2.5/1.4;
+export const ROUTE_HINT='同门站满约 '+ROUTE_SECONDS.toFixed(1)+' 秒 · 金色是你，青色是队友';
 export function createRouteHold(isHost,send){
  let current,serial=0;
  function reset(){current=null;}
@@ -12,14 +14,14 @@ export function createRouteHold(isHost,send){
   current=null;
   s.go(s.id);
  }
- function update(key,dt,node,go){
+ function update(key,dt,node,go,duration=ROUTE_SECONDS){
   if(current?.key!==key)current={key,go,id:null,fill:0,visit:++serial,age:0,peer:null,lock:null};
   const s=current,id=node?.id??null;
   if(s.lock)return s;
   const change=s.id!==id,previous=s.fill;
   if(change){s.visit=++serial;s.id=id;s.fill=0;}
   const elapsed=Math.min(.1,Math.max(0,dt));
-  if(id!=null)s.fill=Math.min(1,s.fill+elapsed/ROUTE_SECONDS);
+  if(id!=null)s.fill=Math.min(1,s.fill+elapsed/duration);
   s.age+=elapsed;
   if(change||s.fill===1&&previous<1)publish(s);
   else if(s.age>=.075)publish(s,true);

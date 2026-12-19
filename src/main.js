@@ -613,7 +613,7 @@ const runStart=createRunStartUI(document,{
   onConfirm:gameAudio.entrance,
   customize:(id,done)=>wardrobe.editLook(id,done),
   offer({back,...options}){
-   const next=()=>showStage({...options,type:'boon',back:coop?.active?null:()=>{closeStage();document.getElementById('app').classList.add('on-home');back();}});
+   const next=()=>showStage({...options,type:'boon',route:coop?.active?coop.route:null,back:coop?.active?null:()=>{closeStage();document.getElementById('app').classList.add('on-home');back();}});
    const reveal=()=>wardrobe.reveal(options.ultimate,next,document.getElementById('run-class-detail-title').textContent);
    if(coop?.active)coop.outfit(options.ultimate,reveal);
    else reveal();
@@ -621,7 +621,7 @@ const runStart=createRunStartUI(document,{
   start(seed,setup){
     if(!loaded||(!coop?.active&&runSave.read())){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
     const begin=()=>runGame.start(seed,{...setup,lootSeat:coop?.side??0,ascension:coop?.active?coop.rank:settings.values.ascension});
-    if(coop?.active)coop.meet('boon','等待队友选择开局赠礼',begin);
+    if(coop?.active)coop.meet('boon','正在领取共同选择的赠礼',begin);
     else begin();
   },
   back:seed=>coop?.active?coop.close():openRunStart(seed),

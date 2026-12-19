@@ -25,24 +25,31 @@ function badge(node,guided){
 
 // The party stands in front of the portal, clear of its opaque vortex.
 const GATE_OFFSET=.88;
-// One half of the frame for each player. Only draw ranges change while filling.
-function createMeters(root){
- const frame=new T.Group();root.add(frame);
+// Both the floor pads and the gates fill from the top, gold on the left.
+export function createSplitMeter(parent,inner,outer){
+ const frame=new T.Group();parent.add(frame);
  const material=(color,opacity=1)=>new T.MeshBasicMaterial({color,toneMapped:false,transparent:true,opacity,depthWrite:false,side:T.DoubleSide});
- const floor=new T.Mesh(new T.RingGeometry(1.01,1.09,80),material('#b3fff4',.72));
- floor.rotation.x=-Math.PI/2;floor.position.y=.044;frame.add(floor);
  const halves=[1,-1].map((sign,i)=>{
-  const arc=new T.RingGeometry(.84,.975,96,1,Math.PI/2+.035,Math.PI-.07);
-  const track=new T.Mesh(new T.RingGeometry(.808,1.007,96,1,Math.PI/2+.018,Math.PI-.036),material('#0c1c24',.92));
-  track.position.set(0,1.15,.115-GATE_OFFSET);track.scale.x=sign;frame.add(track);
+  const arc=new T.RingGeometry(inner,outer,96,1,Math.PI/2+.035,Math.PI-.07);
+  const track=new T.Mesh(new T.RingGeometry(inner-.032,outer+.032,96,1,Math.PI/2+.018,Math.PI-.036),material('#0c1c24',.92));
+  track.scale.x=sign;frame.add(track);
   const bar=new T.Mesh(arc,material(i?'#52ffec':'#ffbb29'));
-  bar.position.set(0,1.15,.125-GATE_OFFSET);bar.scale.x=sign;bar.renderOrder=3;frame.add(bar);
+  bar.position.z=.01;bar.scale.x=sign;bar.renderOrder=3;frame.add(bar);
   return bar;
  });
  return {frame,show(a,b){
   frame.visible=true;
-  for(const [i,fraction] of [a,b].entries())halves[i].geometry.setDrawRange(0,6*Math.floor(96*fraction));
+  halves[0].geometry.setDrawRange(0,6*Math.floor(96*a));
+  halves[1].geometry.setDrawRange(0,6*Math.floor(96*b));
  }};
+}
+function createMeters(root){
+ const frame=new T.Group();root.add(frame);
+ const floor=new T.Mesh(new T.RingGeometry(1.01,1.09,80),new T.MeshBasicMaterial({color:'#b3fff4',toneMapped:false,transparent:true,opacity:.72,depthWrite:false,side:T.DoubleSide}));
+ floor.rotation.x=-Math.PI/2;floor.position.y=.044;frame.add(floor);
+ const meter=createSplitMeter(frame,.84,.975);
+ meter.frame.position.set(0,1.15,.115-GATE_OFFSET);
+ return {frame,show(a,b){frame.visible=true;meter.show(a,b);}};
 }
 // Geometry, scroll clock and particle buffers are shared across all exits.
 export function createRouteGates(parent,textures=atlas()){

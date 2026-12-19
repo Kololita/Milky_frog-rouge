@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
-import {createRouteHold} from '../src/coop-route.js';
+import {BOON_SECONDS,ROUTE_SECONDS,createRouteHold} from '../src/coop-route.js';
 import {RunProgress,shopOffers} from '../src/run-map.js';
 import {RUN_EVENTS,resolveRunEvent,rollWorkshopOffers} from '../src/run-events.js';
+assert.equal(BOON_SECONDS,2.5);
+assert.equal(ROUTE_SECONDS,2.5/1.4);
+for(const [key,seconds,framesToFill] of [['boon',BOON_SECONDS,50],['map/0',undefined,36],['after/1',undefined,36]]){
+ const hold=createRouteHold(()=>true,()=>{});
+ for(let i=1;i<=framesToFill;i++){
+  const state=hold.update(key,.05,{id:'A'},()=>assert.fail('No solo commit'),seconds);
+  assert.equal(state.fill===1,i===framesToFill,key+' at '+i);
+ }
+}
 const queue=[],crossed=[];
 const pair=[true,false].map((host,i)=>createRouteHold(()=>host,m=>queue.push([1-i,m])));
 const flush=()=>{while(queue.length){const [i,m]=queue.shift();pair[i].receive(m);}};
@@ -14,12 +23,12 @@ assert.equal(crossed.length,0);
 frames('A',null,1);
 assert.equal(pair[1].state.fill,0);
 assert.equal(pair[0].state.fill,1);
-frames('A','A',50);
+frames('A','A',36);
 tick(0,'A');assert(pair[0].locked);
 tick(1,null);tick(1,'A');flush();
 assert(!pair[0].locked);
 assert.equal(crossed.length,0);
-frames('A','A',48);
+frames('A','A',34);
 assert.equal(crossed.length,0);
 frames('A','A',2);
 assert.deepEqual(crossed,[[1,'A'],[0,'A']]);

@@ -1,6 +1,6 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
-// npm run dev -- --port 5210 --strictPort + npm run lan. No hooks in shipped code.
+// npm run dev -- --port 5212 --strictPort + npm run lan. No hooks in shipped code.
 import {mkdirSync} from 'node:fs';
 mkdirSync('output',{recursive:true});
 const browsers=[];
@@ -30,7 +30,7 @@ async function boot(i){
  }
  await route.fulfill({response,body:body.replace('runStart.open(seed);','runStart.open("100000000");')+'\nwindow.qa=()=>({battle,player,journey,runGame,coop,companion,jumpEvents,victoryScene,run:runGame.run});'});
  });
- await page.goto('http://127.0.0.1:5210/',{waitUntil:'domcontentloaded'});
+ await page.goto('http://127.0.0.1:5212/',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.qa&&!document.querySelector('#home-coop').disabled,null,{timeout:145000});
  console.log('ready',i);
  await page.click('#home-coop');
@@ -55,6 +55,10 @@ async function collect(p){
  await p.locator('#loot-choices button').first().click({timeout:8000});
  await p.click('#loot-confirm');
 }
+const boonPad=(p,index)=>p.evaluate(i=>{
+ const {player,coop}=qa();
+ player.position.set((i-1)*4.34+coop.side*.56,0,.55);
+},index);
 const stand=(p,index)=>p.evaluate(i=>{
  const {journey,player}=qa();
  const gates=journey.scene.children.filter(o=>o.visible&&o.name==='路线传送门');
@@ -89,13 +93,25 @@ try{
  await b.click('#wardrobe-save');
  await both(p=>p.waitForFunction(()=>qa().journey.state?.type==='boon'&&qa().journey.scene.getObjectByName('duo-partner')?.visible));
  await a.screenshot({path:'output/offering.jpg'});
- await a.evaluate(()=>{const j=qa().journey.state;j.choose(j.options[1]);});
- await a.waitForSelector('#duo-wait[open]');assert(!await a.evaluate(()=>qa().run));
- await b.evaluate(()=>{const j=qa().journey.state;j.choose(j.options[2]);});
- await a.waitForSelector('#loot-dialog[open]');
- await b.waitForSelector('#duo-wait[open]');
- assert(await b.evaluate(()=>qa().journey.state.type==='boon'));
+ await boonPad(a,1);await boonPad(b,2);
+ await both(full);
+ await both(p=>p.waitForFunction(()=>qa().coop.route.state?.peer?.fill===1));
+ assert((await both(state)).every(s=>s.stage==='boon'&&!s.state));
+ await a.screenshot({path:'output/boon-split.jpg'});
+ await b.evaluate(()=>qa().player.position.set(0,0,4));
+ await a.waitForFunction(()=>qa().coop.route.state.peer.fill===0);
+ assert(await a.evaluate(()=>qa().coop.route.state.fill===1));
+ await boonPad(b,1);
+ await a.waitForFunction(()=>qa().coop.route.state?.peer?.fill>.5);
+ await a.screenshot({path:'output/boon-together.jpg'});
+ await both(p=>p.waitForSelector('#loot-dialog[open]'));
+ assert.deepEqual(await both(p=>p.evaluate(()=>qa().run.startingBoonId)),['spoils','spoils']);
+ const gifts=await both(p=>p.evaluate(()=>qa().run.lootChoices));
+ assert(gifts[0].length===3&&gifts[1].length===3&&!gifts[0].some(x=>gifts[1].includes(x)));
  await collect(a);
+ await a.waitForSelector('#duo-wait[open]');
+ await collect(b);
+ console.log('Shared boon, independent halves, private equipment OK');
  await waitMap();
  assert.deepEqual(await both(p=>p.evaluate(()=>qa().run.ascension)),[2,2]);
  console.log('difficulty, outfit, boon and partner OK');
@@ -164,7 +180,7 @@ try{
  }
  await waitMap();
  const plans=await both(p=>p.evaluate(()=>[qa().run.talents.oath??0,qa().battle.player.potions]));
- assert.deepEqual(plans,[[1,8],[0,6]]);console.log('independent oath',plans);
+ assert.deepEqual(plans,[[1,8],[0,7]]);console.log('independent oath',plans);
  for(const [type,selector,leave] of [['shop','.run-room-dialog[open]','.run-shop-header button'],['rest','#rest-screen:visible','#rest-leave']]){
   await both(p=>p.evaluate(type=>qa().runGame.jump({type}),type));
   await waitAtRoom(a,b,selector);
@@ -276,7 +292,7 @@ try{
   await p.locator('#run-class-roster button').first().click();
   await p.click('#run-class-detail-confirm');await p.click('#wardrobe-save');
   await p.waitForFunction(()=>qa().journey.state?.type==='boon');
-  await p.evaluate(()=>{const j=qa().journey.state;j.choose(j.options[2]);});
+  await boonPad(p,2);
  });
  await waitMap();await both(p=>stand(p,0));
  await both(p=>p.click('#equipment-start'));

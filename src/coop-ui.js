@@ -1,5 +1,5 @@
 import {SELECTABLE_ENCOUNTERS} from './encounters.js';
-import {createRouteHold} from './coop-route.js';
+import {createRouteHold,BOON_SECONDS,ROUTE_SECONDS} from './coop-route.js';
 import {openLink} from './coop-link.js';
 import {createCoopBattle,scaleCoopEnemies} from './coop-battle.js';
 import {newMapSeed} from './run-random.js';
@@ -24,7 +24,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
  <div id="duo-difficulty" hidden><label>玩法 <select id="duo-mode"><option value="">双人远征</option></select></label><label>我的进阶 <select id="duo-choice"></select></label>
  <small id="duo-penalty"></small><div id="duo-peer-rank"></div>
  <button class="primary" id="duo-begin">确认进阶</button></div></section>
- <footer>敌人生命 ×2.5　伤害 ×1.5　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>事件到场按 E 互动，选路时两人站满同一圈 2.5 秒。装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P 查看队友。</footer>
+ <footer>敌人生命 ×2.5　伤害 ×1.5　无友伤<br>一人倒地后队友可继续战斗，胜利后倒地者恢复 25% 生命。<br>两人同圈选赠礼需 ${BOON_SECONDS} 秒，选路约 ${ROUTE_SECONDS.toFixed(1)} 秒。事件到场按 E 互动。装备和事件收益各自结算。联机不覆盖单人存档。非战斗时按 P 查看队友。</footer>
  </dialog>
  <button id="duo-hud" hidden><strong></strong><span></span><i></i><small></small></button>
  <dialog class="duo" id="duo-card"><header>队友档案<button id="duo-card-close">关闭</button></header><div id="duo-details"></div></dialog>
@@ -95,7 +95,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(link)return;
   status('正在连接…');rank=Number($('duo-rank').value);
   const token=++attempt;
-  let port=5209;
+  let port=5211;
   if(window.naiwaWindow?.startLan){
    try{port=await window.naiwaWindow.startLan();}
    catch{if(token===attempt)status('无法启动局域网服务，请重试。');return;}
