@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>奶蛙 · 双人远征</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#081a21;color:#f9f4dd;font:16px/1.7 "Microsoft YaHei",sans-serif;display:grid;place-items:center;min-height:100svh}
+body:before{content:"";position:fixed;inset:0;background:linear-gradient(90deg,#07151df5,#081c27bd 50%,#12384355),url(/images/run-start/class-studio.jpg) center/cover;z-index:-1}
+main{width:min(1100px,90vw);position:relative;padding:6vh 4%;isolation:isolate}
+img{position:absolute;right:0;top:50%;transform:translateY(-50%);max-height:82vh;width:51%;object-fit:contain;z-index:-1;filter:drop-shadow(0 25px 35px #001b24b0)}
+header{font-weight:bold;letter-spacing:.22em;color:#94d9dc;font-size:14px}
+h1{font:700 clamp(50px,6.2vw,86px)/1.18 "STSong","SimSun",serif;letter-spacing:.06em;margin:28px 0 16px}
+p{max-width:26em;color:#c8dde0;margin:0 0 30px;text-wrap:pretty}
+a{color:inherit;text-underline-offset:5px}
+a:focus-visible{outline:3px solid white;outline-offset:5px}
+#install-local{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(110deg,#ffe5a4,#e2aa55);color:#282416;font-size:20px;font-weight:bold;text-decoration:none;padding:14px 24px;border:1px solid #ffecbb;border-radius:6px;box-shadow:0 8px 38px #10110942}
+#install-local:hover{filter:brightness(1.1)}
+nav{width:min(340px,100%)}
+small{display:block;margin:8px 0 26px;color:#a6c1c6;letter-spacing:.03em;font-size:13px}
+footer{display:flex;gap:28px;font-size:15px;color:#f6d79d}
+#room{margin-bottom:20px;color:#fee29d;font-size:18px;letter-spacing:.12em}
+#hint{color:#ffdda0;margin:18px 0}
+@media(max-width:810px){main{padding:36px 3%}img{width:47%;right:-4%}p{max-width:52%}}
+@media(max-width:650px){img{top:0;right:0;transform:none;max-height:170px}h1{margin:58px 0 26px;font-size:40px;letter-spacing:0}p{max-width:none}nav{width:100%}}
+</style>
+<main>
+ <img src="/images/run-start/rain.png" alt="">
+ <header>奶蛙　/　双人远征</header>
+ <h1>一起出发</h1>
+ <div hidden id="room"></div>
+ <p>首次下载后，打开 <b>Naiwa-Local.exe</b> 即可自动进入游戏。以后直接打开这个文件，单人游玩也能离线启动。</p>
+ <nav>
+  <a id="install-local" href="/Naiwa-Local.exe" download="Naiwa-Local.exe">下载本地版 <span>↓</span></a>
+  <small>Windows x64　·　%SIZE% MB　·　v0.8.0</small>
+ </nav>
+ <p id="hint" hidden>打开下载的文件后，请保留启动窗口。在「双人远征」中粘贴直连邀请码或邀请链接即可加入。</p>
+ <footer><a id="play-web" href="/?play=1">直接玩网页版</a><a id="local" href="http://127.0.0.1:5226/">已启动，进入本地版 ↗</a></footer>
+</main>
+<script>
+const url=new URL(location.href),code=url.searchParams.get('room');
+url.pathname='/';url.searchParams.set('play','1');
+document.getElementById('play-web').href=url.href;
+if(/^\d{6}$/.test(code)){
+ const room=document.getElementById('room');
+ room.textContent='房间码　'+code;room.hidden=false;
+ const local=document.getElementById('local');
+ const invite=url.searchParams.get('invite');
+ local.href+=/^[\w-]{24}$/.test(invite)?'#join='+encodeURIComponent(url.href):'?room='+code;
+ local.textContent='已启动，带邀请进入 ↗';
+}
+document.getElementById('install-local').onclick=()=>{document.getElementById('hint').hidden=false;};
+</script>
+</html>

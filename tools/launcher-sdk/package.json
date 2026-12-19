@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "name": "naiwa-launcher-sdk",
+  "dependencies": {
+    "node-win-x64": "26.15.1"
+  }
+}

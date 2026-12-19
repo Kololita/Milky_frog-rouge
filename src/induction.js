@@ -70,6 +70,15 @@ export function updateGroundPulses(battle,e,pose){
    wave.spent=true;
    battle.strikePlayer(pose,pulseAttack,0,{x:wave.x,z:wave.z,height:0,heading:Math.atan2(dx,dz)},true);
   }
+  const remote=battle.coop?.peer;
+  if(remote?.hp>0&&!wave.remoteSpent){
+   const dx=remote.x-wave.x,dz=remote.z-wave.z,d=Math.hypot(dx,dz),gap=d-wave.radius;
+   if(gap<=pad&&(wave.remoteGap??(d-previous))>=-pad&&remote.height<=pulseAttack.heightMax){
+    wave.remoteSpent=true;
+    battle.coop.strike(e,pulseAttack,{x:wave.x,z:wave.z,height:0,heading:Math.atan2(dx,dz)},true);
+   }
+   wave.remoteGap=gap;
+  }
   wave.lastGap=gap;
   wave.done=wave.radius>=spec.reach;
   if(!wave.done)live=true;

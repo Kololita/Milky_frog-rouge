@@ -8,13 +8,20 @@ if(verifyingRenderer){
   const dataDir=process.argv.find(x=>x.startsWith('--verify-data-dir='));
   if(dataDir){const directory=path.resolve(dataDir.slice(18));require('node:fs').mkdirSync(directory,{recursive:true});app.setPath('userData',directory);}
 }
-let server;
+let server,lan;
+const reservedRooms=new Map();
+function stopLan(){
+  const current=lan;lan=null;
+  current?.then(host=>host.close(),()=>{});
+}
 const root=path.join(__dirname,'..','dist');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.gif':'image/gif','.ogg':'audio/ogg'};
 async function main(){
   const saveFiles=new Map([
     ['milk-heroes-settings','settings.json'],
+    ['naiwa-xbox-v1','xbox-v1.json'],
     ['milk-heroes-run-v1','run-v1.json'],
+    ['milk-heroes-duo-v1','duo-v1.json'],
     ['milk-heroes-assembly-v2','assembly-v2.json'],
     ['milk-heroes-equipment-v1','equipment.json'],
     ['milk-heroes-tuning-v1','developer-tuning.json'],
@@ -26,7 +33,7 @@ async function main(){
     return file?path.join(app.getPath('userData'),file):null;
   }
   ipcMain.on('settings-read',(event,key)=>{try{const file=storageFile(key);if(!file)throw new Error('Invalid key');event.returnValue=require('node:fs').readFileSync(file,'utf8');}catch{event.returnValue=null;}});
-  ipcMain.on('settings-write',(event,value,key)=>{try{const file=storageFile(key);if(!file||typeof value!=='string'||value.length>131072)throw new Error('Invalid settings');JSON.parse(value);require('node:fs').mkdirSync(path.dirname(file),{recursive:true});require('node:fs').writeFileSync(file,value);event.returnValue=true;}catch{event.returnValue=false;}});
+  ipcMain.on('settings-write',(event,value,key)=>{try{const file=storageFile(key);if(!file||typeof value!=='string'||value.length>(key==='milk-heroes-duo-v1'?1048576:131072))throw new Error('Invalid settings');JSON.parse(value);require('node:fs').mkdirSync(path.dirname(file),{recursive:true});require('node:fs').writeFileSync(file,value);event.returnValue=true;}catch{event.returnValue=false;}});
   if(process.argv.includes('--verify-package')){
     const report={version:app.getVersion(),html:(await fs.readFile(path.join(root,'index.html'),'utf8')).includes('home-screen'),modelBytes:(await fs.stat(path.join(root,'models','characters','frog.glb'))).size};
     const target=process.argv.find(x=>x.startsWith('--report='));
@@ -54,6 +61,13 @@ async function main(){
   // Only the packaged game's local page may capture the mouse.
   win.webContents.session.setPermissionRequestHandler((contents,permission,callback)=>{callback(contents===win.webContents&&permission==='pointerLock'&&contents.getURL().startsWith(origin+'/'));});
   win.webContents.session.setPermissionCheckHandler((contents,permission,requestingOrigin)=>contents===win.webContents&&permission==='pointerLock'&&requestingOrigin===origin);
+  ipcMain.handle('desktop-start-lan',async event=>{
+    if(event.sender!==win.webContents||event.senderFrame?.url!==origin+'/')throw new Error('Invalid LAN caller');
+    lan??=require('./lan-host.mjs').startLanHost(5227,origin,null,null,reservedRooms);
+    try{return (await lan).port;}catch(error){lan=null;throw error;}
+  });
+  ipcMain.on('desktop-stop-lan',stopLan);
+  win.webContents.on('did-start-loading',stopLan);
   win.setMenu(null);win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',(event,url)=>{if(!url.startsWith(origin+'/'))event.preventDefault();});
   const rendererErrors=[];
@@ -72,4 +86,4 @@ async function main(){
 if(!app.requestSingleInstanceLock())app.quit();
 else {app.on('second-instance',()=>{const win=BrowserWindow.getAllWindows()[0];if(win){if(win.isMinimized())win.restore();win.focus();}});app.whenReady().then(main).catch(async error=>{if(verifyingRenderer){const target=process.argv.find(x=>x.startsWith('--report='));if(target)await fs.writeFile(target.slice(9),JSON.stringify({error:error.stack},null,2));app.exit(1);}else{dialog.showErrorBox('启动失败',error.message);app.quit();}});}
 app.on('window-all-closed',()=>app.quit());
-app.on('before-quit',()=>server?.close());
+app.on('before-quit',()=>{stopLan();server?.close();});

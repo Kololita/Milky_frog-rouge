@@ -132,6 +132,8 @@ export function updateSamurai(battle,dt,pose){
     else if(e.move.motion==='buried-overhead'){
       const aim=SAMURAI_AIM['buried-overhead'],trackingEnd=Math.max(0,e.telegraph-aim.lockLead),trackingDt=Math.max(0,Math.min(dt,trackingEnd-(e.elapsed-dt)));
       if(trackingDt>0)steerEnemy(e,pose,trackingDt,aim.rate);else e.turnVelocity=0;
+    }else if(battle.coop){
+      if(!e.fixedAim)steerEnemy(e,pose,dt,Math.PI*1.6);
     }else if(e.move.lunge>0){
       if(e.elapsed<e.telegraph||e.elapsed-dt<e.telegraph)faceEnemy(e,pose);
       else e.turnVelocity=0;

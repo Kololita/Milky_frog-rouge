@@ -39,17 +39,17 @@ function rest(run){enter(run,'rest');assert(run.beginRest()&&run.finishRest());}
 {
  const run=scenario('spring');
  const effect=take(run,0);assert.equal(effect.health,120);
- enter(run,'monster');assert.equal(run.battleStart().shield,30);win(run);
+ enter(run,'monster');assert.equal(effect.talent,'spring');assert.equal(run.battleStart().shield,0);win(run);
  enter(run,'elite');assert.equal(run.battleStart().shield,0);
 }
 {
  const run=scenario('traveler'),deal=choice(run,0);
- assert.equal(deal.potions,2);
+ assert.equal(deal.potions,1);
  const {item,roll,upgrade}=deal.rewards[0];
  assert.equal(resolveEquipment(item,roll).rarity,'blue');
  assert.equal(resolveEquipment(item,roll,upgrade).rarity,'purple');
  assert.deepEqual(choice(run,0),deal);
- assert.equal(choice(run,1,{potions:1}),null);assert.equal(choice(run,1).gold,300);
+ assert.equal(choice(run,0,{potions:1}),null);assert.equal(choice(run,1,{potions:1}).potions,0);assert.equal(choice(run,1).gold,300);
 }
 {
  const toll=scenario('toll'),effect=choice(toll,0);
@@ -91,11 +91,11 @@ function rest(run){enter(run,'rest');assert(run.beginRest()&&run.finishRest());}
  assert(run.select(other.id)&&run.beginRest()&&run.finishRest());assert(!run.pendingTalentChoice&&!run.plans.guide);
 }
 {
- const run=scenario('bond',['rest','rest','boss']);
- take(run,2);rest(run);assert.equal(run.gold,175);rest(run);assert.equal(run.gold,260);assert(!run.plans.bond);
- const hunt=scenario('hunt',['elite','boss']);
- assert.equal(choice(hunt,1),null);take(hunt,0);enter(hunt,'elite');win(hunt,{healthDamaged:false});
- enter(hunt,'boss');assert.equal(hunt.battleStart().enemyHealthFactor,.82);
+ const contract=scenario('devil');
+ assert.equal(choice(contract,0).talent,'devil');assert.equal(choice(contract,1).lostHealth,15);
+ const oath=scenario('hunt');
+ assert.equal(choice(oath,1,{potions:0}),null);assert.equal(choice(oath,1).potions,2);
+ assert.equal(choice(oath,0).talent,'oath');
 }
 {
  const run=scenario('apprentice',['monster','monster','monster','boss']);
@@ -113,7 +113,7 @@ function rest(run){enter(run,'rest');assert(run.beginRest()&&run.finishRest());}
  assert(shopOffers({encounterRoll:5},owned).every(i=>i.id.includes('~')));
  const run=scenario('commission'),before={...run.lootProtection};
  const offers=rollWorkshopOffers(run.selected,owned,run.lootProtection);
- assert.deepEqual(offers.map(group=>group.offers.length),[4,4,4]);
+ assert.deepEqual(offers.map(group=>group.offers.length),[3,3,3]);
  assert.deepEqual(run.lootProtection,before);
  run.inventory=owned;
  for(let seed=0;seed<200;seed++)assert.notEqual(eventForNode({eventSeed:seed,layer:5,next:[]},null,{state:player,run}).id,'master');

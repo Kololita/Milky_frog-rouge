@@ -10,7 +10,7 @@ if(!existsSync(fixture))copyFileSync(new URL('../public/models/characters/frog.g
 // Each check runs with fresh tuning, storage and model state.
 const groups={
  equipment:['assembly_progression','assembly_board','equipment_rolls','character_panel'],
- expedition:['run_map','run_events'],
+ expedition:['run_map','run_events','event_talents'],
  combat:['defense','attack_combo','attack_warnings','command_buffer','character_state','hitbox_3d','buff_status','dummy_recovery','enemy_approach','boss_motion','samurai_double_contact','samurai_evade'],
  controls:['movement','control_feel','dodge','shift_tap','locomotion_turn','direction_camera','target_lock','held_movement','pivot'],
  assets:['enemy_models','developer_settings','desktop_textures'],

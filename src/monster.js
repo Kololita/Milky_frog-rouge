@@ -79,7 +79,7 @@ export class Mob extends Monster{
  reactToPlayerAttack(battle,pose){
   if(this.state!=='windup'||this.move?.kind!=='parry'||!battle.attack)return false;
   const attack=battle.currentAttackStats;
-  return battle.attack.consumed.size<attack.times.length&&battle.tryEnemyParry(this,pose,attack);
+  return battle.attack.consumed.size<attack.times.length&&battle.tryEnemyParry(this,battle.coop?.local??pose,attack);
  }
  act(battle,dt,pose){
   if(this.reactToPlayerAttack(battle,pose))return;

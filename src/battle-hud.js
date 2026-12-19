@@ -22,6 +22,39 @@ export function createBattleHUD(doc,scene=null) {
   const bossPanel=byId('boss-hud'),bossName=byId('boss-name'),bossFill=byId('boss-health-fill'),bossHint=byId('boss-hint');
   let damageTotal=0,lastDamageAt=-Infinity,lastTime=0,energyFull;
   const hitNumbers=new Map();
+  const threatTags=[];
+  function showThreat(battle,camera,visible){
+    const duo=battle.coop;
+    const actors=visible&&duo&&!duo.finished?battle.enemies:null;
+    if(!actors&&!threatTags.length)return;
+    for(let i=0;i<Math.max(threatTags.length,actors?.length??0);i++){
+      const enemy=actors?.[i],target=enemy?.aggro?.id??enemy?.aim;
+      let tag=threatTags[i];
+      if(!enemy?.alive||target==null||enemy.state==='thrown'||enemy.state==='down'){
+        if(tag)tag.hidden=true;
+        continue;
+      }
+      const y=(enemy.uiHeight??1.76)+(enemy.field?enemy.height+.9:0)+(enemy.state==='dazed'?.29:0);
+      projected.set(enemy.x,y,enemy.z).project(camera);
+      if(Math.abs(projected.x)>1||Math.abs(projected.y)>1||Math.abs(projected.z)>1){
+        if(tag)tag.hidden=true;
+        continue;
+      }
+      if(!tag){
+        tag=threatTags[i]=doc.createElement('span');tag.className='duo-aggro';
+        doc.body.append(tag);
+      }
+      const mine=target===(duo.host?0:1);
+      if(tag.dataset.target!==(mine?'self':'peer')){
+        tag.dataset.target=mine?'self':'peer';
+        tag.textContent=mine?'你':'队友';
+        tag.setAttribute('aria-label','敌人目标为'+tag.textContent);
+      }
+      tag.hidden=false;
+      tag.style.left=((projected.x+1)*50)+'%';
+      tag.style.top=((1-projected.y)*50)+'%';
+    }
+  }
   // Keep a label in the scene during startup shader compilation and reuse it between fights.
   const freeLabels=scene&&damageNumber?[createGpuDamageLabel(scene,doc)]:[];
   function clearHitNumbers(){
@@ -75,6 +108,8 @@ export function createBattleHUD(doc,scene=null) {
     renderShortcut('skill',shortcutItems.get(battle.loadout.skill),!busy&&validBindings.skill&&battle.canUseSkill,bindingLabels.skill);
     const cooldown=battle.skillCooldownRemaining;
     const cooling=slots.skill.node;
+    if(cooling&&battle.skillStats?.energyCost)cooling.title='消耗 '+battle.skillStats.energyCost+' 能量';
+    if(slots.ultimate.node&&battle.ultimateCost!=null)slots.ultimate.node.title=battle.ultimateCost?'消耗 '+battle.ultimateCost+' 能量':'持续消耗能量';
     cooling?.classList.toggle('cooling',cooldown>0);
     if(cooldown>0){
       const angle=Math.floor(360*Math.max(0,1-cooldown/(battle.skillStats?.cooldown??SKILL_COOLDOWN)));
@@ -83,10 +118,12 @@ export function createBattleHUD(doc,scene=null) {
     }
     renderShortcut('ultimate',shortcutItems.get(battle.loadout.ultimate),validBindings.ultimate&&ultimateReady,bindingLabels.ultimate);
   },clearEffects(){
+    for(const tag of threatTags)tag.hidden=true;
     buffs.clear();rageActive=false;energyFull=false;
     panel?.classList.remove('raging');rageFilter?.classList.remove('active');energyBar?.classList.remove('full','draining-skill');
     damageTotal=0;lastDamageAt=-Infinity;clearHitNumbers();if(damageNumber)damageNumber.hidden=true;
   },get damageTotal(){return damageTotal;},updateTarget(battle,camera,visible=true){
+    showThreat(battle,camera,visible);
     if(bossPanel)bossPanel.hidden=!visible||battle.encounter.kind!=='boss';
     if(!damageNumber)return;
     for(const [enemy,record] of hitNumbers){

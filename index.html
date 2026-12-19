@@ -5,12 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#dce8e9" />
     <title>奶蛙 · %GAME_VERSION%</title>
+    <script>
+      // The module itself may fail to download or create a WebGL context.
+      window.addEventListener('error',function(event){
+        const status=document.getElementById('startup-status');
+        if(!status)return;
+        if(event.target?.tagName==='SCRIPT'){
+          status.textContent='游戏脚本下载失败，请从房主复制完整邀请链接后重试';
+        }else if(event.message){
+          status.textContent=/webgl/i.test(event.message)?'无法启动 WebGL 2，请启用浏览器图形加速并重启浏览器':'启动失败 · '+event.message.slice(0,100);
+        }
+      },true);
+    </script>
   </head>
   <body>
     <main id="app" class="on-home">
       <section id="startup-loading" aria-label="游戏加载">
         <strong>奶蛙</strong>
-        <p id="startup-status" role="status">正在加载资源…</p>
+        <p id="startup-status" role="status">正在下载游戏程序…</p>
         <div class="startup-progress">
           <progress id="startup-progress" value="0" max="100" aria-label="游戏加载进度"></progress>
           <span id="startup-percent" aria-hidden="true">0%</span>
@@ -23,6 +35,7 @@
           <nav class="home-menu" aria-label="主菜单">
             <button id="home-continue-game" class="home-primary" type="button" hidden disabled>继续游戏</button>
             <button id="home-new-game" class="home-primary" type="button" aria-haspopup="dialog" disabled>开始新游戏</button>
+            <button id="home-coop" type="button" disabled>双人远征 <small>局域网</small></button>
             <button id="home-practice" type="button" disabled>正在加载角色…</button>
             <button id="home-tutorial" type="button" disabled>新手教程</button>
             <button id="home-arena" type="button">竞技场 <small>Boss挑战</small></button>
@@ -193,7 +206,7 @@
       </section>
       <div id="combo-damage" class="combo-damage" aria-label="本次连击累计伤害" hidden></div>
       <button id="settings-open" class="settings-open" type="button" aria-haspopup="dialog" aria-label="设置" title="设置 · Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l.6 2.4 2 .9 2.2-.7 3 5.2-1.7 1.8v2.1l1.7 1.8-3 5.2-2.2-.7-2 .9L15 24H9l-.6-2.4-2-.9-2.2.7-3-5.2L2.9 14v-2.1L1.2 10l3-5.2 2.2.7 2-.9z" transform="translate(1 -1) scale(.9)"/><circle cx="12" cy="11" r="3.2"/></svg></button>
-      <dialog id="boss-arena-dialog" aria-labelledby="arena-title"><div class="settings-heading"><h2 id="arena-title">竞技场</h2><button id="arena-close" type="button" aria-label="关闭竞技场列表">返回</button></div><button id="home-samurai" type="button" disabled>武士 <small>困难 · 快慢刀</small></button><div id="arena-encounters"></div></dialog>
+      <dialog id="boss-arena-dialog" aria-labelledby="arena-title"><div class="settings-heading"><h2 id="arena-title">竞技场</h2><button id="arena-close" type="button" aria-label="关闭竞技场列表">返回</button></div><button id="home-samurai" type="button" disabled>武士 <small>困难 · 快慢刀</small></button><button id="arena-coop" type="button" disabled>双人竞技场 <small>局域网</small></button><div id="arena-encounters"></div></dialog>
       <dialog id="rank-dialog" aria-labelledby="rank-heading">
         <div class="rank-screen">
           <header>
@@ -249,7 +262,7 @@
             <label>镜头距离<select data-setting="camera"><option value="near">近</option><option value="medium">中</option><option value="far">远</option></select></label>
             <label>鼠标灵敏度<input type="range" data-setting="sensitivity" min="0.25" max="2.5" step="0.05"></label>
             <label>反转水平视角<input type="checkbox" data-setting="invert"></label>
-            <label title="仅在自动分辨率下生效。战斗持续掉帧时降低 3D 渲染分辨率，离场恢复。">首领与精英自适应画质<input type="checkbox" data-setting="adaptiveArena"></label>
+            <label title="仅在自动分辨率下生效。单人首领、精英和双人全程根据本机帧率调整 3D 分辨率。">战斗与联机自适应画质<input type="checkbox" data-setting="adaptiveArena"></label>
             <label>冲击镜头晃动<input type="checkbox" data-setting="shake"></label>
             <label>显示UI程度<select data-setting="ui"><option value="none">无</option><option value="simple">简略</option><option value="detailed">详细</option></select></label>
           </fieldset>

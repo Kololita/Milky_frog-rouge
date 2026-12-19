@@ -49,7 +49,7 @@ const classSummaries={
 export const runClasses=()=>EQUIPMENT.filter(item=>item.slot==='ultimate'&&ASSEMBLY_BOARDS.has(item.id)&&professionFor(item.id))
  .sort((a,b)=>(classRank.get(a.id)??classRank.size)-(classRank.get(b.id)??classRank.size));
 
-export function createRunStartUI(doc,{start,back,offer,customize=(id,done)=>done(),onPreview=()=>{},onConfirm=()=>{}}){
+export function createRunStartUI(doc,{start,back,offer,inRoom=()=>false,customize=(id,done)=>done(),onPreview=()=>{},onConfirm=()=>{}}){
  const get=id=>doc.getElementById(id);
  const classScreen=get('run-class-screen');
  if(!classScreen)return null;
@@ -130,9 +130,11 @@ export function createRunStartUI(doc,{start,back,offer,customize=(id,done)=>done
  function showClasses(){
   classScreen.hidden=false;
   updateScroll();
-  get('run-class-back').focus();
+  get('run-class-back').hidden=inRoom();
+  if(inRoom())roster.querySelector('button')?.focus();else get('run-class-back').focus();
  }
  function leave(){
+  if(inRoom()){doc.getElementById('settings-open').click();return;}
   classScreen.hidden=true;
   back(seed);
  }

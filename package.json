@@ -1,25 +1,36 @@
 {
   "name": "milk-heroes",
   "private": true,
-  "version": "0.7.2",
+  "version": "0.8.0",
   "type": "module",
   "main": "desktop/main.cjs",
   "description": "奶蛙动作游戏 · 离线练习场",
   "author": "Naiwa Project Team",
   "scripts": {
+    "lan": "npm run build && npm run build:launcher && node tools/lan-server.mjs",
+    "build:launcher": "node tools/build-launcher.mjs",
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
+    "build": "vite build && node tools/build-lan-assets.mjs",
     "verify": "node tools/verify-game.mjs",
+    "verify:coop": "node tools/verify_arena_resolution.mjs && node tools/verify_coop_save.mjs && node tools/verify_coop.mjs && node tools/verify_coop_routes.mjs && node tools/verify_coop_link.mjs",
+    "verify:launcher": "node tools/verify_local_launcher.mjs",
+    "verify:coop:recovery": "node tools/verify_coop_recovery.mjs",
+    "verify:coop:discovery": "node tools/verify_coop_discovery.mjs",
+    "verify:coop:edge": "node tools/verify_coop_edge.mjs",
+    "verify:coop:dist": "node tools/verify_coop_dist.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "desktop": "npm run build && powershell -NoProfile -ExecutionPolicy RemoteSigned -File tools/prepare-desktop.ps1 && output\\electron-runtime45\\electron.exe .",
     "package:win": "npm run build && powershell -NoProfile -ExecutionPolicy RemoteSigned -File tools/prepare-desktop.ps1 && electron-builder --win --x64"
   },
   "dependencies": {
-    "three": "^0.180.0"
+    "three": "^0.180.0",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "electron": "45.0.0",
     "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.0",
+    "sharp": "0.34.5",
     "vite": "7.3.7"
   },
   "engines": {

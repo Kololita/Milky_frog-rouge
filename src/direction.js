@@ -1,7 +1,7 @@
 /** WASD in the horizontal plane of the visible camera; no input gives null. */
-export function screenInputDirection(keys, cameraForward) {
-  const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
-  const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+export function screenInputDirection(keys, cameraForward, stick) {
+  const forward = stick?.r ? -stick.y : Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
+  const right = stick?.r ? stick.x : Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
   if (!forward && !right) return null;
   const length = Math.hypot(cameraForward.x,cameraForward.z);
   const fx = length > 1e-6 ? cameraForward.x/length : 0;

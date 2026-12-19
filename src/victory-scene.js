@@ -1,4 +1,5 @@
 import {createRouteGates} from './route-gates.js';
+import {ROUTE_HINT} from './coop-route.js';
 import {NODE_LABELS} from './run-rules.js';
 import {atlas} from './celestial-model.js';
 import {treasureChest,coinGeometry} from './victory-models.js';
@@ -61,13 +62,13 @@ export function createVictoryScene(scene,prompt,hud,onCoins=()=>{}){
    return stage==='claimed'?gates.center:chest.position;
   },
   footprint,get obstacle(){return root.visible?footprint(kind):null;},
- show(state,heading,exitRadius,facing=heading,nodes=[],placement,guideId){
+ show(state,heading,exitRadius,facing=heading,nodes=[],placement,guideId,duo=false){
   kind=state.kind;stage=state.stage;shownAt=performance.now();openedAt=closedAt=-Infinity;droppedGold=0;
   root.visible=true;
   chest.visible=kind==='chest';trophy.visible=kind==='trophy';
   chest.rotation.y=trophy.rotation.y=facing;
   gates.center.set(Math.sin(heading)*exitRadius,0,Math.cos(heading)*exitRadius);
-  gates.set(kind==='chest'?nodes:[],i=>({scale:PORTAL_SCALE,...placement(i)}),guideId);
+  gates.set(kind==='chest'?nodes:[],i=>({scale:PORTAL_SCALE,...placement(i)}),guideId,duo);
   lid.rotation.x=stage==='opened'?-1.23:0;coins.visible=false;
   hud.hidden=false;hud.classList.toggle('is-trophy',kind==='trophy');
   hud.classList.toggle('reward-claimed',stage==='claimed');
@@ -75,7 +76,7 @@ export function createVictoryScene(scene,prompt,hud,onCoins=()=>{}){
   stage=next;
   if(next==='opened'){openedAt=performance.now();droppedGold=amount;}
   if(next==='claimed'){closedAt=performance.now();hud.classList.toggle('reward-claimed',true);}
- },clear(){root.visible=false;hud.hidden=true;kind=null;},update(position){
+ },clear(){root.visible=false;hud.hidden=true;kind=null;},update(position,route,dt,key,go){
   if(!root.visible)return;
   const now=performance.now(),age=(now-shownAt)/1000,t=(now-openedAt)/1000;
   const entry=.72+.28*ease(age/.35);
@@ -102,8 +103,15 @@ export function createVictoryScene(scene,prompt,hud,onCoins=()=>{}){
     coins.instanceMatrix.needsUpdate=true;
    }
   }
+  prompt.firstElementChild.hidden=false;
+  if(route&&kind==='chest'&&stage==='claimed'){
+   gates.meters(route.update(key,dt,gates.nearest(position,true),go));
+   prompt.hidden=false;prompt.firstElementChild.hidden=true;
+   prompt.lastElementChild.textContent=ROUTE_HINT;
+   return;
+  }
   const target=nearest(position);
-  const label=target?.id!=null?'前往'+NODE_LABELS[target.type]:{chest:'开启宝箱',trophy:'领取奖杯'}[target];
+  const label=target?.id!=null?(route?'放弃奖励后站圈':'前往'+NODE_LABELS[target.type]):{chest:'开启宝箱',trophy:'领取奖杯'}[target];
   prompt.hidden=!label;
   if(label)prompt.lastElementChild.textContent=label;
  }};
