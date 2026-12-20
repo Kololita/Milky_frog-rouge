@@ -4,6 +4,7 @@ import {electricChainStage} from './elemental-ultimates.js';
 // Bits correspond to independent percussion and counter-melody stems.
 export function phaseMask(mode,e){
   switch(mode){
+    case 'surge':
     case 'samurai':return e.phase>=3?3:e.phase===2?1:0;
     case 'stonekeeper':return e.healthThresholdMoveCount>=2?3:e.healthThresholdMoveCount===1?1:0;
     case 'cinderWarden':return e.activeAura?1:0;
@@ -201,9 +202,21 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         }
         case 'earthRollEnded':playerSound('rock',.8,1.42);break;
         case 'bossTransitionStarted':sound('phase',.8);break;
+        case 'surgeFx':{
+          const f={water:['stoneTide',.19,1.08,.3],rain:['stoneJet',.095,1.18,.4],steam:['quench',.31,1.14,.26],
+            fire:['fire',.55,.78,.3],electric:['staticArc',.46,.91,.2],rock:['stoneLeap',.58,.89],
+            normal:['palmAir',.24,.76],parry:['shatter',.35,1.11],break:['thunder',.37,.78]}[e.kind];
+          if(f)sound(...f);
+          break;
+        }
         case 'bossLightning':sound('thunder',.85);break;
         case 'bossSwing':if(samuraiSwings.has(e.motion))sound('slash',.66,.87+Math.random()*.23);break;
         case 'monsterMove':
+          if(e.motion?.startsWith('surge-')){
+            const tone=['surge-rail','surge-lance'].includes(e.motion)?'staticArc':
+              ['surge-seed','surge-burst'].includes(e.motion)?'fire':'water';
+            sound(tone,.18,.75,.19);
+          }
           if(e.motion==='earthsplit'){mix.hammer('lift');sound(...stoneSounds.lift);}
           break;
         case 'monsterSwing':{

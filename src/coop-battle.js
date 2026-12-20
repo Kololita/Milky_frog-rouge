@@ -24,7 +24,7 @@ export function chooseTarget(e,players,now){
  }
  a.last=players[a.id];return a.last;
 }
-const worldEvents=new Set(['monsterSwing','monsterMove','bossSwing','bossLightning','bossTransitionStarted','groundDischarge','mantisShock','mantisCrash','inductionPulse','terrainFissure','stoneUpheaval','fissureSpray','enemyDefeated','enemyAuraStarted','enemyProjectileReleased','eliteBreakout','coolingActivated','enemyAuraEnded']);
+const worldEvents=new Set(['surgeFx','monsterSwing','monsterMove','bossSwing','bossLightning','bossTransitionStarted','groundDischarge','mantisShock','mantisCrash','inductionPulse','terrainFissure','stoneUpheaval','fissureSpray','enemyDefeated','enemyAuraStarted','enemyProjectileReleased','eliteBreakout','coolingActivated','enemyAuraEnded']);
 const fields=('x z heading height health maxHealth attackPower state elapsed moving phase transitionDuration transitionHit transitionTo transitionStrikeAt lightningAt evadeDuration windup telegraph swingDuration hitAt hitResolved recovery linkRecovery flash dazeUntil stun actionSuperArmor move throwVisual riseUntil riseDuration downUntil backThrowImmuneUntil groundLightning groundPulses plateReady activeAura recoveryTarget recoveryStrikeResolved healthThresholdMoveCount extractStart extracting swordAnchor parryFeedbackStart parryFeedbackDuration parryGlowUntil field circuit').split(' ');
 // Each packet is self-contained. Positional fields avoid repeating long names and
 // still clear stale values after a lost packet or a change of attack.
@@ -62,6 +62,7 @@ export function scaleCoopEnemies(enemies,otherMax){
  for(const [i,e] of enemies.entries()){
   // Each player's encounter modifier applies to their half of the shared pool.
   e.health=e.maxHealth=Math.round((e.maxHealth+(otherMax?.[i]??e.maxHealth))*125)/100;
+  if(e.surge)e.surge.max=e.maxHealth;
  }
 }
 const point=p=>pick(p,['x','z','height','heading','width','length','attackPower','damageMultiplier']);
@@ -71,11 +72,13 @@ export function createCoopBattle(b,host,send,readPose){
  const aiPose=()=>({...readPose(),hp:b.player.health});
  const live=()=>[aiPose(),peer??{...aiPose(),hp:0}];
  function snapshot(){
-  return {kind:'world',seq:++sim,time:b.enemyTime,foes:b.enemies.map(packEnemy),
+  return {kind:'world',seq:++sim,time:b.enemyTime,foes:b.enemies.map(packEnemy),surge:b.surge?.pack(b),
    shots:b.enemyProjectiles.map(({owner,...s})=>({...s,owner:owner.id})),valves:b.coolingValves};
  }
  function sync(m){
-  if(m.seq<=received||m.foes.length!==b.enemies.length)return;
+  if(m.seq<=received)return;
+  if(m.surge&&b.surge)b.surge.restore(b,m.surge,m.time);
+  if(m.foes.length!==b.enemies.length)return;
   received=m.seq;b.enemyTime=m.time;b.defeated=0;
   for(const [i,f] of m.foes.entries()){
    const e=b.enemies[i];
@@ -101,7 +104,8 @@ export function createCoopBattle(b,host,send,readPose){
  }
  function remoteDamage(e,m){
   if(!e.alive||e.invulnerable||e.state==='thrown'&&!e.remoteThrow||!(m.damage>0&&Number.isFinite(m.damage)))return;
-  e.health=Math.max(0,Math.round((e.health-m.damage)*100)/100);e.flash=.16;e.lastDamageAt=b.enemyTime;
+  const damage=e.surge?e.surge.cap(b,e,m.damage,m.source,'',m.origin,m.level,true):m.damage;
+  e.health=Math.max(0,Math.round((e.health-damage)*100)/100);e.flash=.16;e.lastDamageAt=b.enemyTime;
   track(e,1);
   if(!e.alive){
    e.state='dead';e.elapsed=0;e.throwVisual=null;e.remoteThrow=false;b.defeated++;b.emit('enemyDefeated');
@@ -183,6 +187,7 @@ export function createCoopBattle(b,host,send,readPose){
    }
    if(!e)return;
    if(m.kind==='hit')remoteDamage(e,m);
+   if(m.kind==='gelParry'&&e.surge&&peer)e.surge.parry(b,e,m.serial,peer);
    if(m.kind==='enemyParry'&&e.alive&&e.state==='windup'&&e.move?.kind==='parry'){
     b.setEnemyCounter(e,m.pose);
    }

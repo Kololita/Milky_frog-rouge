@@ -1,3 +1,4 @@
+import {createBasin} from './surge-basin.js';
 import {inductionCourt} from './induction-court.js';
 import {createObservatory} from './observatory.js';
 import {createBoilerRoom} from './boiler-room.js';
@@ -23,20 +24,21 @@ export function createArenaView(scene,ground,grid,doc=globalThis.document){
   const fogNear=scene.fog.near,fogFar=scene.fog.far,reedSky=new THREE.Color("#afb6a6");
   const arenaGround=new THREE.Color('#272c39'),arenaSky=new THREE.Color('#9ba3b6'),stoneSky=new THREE.Color('#adb8c4');
   const moon=new THREE.Vector3(-5,13,6),silver=new THREE.Color('#e6e5ff'),mist=new THREE.Color('#625e7e');
-  const court=inductionCourt(scene);
-  return {ready:Promise.all([ready,court.ready]),court,group,columnParts,boiler,stonePlatform,reedField,setMode(mode){
+  const court=inductionCourt(scene),basin=createBasin(scene),haze=new THREE.Color(0x94afb3);
+  return {ready:Promise.all([ready,court.ready]),court,basin,group,columnParts,boiler,stonePlatform,reedField,setMode(mode){
     const practice=mode==='practice',foundry=mode==='cinderWarden',stone=mode==='stonekeeper',reeds=mode==='samurai';
     court.root.visible=mode==='scythemoth';
-    const observatory=!court.root.visible&&!practice&&!foundry&&!stone&&!reeds;
+    const surge=mode==='surge';basin.setMode(surge);
+    const observatory=!surge&&!court.root.visible&&!practice&&!foundry&&!stone&&!reeds;
     if(daylight){
-      daylight.position.copy(court.root.visible?moon:stone?terraceSun:observatory?dawn:defaultSun);
-      daylight.color.copy(court.root.visible?silver:stone?terraceSunColor:observatory?warm:defaultSunColor);
+      daylight.position.copy(court.root.visible?moon:(surge||stone)?terraceSun:observatory?dawn:defaultSun);
+      daylight.color.copy(court.root.visible?silver:surge?warm:stone?terraceSunColor:observatory?warm:defaultSunColor);
       daylight.intensity=stone?3.6:defaultSunIntensity;
     }
     if(skylight)skylight.intensity=stone?1.85:defaultSkyIntensity;
     reedField.root.visible=reeds;
-    scene.fog.near=court.root.visible?19:stone?24:reeds?20:fogNear;
-    scene.fog.far=court.root.visible?66:stone?83:reeds?75:fogFar;
+    scene.fog.near=surge?11:court.root.visible?19:stone?24:reeds?20:fogNear;
+    scene.fog.far=surge?45:court.root.visible?66:stone?83:reeds?75:fogFar;
     boiler.setMode(foundry);
     stonePlatform.visible=stone;
     ground.visible=practice;
@@ -44,6 +46,6 @@ export function createArenaView(scene,ground,grid,doc=globalThis.document){
     grid.visible=practice;
     ground.material.color.copy(practice?baseGround:arenaGround);
     scene.background.copy(practice?baseBackground:reeds?reedSky:stone?stoneSky:arenaSky);
-    scene.fog.color.copy(court.root.visible?mist:practice?baseFog:reeds?reedSky:stone?stoneSky:arenaSky);
+    scene.fog.color.copy(surge?haze:court.root.visible?mist:practice?baseFog:reeds?reedSky:stone?stoneSky:arenaSky);
   }};
 }

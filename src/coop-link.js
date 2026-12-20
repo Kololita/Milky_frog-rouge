@@ -18,8 +18,8 @@ export function openLink({code,invitation,recover,onState,onData,Socket=WebSocke
  }
  function connect(){
   ws=new Socket(address);
-  ws.onopen=()=>{if(closed){ws.close();return;}write(seat?{type:'resume',code:seat.code,token:seat.token,version:'0.8.0'}:
-    {type:recover?'recover':code?'join':'create',code,invitation,token:recover,version:'0.8.0'});};
+  ws.onopen=()=>{if(closed){ws.close();return;}write(seat?{type:'resume',code:seat.code,token:seat.token,version:'0.8.1'}:
+    {type:recover?'recover':code?'join':'create',code,invitation,token:recover,version:'0.8.1'});};
   ws.onmessage=({data})=>{
    const m=JSON.parse(data);
    if(closed)return;

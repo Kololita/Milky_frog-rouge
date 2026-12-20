@@ -84,15 +84,36 @@ for(const lag of [0,1,3,5]){
  assert.equal(g.player.health,100);assert(g.player.counterReady,'guest perfect block');
  assert(!h.player.counterReady);assert.equal(g.player.pose,46.04);
 }
+// An incoming burst on the guest is guarded there. Its recoil must also
+// cancel the host's active attack, without giving the host counter energy.
+{
+ const t=pair('surge',2),[h,g]=t.duo;
+ h.surge.enter(h,3);h.enemy.z=2;h.surge.forced='burst';h.surge.next=0;
+ Object.assign(t.poses[1],{x:0,invulnerable:false,guarding:true,guardElapsed:.055,guardPerfectScale:1});
+ t.poses[0].z=-8;
+ t.tick(108);
+ assert.ok(g.player.counterReady&&!h.player.counterReady,'guest-only gold');
+ assert.equal(h.enemy.state,'dazed');assert.equal(g.enemy.state,'dazed');
+ assert.equal(h.surge.active,null);
+}
 for(const mode of [...ENCOUNTERS.keys()].filter(id=>id!=='practice')){
  const t=pair(mode,2),[h,g]=t.duo;
  for(let step=0;step<1800;step++){
-  if(step===180)h.enemy.health*=.7;
-  if(step===860)h.enemy.health*=.35;
+  if(mode==='surge'&&(step===180||step===860)){
+    // Force each threshold through the real damage path. The shared pool clamps overkill.
+    h.damageEnemy(h.enemy,1e6,{origin:t.poses[0],impactLevel:1});
+  }else if(step===180)h.enemy.health*=.7;
+  else if(step===860)h.enemy.health*=.35;
   t.poses[0].x=Math.sin(step*.012)*3;t.poses[1].x=-t.poses[0].x;
   t.poses[0].z=Math.cos(step*.012)*3;t.poses[1].z=-t.poses[0].z;
   const before=h.enemies.map(e=>({state:e.state,aim:e.aggro?.id}));
   t.tick();
+  if(mode==='surge'){
+   const phaseAt=f=>f<278?1:f<958?2:3;
+   if(Math.abs(step-278)<=5||Math.abs(step-958)<=5)continue;
+   assert.equal(h.surge.phase,phaseAt(step));assert.equal(g.surge.phase,h.surge.phase);
+   assert.equal(g.enemies.length,h.enemies.length);
+  }
   for(const e of h.enemies){
    if(['windup','transition','recover'].includes(before[e.id].state))assert.equal(e.aggro?.id,before[e.id].aim);
    assert(Number.isFinite(e.x+e.z+e.heading+e.health),mode);

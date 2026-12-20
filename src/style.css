@@ -629,3 +629,4 @@ html body.assembly-cursor-active,html body.assembly-cursor-active *{cursor:none!
 #equipment-detail.talents dl>div{display:block;background:#10182388;border:1px solid #526175;border-radius:12px;padding:16px}
 #equipment-detail.talents dt{color:#f4da9b;font-weight:bold;margin-bottom:8px}
 @media(max-width:760px){#equipment-detail{width:94vw}#equipment-detail>div{grid-template-columns:1fr}#equipment-portrait{display:none}}
+#boss-hint:not(:empty){font:600 16px/1.95 "Microsoft YaHei",sans-serif;color:#ffefc3;text-shadow:0 1px 4px #111}

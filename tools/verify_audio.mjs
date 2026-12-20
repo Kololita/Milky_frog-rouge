@@ -25,7 +25,7 @@ for(const {id,kind} of ENCOUNTERS.values()){
   trackNames.add(name);
 }
 for(const name of trackNames)assert(file('music/'+name+'.ogg').length>1000);
-assert.equal(trackNames.size,13);
+assert.equal(trackNames.size,14);
 assert.equal(sceneMusic(battle,false),'home');
 assert.equal(sceneMusic(battle,false,{status:'map'}),'journey');
 for(const room of ['rest','event','shop'])assert.equal(sceneMusic(battle,false,{},room),room);
@@ -415,4 +415,4 @@ mix.sustainSkill('arcLive',.25,1);
 assert.equal(nodes.at(-1),arc);
 mix.pause(true);mix.sustainSkill('arcLive',.25,1);
 assert(arc.stopped);
-console.log('Audio OK: 13 themes, 66 cues, 9 ultimates, 5 skills, active laugh, swing timing, stone recovery events, continuous music ducking, stage changes, break laugh, synchronized hammer, drum and stems, and cancellation.');
+console.log('Audio OK: 14 themes, 66 cues, 9 ultimates, 5 skills, active laugh, swing timing, stone recovery events, continuous music ducking, stage changes, break laugh, synchronized hammer, drum and stems, and cancellation.');

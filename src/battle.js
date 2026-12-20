@@ -83,6 +83,7 @@ export class Battle {
     });
     this.enemy=this.enemies[0];this.enemyStats=this.enemy.stats;
     this.enemyName=group.name??this.enemyStats.name??'训练人偶';
+    this.surge=group.createSurge?.(this)??null;
   }
   createEnemy(encounter,index=0) {
     const Actor=actorTypeFor(encounter),enemy=new Actor(encounter,index);
@@ -477,7 +478,7 @@ export class Battle {
   }
   beginRage(){return this.beginUltimate();}
   stunEnemy(enemy,duration){
-    if(enemy.field||!enemy.alive)return;
+    if(enemy.field||!enemy.alive||enemy.surge?.transition)return;
     this.coop?.notify('stun',enemy,{duration});
     if(enemy.state==='transition'&&!enemy.transitionHit)enemy.pendingPhase=enemy.transitionTo;
     if(enemy.state==='rising'){
@@ -675,7 +676,7 @@ export class Battle {
     return exposure(this.ascension,this.player.pose,this.maxPose)*this.playerResistanceMultiplier(element,time)*this.playerResistanceMultiplier(delivery,time)*talent*(this.potionCapacity>0&&this.player.potions===this.potionCapacity?this.talent('fullFlasks'):1);
   }
   damageEnemy(enemy,damage,{label,impactLevel,origin,attackName,source='attack',strong=impactLevel>=2,credited=true,ignoreReduction=false,delivery='melee',element='normal',attackStart=origin,punch=false}){
-    if(enemy.field)return 0;
+    if(enemy.field||enemy.surge&&!enemy.damageable)return 0;
     const before=enemy.health;
     // Circuit armour also attenuates siphons that bypass move-specific protection.
     const rain=this.rainAt(enemy);
@@ -708,6 +709,12 @@ export class Battle {
         rainDamageMultiplier(rain,element)*damageResistanceMultiplier(enemy.resistances,element,delivery)*reduction,
     }));
     damage=roundDamage(components.reduce((sum,part)=>sum+part.damage,0));
+    if(enemy.surge){
+      const original=damage;
+      damage=enemy.surge.cap(this,enemy,damage,source,attackName??label,origin,impactLevel);
+      if(!damage)return 0;
+      for(const part of components)part.damage*=damage/original;
+    }
     if(damage>0&&before>0&&credited&&punch&&this.passives?.raiderReprisal)this.raiderReprisal=Math.min(GEAR.raiderComboCap,this.raiderReprisal*GEAR.raiderComboStep);
     if(credited&&damage>0&&before>0){
       this.changeOathAttack(.3);
@@ -845,7 +852,7 @@ export class Battle {
       for(const valve of this.coolingValves)if(valve.health>0&&overlapsHeight(volume,valve,valve.bodyHeight)&&inAttackArea(pose,pose.heading,valve,stats.range*this.attackRangeMultiplier,stats.halfAngle,valve.radius)){swing.connected=true;damageCoolingValve(this,valve,damage);}
       for(const enemy of this.enemies){
         if(!enemy.damageable||!overlapsHeight(volume,enemy,enemy.bodyHeight))continue;
-        if(!inAttackArea(pose,pose.heading,enemy,stats.range*this.attackRangeMultiplier,stats.halfAngle,enemy.radius))continue;
+        if(!inAttackArea(pose,pose.heading,enemy,stats.range*this.attackRangeMultiplier,stats.halfAngle,enemy.contactRadius?.(pose)??enemy.radius))continue;
         swing.connected=true;
         if(this.tryEnemyParry(enemy,pose,stats,{contact:true}))return;
         this.damageEnemy(enemy,damage,{...damageType,attackName:attack.name,label:stats.label,impactLevel:stats.impactLevel,origin:pose,source:stats.radial?'slam':'melee',punch:['Attack1','Attack2','Attack3'].includes(attack.name)});
@@ -979,6 +986,7 @@ export class Battle {
         p.guard=roundDamage(returnPose?Math.min(this.maxPose,before+returnPose):Math.max(poseFloor,tier.minimumGuard??0,before-poseCost));
         this.absorbPlayerDamage(chipDamage,true,damageType.element);if(chipDamage>0)this.applyPlayerStatus(statusOnHit);
         const perfect=tier.name==='perfect';
+        if(perfect&&attack.serial&&e.surge)e.surge.parry(this,e,attack.serial,pose);
         if(perfect&&this.passives?.mirrorReturn&&p.health>0)p.shield+=GEAR.mirrorShield*this.passives.mirrorReturn;
         if(perfect&&this.runTalents?.parryStrike)this.talentParryUntil=hitTime+5;
         const counterReady=damageType.delivery==='melee'&&(perfect||(this.ascension<2&&tier.name!=='late'));
@@ -1022,7 +1030,7 @@ export class Battle {
     // Paired animations may suspend AI updates; timed effects still use world time.
     for(const actor of this.enemies){
       actor.effects.update(this.enemyTime);
-      if(this.ascension===5&&(this.coop?this.coop.host:this.player.health>0))regenerateEnemy(actor,this.enemyTime,worldDt);
+      if(this.ascension===5&&(!actor.surge||actor.id===0)&&(this.coop?this.coop.host:this.player.health>0))regenerateEnemy(actor,this.enemyTime,worldDt);
     }
     this.quenchRain(pose);
     updateCooling(this,pose);
@@ -1078,6 +1086,7 @@ export class Battle {
       updateEnemyAuras(this,pose);
       return;
     }
+    this.surge?.tick(this,worldDt,pose);
     this.updateGroupAggro(this.coop&&!p.health?this.coop.peer??pose:pose);
     for(const enemy of this.enemies){
       if(paired?.target===enemy&&this.backThrow&&!this.backThrow.recoveryStarted)continue;
@@ -1164,4 +1173,3 @@ export class Battle {
     return {x:x-pose.x,z:z-pose.z};
   }
 }
-

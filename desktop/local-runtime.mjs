@@ -19,7 +19,7 @@ if(process.argv.includes('--licenses')){
   return;
  }
  process.title='奶蛙 · 本地版';
- console.log('\n  奶蛙  /  v0.8.0\n\n  游戏已启动  '+url+
+ console.log('\n  奶蛙  /  v0.8.1\n\n  游戏已启动  '+url+
   '\n  请保留此窗口。关闭窗口将停止本地游戏和联机。\n\n  进入「双人远征」粘贴直连邀请码或邀请链接，或自己创建房间。\n');
  execFile(join(process.env.SystemRoot,'explorer.exe'),[url],()=>{});
  process.once('SIGINT',host.close);

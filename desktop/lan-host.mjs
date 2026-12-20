@@ -158,7 +158,7 @@ sockets.on('connection',(ws,req)=>{
   if(!m||typeof m.type!=='string')return;
   if(!seat){
    const recover=m.type==='recover',host=m.type==='create'||recover;
-   if(m.version!=='0.8.0')return fail('版本不同，请刷新页面');
+   if(m.version!=='0.8.1')return fail('版本不同，请刷新页面');
    if(host){
     if(!local(req.socket.localAddress)||!local(req.socket.remoteAddress))return fail('请在房主电脑上创建房间');
     let code=m.code,invite,guest,epoch=0;

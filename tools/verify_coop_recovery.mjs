@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {startLanHost} from '../desktop/lan-host.mjs';
 import {parseInvite,encodeInvite} from '../desktop/lan-invite.mjs';
 import {openLink} from '../src/coop-link.js';
-const host=5224,local=await startLanHost(0),links=[];
+const host=5230,local=await startLanHost(0),links=[];
 function connect(port,options={}){
  const client={events:[],data:[]};
  class Socket extends WebSocket{
@@ -27,7 +27,7 @@ try{
  const url='http://'+ips[0]+':'+host+'/?invite='+invite+'&room='+code;
  const invitation=encodeInvite(url);
  assert.deepEqual(parseInvite(invitation),parseInvite(url));
- for(const invalid of ['http://127.0.0.1:5224/','http://localhost:5224/','http://10.1.2.3:80/','https://10.1.2.3:5224/']){
+ for(const invalid of ['http://127.0.0.1:5230/','http://localhost:5230/','http://10.1.2.3:80/','https://10.1.2.3:5230/']){
   assert(!parseInvite(invalid+url.slice(url.indexOf('?'))));
  }
  const bad=connect(local.port,{code,invitation:encodeInvite(url.replace(invite,'X'.repeat(24)))});
@@ -48,7 +48,7 @@ try{
  assert.equal((await fetch(url,{method:'HEAD'})).status,410);
  const sock=new WebSocket('ws://127.0.0.1:'+host+'/coop',{origin:'http://127.0.0.1:'+host});
  await once(sock,'open');
- sock.send(JSON.stringify({type:'recover',code,token,version:'0.8.0'}));
+ sock.send(JSON.stringify({type:'recover',code,token,version:'0.8.1'}));
  const seat=JSON.parse((await once(sock,'message'))[0]);
  assert.equal(seat.invite,invite);
  const guest=connect(local.port,{code,invitation:url});

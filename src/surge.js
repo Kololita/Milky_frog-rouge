@@ -1,0 +1,313 @@
+import {Monster} from './monster.js';
+import {AttackMove} from './enemy-move.js';
+import {PLAYER_STATS} from './battle-values.js';
+import {TidalWater} from './surge-water.js';
+import {angle,dist,inside,offset,mix,clamp,TAU,PI,blastRadius,sample,aim,tunes,scaleFor,formFor,contour,dent,relax} from './surge-shape.js';
+
+const names=['','潮生 · 潜渊','潮生 · 双劫','潮生 · 归一'];
+const moves={water:['tide','divide','sweep','ram','drop'],fire:['burst','seed','ram','drop'],
+ electric:['lance','rail','sweep','ram'],prism:Object.keys(tunes)};
+const ranges={
+ tide:[0,3.9,3],divide:[0,13,2.5],sweep:[0,3.4,1.7],drop:[0,8.9,1.2],ram:[1.7,7.2,1.65],
+ burst:[0,4.5,3],seed:[4.6,14,2.55],lance:[0,5.35,3.2],rail:[4.5,13,2.65]
+};
+function random(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296;}
+export function select(s,e,d){
+ const choices=[];let total=0;
+ for(const k of moves[e.form]){
+   const [lo,hi,w]=ranges[k];if(d<lo||d>hi)continue;
+   let weight=w;
+   if(s.recent.at(-1)===k)weight*=.065;
+   if(s.recent.at(-2)===k)weight*=s.phase===2?.19:.48;
+   if(s.phase===2&&e.lastKey===k)weight*=.45;
+   if(k==='divide'&&d<4)weight*=.24;
+   if(s.phase===1&&k==='drop'&&d>4)weight*=1.65;
+   if(k==='ram'&&d>4.6)weight*=1.8;
+   if(s.phase===1&&k==='divide'&&d>8.8&&s.recent.at(-1)==='divide')weight=0;
+   if(s.phase===3){
+     if(s.recent.at(-1)==='tide'&&k==='lance'||s.recent.at(-1)==='ram'&&k==='burst')weight*=3;
+     if(tunes[k][1]==='water'&&s.water.area(s.clock)<8)weight*=2.4;
+     if(tunes[k][1]==='normal')weight*=.73;
+   }
+   total+=weight;choices.push([k,total]);
+ }
+ const v=random(s)*total;
+ return choices.find(x=>x[1]>v)?.[0]??null;
+}
+class SurgeActor extends Monster{
+ get invulnerable(){return !!this.surge?.transition||super.invulnerable;}
+ get damageTakenMultiplier(){return this.state==='dazed'?1.52:super.damageTakenMultiplier;}
+ get resistances(){return {...super.resistances,...(this.form==='prism'?{}:{[this.form]:32})};}
+ contactRadius(p){return sample(this).r*contour(this,angle(this,p));}
+ act(b,dt,p){this.surge.drive(this,b,dt,p);}
+}
+function setForm(s,e){
+ e.surge=s;e.phase=s.phase;e.form=formFor(s.phase,e.id);e.massRadius=scaleFor(s.phase,e.id);
+ e.radius=e.massRadius*.73;e.uiHeight=e.massRadius*1.6+.27;e.bodyHeight=e.massRadius*1.5;
+ e.gel=new Float32Array(32);e.gelV=new Float32Array(32);
+ e.state='chase';e.elapsed=e.height=e.flash=0;e.move=null;e.heading=PI;e.maxHealth=s.max;
+ e.hits=new Set();e.bend=1;e.lastKey=null;
+ Object.defineProperties(e,{
+   health:{configurable:true,get(){return this.retired?0:s.hp;},set(v){if(!this.retired)s.hp=v;}},
+   lastDamageAt:{configurable:true,get(){return s.lastDamage;},set(v){s.lastDamage=v;}}
+ });
+}
+export class Surge{
+ constructor(b){
+   this.phase=1;this.hp=this.max=b.enemy.health;this.clock=0;this.next=1.15;this.turn=0;
+   this.lead=b.enemy;this.active=null;this.transition=0;this.recent=[];this.serial=0;
+   this.water=new TidalWater();this.fx=[];this.hint='';this.until=0;this.lastDamage=-Infinity;
+   this.seed=(b.enemy.seed^Math.floor(Math.random()*0xffffffff))>>>0;
+   this.claims=new Map();this.drip=0;
+   setForm(this,b.enemy);b.enemyName=names[1];
+ }
+ pack(b){
+   return {phase:this.phase,transition:this.transition,active:this.active?.id,home:this.home,max:this.max,
+    hint:this.hint,until:this.until,fx:this.fx,serial:this.water.serial,stamps:this.water.history,
+    shapes:b.enemies.map(e=>[e.bend,e.recoil??e.massRadius,...Array.from(e.gel,x=>Math.round(x*100))])};
+ }
+ restore(b,s,t){
+   if(this.phase!==s.phase){this.home=s.home;this.split(b,s.phase);}
+   this.clock=t;this.transition=s.transition;this.max=s.max;this.hint=s.hint;this.until=s.until;
+   this.fx=s.fx;this.active=b.enemies[s.active];this.water.restore(s.stamps,s.serial);
+   for(const [i,e] of b.enemies.entries()){
+     const shape=s.shapes[i];e.bend=shape[0];e.recoil=shape[1];for(let j=0;j<32;j++)e.gel[j]=shape[j+2]/100;
+   }
+ }
+ get floor(){return Math.round(this.max*[0,.67,.32,0][this.phase]*100)/100;}
+ say(msg,d=1.25){this.hint=msg;this.until=this.clock+d;}
+ fxAt(b,kind,p,r,life=.55){
+   this.fx.push({kind,x:p.x,z:p.z,r,t:this.clock,life});
+   b.emit('surgeFx',{kind,x:p.x,z:p.z});
+ }
+ cap(b,e,n,source,label,p,level,remote=false){
+   if(this.transition||e.retired||!this.hp||n<=0)return 0;
+   if(!remote){
+     if(this.at!==b.time){this.at=b.time;this.claims.clear();}
+     const key=source+'-'+label,prev=this.claims.get(key);
+     if(prev&&prev!==e)return 0;
+     this.claims.set(key,e);
+   }
+   dent(e,p,level>=2?7:3.2);
+   if(level>=2&&e.state==='windup'&&e.move?.key==='burst'&&e.hitAt-e.elapsed>.24){
+     e.ventHit={a:p?angle(e,p):e.heading,until:this.clock+.18};
+   }
+   const dealt=Math.max(0,Math.min(n,this.hp-this.floor));
+   if(b.coop&&!b.coop.host)return dealt;
+   if(this.hp-dealt<=this.floor+1e-6){
+     this.active=null;
+     if(this.phase===3){
+       this.fxAt(b,'break',e,3,1.25);e.move=null;
+     }else{
+       this.transition=1.65;this.home=inside(e,7.3);
+       this.say(this.phase===1?'水膜破裂 · 火雷分流':'双核归一 · 潮色示招',1.65);
+       for(const actor of b.enemies){
+         actor.state='transition';actor.move=null;actor.elapsed=actor.height=0;
+         actor.from={x:actor.x,z:actor.z};
+       }
+       b.emit('bossTransitionStarted');
+     }
+   }
+   return dealt;
+ }
+ split(b,phase){
+   const root=this.lead;
+   this.phase=phase;this.transition=0;this.turn=0;this.recent=[];this.next=this.clock+1.08;
+   this.active=null;this.second=false;
+   if(phase===2){
+     const other=b.createEnemy(root.encounter,1);b.enemies=[root,other];
+     for(const e of b.enemies){
+       setForm(this,e);Object.assign(e,inside(offset(this.home,(e.id?1:-1)*PI/2,1.53),9.5));
+     }
+   }else{
+     for(const actor of b.enemies)if(actor!==root)actor.retired=true;
+     b.enemies=[root];setForm(this,root);Object.assign(root,this.home);
+   }
+   b.focusEnemy(root);b.enemyName=names[phase];this.until=0;
+ }
+ enter(b,phase,preview=true){
+   if(preview){this.hp=Math.round(this.max*(phase===2?.67:.32)*100)/100;this.home={x:0,z:3.8};}
+   else if(phase===3)this.home={x:0,z:0};
+   this.split(b,phase);
+   if(phase===2){
+     for(let i=0;i<6;i++)this.pool(offset(this.home,i*TAU/6+.18,4.1),1.36,18);
+     this.drip=this.clock+6;this.fxAt(b,'water',this.home,3.26,.88);
+   }else this.fxAt(b,'break',this.home,2.6,.75);
+ }
+ pool(p,r,life=14){this.water.stamp('water',inside(p,10.35),r,this.clock,life);}
+ tick(b,dt,p){
+   this.clock=b.enemyTime;
+   const t=this.clock;
+   this.fx=this.fx.filter(f=>t<f.t+f.life);this.water.prune(t);
+   for(const actor of b.enemies)relax(actor,dt);
+   if(!this.hp)return;
+   if(this.transition){
+     this.transition=Math.max(0,this.transition-dt);
+     if(this.phase===2)for(const e of b.enemies)Object.assign(e,mix(e.from,{x:0,z:0},1-this.transition/1.65));
+     if(!this.transition){
+       this.enter(b,this.phase+1,false);
+     }
+     return;
+   }
+   if(this.active&&this.active.state!=='windup'){this.next=Math.max(t+.55,this.active.dazeUntil+.08);this.active=null;}
+   if(this.phase===2&&t>=this.drip){
+     this.drip=t+4.6;
+     if(this.water.area(t)<26){
+       const a=random(this)*TAU;
+       for(const side of [-1,1]){
+         const q=inside(offset(p,a+side*1.53,3.26),9.4);
+         this.pool(q,1.42,15);this.fxAt(b,'rain',q,1.38,.82);
+       }
+     }
+   }
+   for(const zone of this.water.hot){
+     if(t-zone.t<.52)continue;
+     const hit=new AttackMove({element:'electric',delivery:'ranged',label:'水面放电',motionMultiplier:1.86,
+       poseDamage:12,impactLevel:1,heightMin:0,heightMax:.51,reach:.3,halfAngle:PI});
+     this.both(b,p,(v,who)=>{
+       if(zone.hits.has(who)||!this.water.pulse(v,zone,t)||(v.height??0)>.39)return;
+       zone.hits.add(who);this.contact(b,this.lead,v,who,hit,this.lead);
+     });
+   }
+ }
+ both(b,p,fn){
+   if(b.player.health>0)fn(b.coop?.ai?b.coop.local:p,0);
+   if(b.coop?.peer?.hp>0)fn(b.coop.peer,1);
+ }
+ contact(b,e,p,who,m,source){
+   const origin={x:source.x,z:source.z,heading:angle(source,p),attackPower:e.attackPower*e.damageMultiplier};
+   if(who)b.coop.strike(e,m,origin,true);
+   else b.strikePlayer(p,m,0,origin,true);
+ }
+ start(b,e,p,key){
+   const [label,element,lead,span,motionMultiplier,poseDamage,recovery]=tunes[key];
+   const ranged=['seed','divide','rail'].includes(key);
+   const prep=Math.max(1,lead-(this.phase===3?.09:0));
+   this.serial++;this.turn++;this.active=e;this.recent.push(key);this.recent=this.recent.slice(-3);
+   e.move=new AttackMove({key,serial:this.serial,label,element,span,motion:'surge-'+key,prepare:prep,
+     swing:span,motionMultiplier,poseDamage,recovery,recoveryDamageTaken:1.18,impactLevel:key==='drop'?2:1,
+     delivery:ranged?'ranged':'melee',unblockable:key==='drop',reach:1,halfAngle:PI,skipWarning:true,
+     lockLead:key==='seed'?.74:key==='drop'?.6:key==='rail'?.53:key==='divide'?.39:.34,
+     heightMin:0,heightMax:2.5,aimThroughout:true});
+   e.state='windup';e.elapsed=0;e.telegraph=e.hitAt=prep;e.windup=prep+span;e.swingDuration=span;
+   e.hitResolved=false;e.ventHit=null;e.move.vents=0;e.hits.clear();e.discharge=false;e.splashed=false;e.impact=false;
+   e.lastKey=key;aim(e,p);this.until=0;
+   b.emit('monsterMove',{motion:e.move.motion,label});
+ }
+ parry(b,e,serial,p){
+   if(!e?.move||e.move.serial!==serial||e.move.unblockable||this.transition||!this.hp||
+      !['windup','recover'].includes(e.state)||e.state==='recover'&&e.elapsed>.32)return;
+   if(b.coop&&!b.coop.host){b.coop.notify('gelParry',e,{serial});return;}
+   const k=e.move.key;
+   if(k==='seed')return;
+   const recoil={tide:'潮头反卷',divide:'断流',burst:'震散火囊',lance:'雷刺折返',rail:'引弦折返'};
+   const duration=k==='burst'?1.76:k==='divide'?1.05:recoil[k]?1.42:1.13;
+   e.recoil=sample(e).r;e.bend=clamp(dist(e,p),.9,4.8);e.state='dazed';e.elapsed=e.height=0;e.dazeUntil=this.clock+duration;
+   e.hitResolved=true;this.active=null;this.next=e.dazeUntil+.1;this.second=false;
+   this.say('完美格挡 · '+(recoil[k]??'失衡'),duration);
+   this.fxAt(b,'parry',p,.99);dent(e,p,9.2);
+ }
+ walk(e,p,dt,b){
+   const duo=this.phase===2,chosen=!duo||e.id===this.turn%2;
+   const d=dist(e,p),go=chosen&&!this.active;
+   const waiting=this.clock<this.next||!go;
+   if(!waiting){
+     const delay=this.clock-this.next;
+     if(d<4.85||delay>.74||d>8.1||this.forced){
+       const key=this.forced??select(this,e,d);this.forced=null;
+       if(key&&!((key==='ram'||key==='rail')&&b.rootedEnemy(e))){this.start(b,e,p,key);return;}
+     }
+   }
+   const side=duo?(e.id?1:-1):0;
+   const dir=angle(p,e)+side*(chosen?.04:.32),range=chosen?1.92:5.14;
+   const goal=inside(offset(p,dir,range),9.72),speed=chosen?(d>5?3.62:2.48):2.25;
+   const u=clamp(speed*dt/Math.max(.001,dist(e,goal)));
+   e.heading=angle(e,p);e.state='chase';
+   Object.assign(e,mix(e,goal,u));
+ }
+ drive(e,b,dt,p){
+   if(this.transition||!this.hp)return;
+   if(e.state!=='windup'){
+     e.bodyHeight=sample(e).height;
+     if(e.state==='recover'&&e.elapsed<e.recovery)return;
+     e.move=null;e.height=0;this.walk(e,p,dt,b);return;
+   }
+   const m=e.move,k=m.key,t=e.elapsed-e.hitAt;
+   if(t< -m.lockLead)aim(e,p);
+   if(k==='burst'&&e.ventHit&&this.clock<e.ventHit.until&&m.vents<2&&contour(e,e.ventHit.a)<.837){
+     m.vents++;
+     this.fxAt(b,'steam',offset(e,e.ventHit.a,sample(e).r),.72);
+     e.ventHit=null;this.say('火囊泄压 · 爆炸范围缩小',.72);
+   }
+   if(b.rootedEnemy(e)&&['ram','rail','drop'].includes(k))m.plan.tip=m.plan.start;
+   const body=sample(e);e.height=body.y;
+   Object.assign(e,body.base);
+   e.bodyHeight=Math.max(.38,body.height);
+   const from=Math.max(0,t-dt);
+   if(t>=0){
+     // Never skip the tip of a moving attack on a long frame.
+     const end=Math.min(m.span,t),n=Math.max(1,Math.ceil((end-from)*100));
+     for(let j=0;j<=n;j++){
+       const at=from+(end-from)*j/n;
+       this.resolve(e,b,p,sample(e,e.hitAt+at));
+       if(e.state!=='windup'||this.transition||!this.hp)return;
+     }
+   }
+   if(t<m.span)return;
+   e.state='recover';e.elapsed=e.height=0;e.hitResolved=true;this.active=null;
+   const pair=k!=='drop'&&this.phase===3&&!this.second&&random(this)<.58;
+   this.second=pair;e.recovery=pair?.39:m.recovery;
+   this.next=this.clock+(this.phase===2?(k==='drop'?1.42:this.turn%2?.52:1.27):e.recovery);
+ }
+ resolve(e,b,p,shape){
+   const m=e.move,k=m.key,{start,sites}=m.plan;
+   if(!e.impact){
+     e.impact=true;
+     if(k!=='seed')this.fxAt(b,k==='drop'?'rock':m.element,shape.base,k==='burst'?blastRadius(e):k==='drop'?2.55:.86);
+   }
+   let victims=[];
+   this.both(b,p,(v,who)=>{
+     for(const z of shape.contacts){
+       const id=who*3+(k==='divide'?z.id:0);
+       if(e.hits.has(id)||(v.height??0)+.15>z.top)continue;
+       const r=['tide','ram'].includes(k)?z.r*contour(e,angle(z,v)):z.r;
+       if(dist(v,z)>r+PLAYER_STATS.radius)continue;
+       e.hits.add(id);
+       if(m.element==='fire'&&(this.water.wet(v,this.clock)||b.rainAt(v))){
+         this.say('踏水避火');this.fxAt(b,'steam',v,.82);break;
+       }
+       victims.push({v,who,origin:k==='divide'&&z.id===1?sites.reduce((a,c)=>dist(c,v)<dist(a,v)?c:a):start});
+       break;
+     }
+   });
+   for(const {v,who,origin} of victims)this.contact(b,e,v,who,m,origin);
+   if(e.state!=='windup'||this.transition||!this.hp)return;
+   if(!e.splashed&&m.element==='fire'){
+     e.splashed=true;
+     for(const z of shape.contacts){
+       const wet=this.water.contact(z,z.r,this.clock);
+       if(wet)this.fxAt(b,'steam',wet,Math.min(1.4,z.r),.87);
+       this.water.stamp('dry',z,z.r,this.clock);
+       if(k==='seed')this.fxAt(b,'fire',z,z.r);
+     }
+   }
+   if(!e.splashed&&(k==='divide'&&shape.t>=.62||k==='tide'&&shape.t>=.37||k==='drop'&&e.form==='water')){
+     e.splashed=true;
+     const points=k==='divide'?sites:k==='tide'?[-1,0,1].map(j=>offset(shape.base,shape.a+j*1.49,shape.r*.74)):[shape.base];
+     for(const q of points){this.pool(q,k==='drop'?1.73:1.34);this.fxAt(b,'water',q,1.24);}
+   }
+   if(m.element==='electric'&&!e.discharge){
+     for(const z of shape.contacts){
+       const point=this.water.contact(z,z.r,this.clock);
+       if(!point)continue;
+       this.water.stamp('arc',point,0,this.clock);e.discharge=true;
+       this.fxAt(b,'electric',point,.8);this.say('水面带电 · 跳起或离开',.82);break;
+     }
+   }
+ }
+}
+export const SURGE={id:'surge',kind:'boss',Actor:SurgeActor,createSurge:b=>new Surge(b),
+ stats:{...Monster.defaults,visual:'surge',name:'潮生',health:1836,attackPower:6.35,permanentSuperArmor:true,
+  spawn:{x:0,z:4.85,heading:PI},bodyHeight:2.05,bodyPlan:'nonhumanoid',backThrowable:false,respawn:Infinity,
+  radius:1.03,noticeRange:35,speed:2.55,turnRate:3.2,windupTurnRate:3.8,
+  resistances:{melee:10,ranged:7,normal:16,water:10,fire:10,electric:10}}};

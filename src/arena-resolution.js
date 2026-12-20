@@ -11,7 +11,7 @@ export function arenaResolution(){
     sample(active,time,values,height){
       const enabled=values.adaptiveArena&&values.resolution==='native';
       const duo=active==='duo-host'||active==='duo-guest';
-      const next=enabled&&(duo||['samurai','cinderWarden','scythemoth','stonekeeper'].includes(active))?active:null;
+      const next=enabled&&(duo||['surge','samurai','cinderWarden','scythemoth','stonekeeper'].includes(active))?active:null;
       const before=scale;
       if(mode!==next){reset();mode=next;}
       if(!mode)return before!==scale;

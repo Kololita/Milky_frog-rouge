@@ -1,0 +1,152 @@
+import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {GRID,SPAN} from './surge-water.js';
+import {TAU} from './surge-shape.js';
+import {createSurgeEffects} from './surge-fx.js';
+const {sin,cos}=Math;
+function texture(file,repeat=1){
+ const t=new T.TextureLoader().load('./textures/'+file+'.webp');
+ t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.setScalar(repeat);t.anisotropy=4;
+ return t;
+}
+const sized=(r,h)=>new T.CylinderGeometry(r*.87,r,h,7,2,false);
+function build(root,clock){
+ const sky=texture('reed-field/valley');
+ const dome=new T.Mesh(new T.SphereGeometry(66,64,32),new T.MeshBasicMaterial({map:sky,side:T.BackSide,color:0xc6d6d4,fog:false,depthWrite:false}));
+ dome.scale.x=-1;dome.renderOrder=-5;root.add(dome);
+ const stone=(file,color,repeat)=>new T.MeshStandardMaterial({map:texture('stone-platform/'+file,repeat),color,roughness:.73});
+ const bank=stone('bank-rock',0x6f796f,2),shaft=stone('mountain-slate',0x717d80,1);
+ const marble=stone('slate',0x819092,6);marble.roughness=.66;
+ const floor=new T.Mesh(new T.CircleGeometry(11.23,144),marble);floor.rotation.x=-Math.PI/2;
+ floor.receiveShadow=true;root.add(floor);
+ const lake=new T.Mesh(new T.CircleGeometry(57,80),new T.MeshStandardMaterial({map:texture('reed-field/riverbed',17),color:0x5e938c,roughness:.48}));
+ lake.rotation.x=-Math.PI/2;lake.position.y=-.19;root.add(lake);
+ const batches=new Map(),patina=stone('slate',0x788279,1);
+ const gold=new T.MeshStandardMaterial({color:0xbfa369,roughness:.61,metalness:.38});
+ const grass=new T.MeshStandardMaterial({color:0x958454,side:T.DoubleSide});
+ let seed=4781;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ function part(mat,g,x,y,z,ry=0,rz=0,rx=0){
+   const h=g.index?g.toNonIndexed():g;
+   h.rotateX(rx).rotateZ(rz).rotateY(ry).translate(x,y,z);
+   if(!batches.has(mat))batches.set(mat,[]);batches.get(mat).push(h);
+ }
+ // Tilted columnar basalt with wind-cut ledges and a few overhanging rock bridges.
+ for(let i=0;i<128;i++){
+   const a=TAU*i/128,r=24+rand()*9,h=2+rand()*5+Math.pow(.5+.5*sin(a*5+.3),2)*18;
+   const g=sized(1.4+rand()*2.9,h),p=g.attributes.position;
+   for(let j=0;j<p.count;j++){
+     const x=p.getX(j),z=p.getZ(j),y=p.getY(j);
+     p.setY(j,y+.4*x+.36*sin(z*2));p.setX(j,x+.24*sin(3*z+y));
+   }
+   g.computeVertexNormals();part(shaft,g,r*sin(a),h/2-1,r*cos(a),a,rand()*.39-.2);
+ }
+ for(let i=0;i<280;i++){
+   const a=i*2.4,r=11.34+rand()**2*9.4,L=(r-11)*.28+.14;
+   part(bank,new T.DodecahedronGeometry(L,1).scale(1,rand()+.34,1),r*sin(a),-.16,r*cos(a),a,a*.43);
+ }
+ for(let i=0;i<68;i++){
+   const a=rand()*TAU,r=11.6+rand()*3;
+   for(let j=0;j<21;j++){
+     const h=.27+rand()*.85;
+     part(grass,new T.ConeGeometry(.024,h,3),r*sin(a)+rand()*.76,h*.46-.12,r*cos(a)+rand()*.76,a,.1+rand()*.5);
+   }
+ }
+ for(const radius of [10.53,10.63,11.01]){
+   part(gold,new T.TorusGeometry(radius,.031,6,124),0,-.021,0,0,0,Math.PI/2);
+ }
+ for(let j=0;j<48;j++){
+   const a=j*TAU/48;
+   part(patina,new T.BoxGeometry(1.37,.22,.47),10.87*sin(a),-.1,10.87*cos(a),a);
+   if(j%4===0)part(gold,new T.BoxGeometry(.17,.029,.63),10.33*sin(a),-.009,10.33*cos(a),a);
+ }
+ const fallMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{
+   flow:{value:texture('stone-platform/cascade')},froth:{value:texture('stone-platform/waterfall-foam')},clock},
+   vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec2 v;uniform float clock;uniform sampler2D flow,froth;
+   void main(){
+     float thread=texture2D(flow,vec2(v.x,v.y+.33*clock)).g;
+     float mist=texture2D(froth,vec2(v.x*2.,v.y*2.+clock*.52)).g;
+     float edge=smoothstep(.0,.21,min(v.x,1.-v.x)+.051*mist);
+     gl_FragColor=vec4(mix(vec3(.23,.37,.41),vec3(.83,.92,.87),.12+thread*.86),edge*(.29+.39*thread+.24*mist));
+     #include <colorspace_fragment>
+   }`});
+ for(let i=0;i<6;i++){
+   const a=TAU*i/6+.31,r=18.5,x=r*sin(a),z=r*cos(a),h=5+rand()*4;
+   const curtain=new T.Mesh(new T.PlaneGeometry(5.7,h),fallMaterial);
+   curtain.position.set(x,h/2-.15,z);curtain.rotation.y=a;root.add(curtain);
+   part(bank,new T.BoxGeometry(6.7,.73,4),x+sin(a)*2,h-.38,z+cos(a)*2,a);
+   for(const side of [-1,1]){
+     const b=a+side*.17,top=h+rand()*2;
+     part(shaft,sized(1.3,top),r*sin(b),top/2-.19,r*cos(b),b,.12*side);
+     const c=a+side*.32,d=14.55,y=1.96+rand()*2.2;
+     part(patina,sized(.57,y),d*sin(c),y/2,d*cos(c),c,.04*side);
+     part(gold,new T.CylinderGeometry(.56,.58,.096,9),d*sin(c),y-.24,d*cos(c),c);
+     part(patina,new T.BoxGeometry(1.3,.34,1.32),d*sin(c),y,d*cos(c),c);
+   }
+ }
+ for(const [m,items] of batches){
+   const mesh=new T.Mesh(mergeGeometries(items),m);mesh.receiveShadow=true;root.add(mesh);
+ }
+ const drops=new T.BufferGeometry(),dust=[];
+ for(let i=0;i<1250;i++){
+   const a=TAU*(i%6)/6+.31+(rand()-.5)*.28,r=16.3+rand()*2;
+   dust.push(r*sin(a),rand()**3*1.8,r*cos(a));
+ }
+ drops.setAttribute('position',new T.Float32BufferAttribute(dust,3));
+ const spray=new T.Points(drops,new T.PointsMaterial({color:0xe9fffe,size:.063,transparent:true,opacity:.39,depthWrite:false}));
+ root.add(spray);
+ const layer=waterLayer(root,clock,sky),fx=createSurgeEffects(root);
+ return (b,hero)=>{spray.position.y=.09*sin(clock.value*4);layer(b.surge.water);fx(b,hero);};
+}
+function waterLayer(parent,clock,sky){
+ const bits=new Float32Array(GRID*GRID*4),mask=new T.DataTexture(bits,GRID,GRID,T.RGBAFormat,T.FloatType);
+ mask.needsUpdate=true;
+ const ground=new T.Mesh(new T.PlaneGeometry(SPAN,SPAN),new T.ShaderMaterial({
+  transparent:true,depthWrite:false,uniforms:{mask:{value:mask},clock,sky},
+  vertexShader:`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+  fragmentShader:`uniform sampler2D mask,sky;uniform float clock;varying vec3 w;
+   vec2 field(ivec2 p){
+     vec2 t=texelFetch(mask,clamp(p,ivec2(0),ivec2(111)),0).xy-clock;
+     return vec2(smoothstep(.0,.42,t.x),max(.0,t.y));
+   }
+   void main(){
+    vec2 cell=(w.xz/22.4+.5)*112.-.5;
+    ivec2 p=ivec2(floor(cell));vec2 f=fract(cell);
+    vec2 a=field(p),b=field(p+ivec2(1,0)),c=field(p+ivec2(0,1)),d=field(p+ivec2(1,1));
+    vec2 v=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+    float charge=max(max(a.y,b.y),max(c.y,d.y));
+    if(v.x<.07&&charge<.001)discard;
+    vec2 q=w.xz;
+    float t=clock;
+    float waves=sin(q.x*7.+sin(3.*q.y+t)+t*2.)*.54+.46*cos(q.y*11.+q.x+t*3.);
+    float edge=1.-smoothstep(.31,.93,v.x+.11*waves);
+    vec3 n=normalize(vec3(.057*waves,1.,.046*cos(q.y*8.+waves+t)));
+    vec3 ray=reflect(normalize(w-cameraPosition),n);
+    vec3 reflection=texture2D(sky,vec2(atan(ray.z,ray.x)/6.283+.5,.5+asin(ray.y)/3.142)).rgb;
+    vec3 color=vec3(.013,.148,.19)+.38*reflection+vec3(.13,.35,.34)*edge+.039*waves;
+    float alpha=.61*smoothstep(.08,.54,v.x);
+    if(charge>0.){
+      float line=pow(1.-abs(sin(4.*q.y+2.*waves+clock*8.)),6.);
+      color=mix(vec3(.24,.09,.57),vec3(.83,.92,1.),line+.26*edge+.32*step(charge,.32));
+      alpha=.64+.16*line;
+    }
+    gl_FragColor=vec4(color,alpha);
+    #include <colorspace_fragment>
+   }`
+ }));
+ ground.rotation.x=-Math.PI/2;ground.position.y=.027;ground.renderOrder=1;parent.add(ground);
+ let last,rev;
+ return water=>{
+   if(last===water&&rev===water.version)return;
+   last=water;rev=water.version;
+   for(let i=0;i<GRID*GRID;i++){bits[4*i]=water.end[i];bits[4*i+1]=water.zap[i];}
+   mask.needsUpdate=true;
+ };
+}
+export function createBasin(scene){
+ const root=new T.Group();root.visible=false;root.userData.cameraOcclusion=false;scene.add(root);
+ let update;const clock={value:0};
+ return {root,setMode(on){root.visible=on;if(on&&!update)update=build(root,clock);},
+  update(b,hero){if(root.visible&&b.surge){clock.value=b.surge.clock;update(b,hero);}}};
+}

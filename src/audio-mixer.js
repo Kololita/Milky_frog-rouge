@@ -1,6 +1,6 @@
 // Stems share a sample grid. Only the guardian's actual hammer impact
 // can re-cue the musical layers; its waterfall runs independently.
-const layers={samurai:2,stonekeeper:3,scythemoth:3,cinderWarden:1};
+const layers={surge:2,samurai:2,stonekeeper:3,scythemoth:3,cinderWarden:1};
 const root='/audio/';
 export function createMixer(win,doc){
   let ctx,music,sfx,frog,master,duck,settings,paused=false,equipment=false;

@@ -170,6 +170,13 @@ if(profile) {
         player:{x:player.position.x,z:player.position.z},
         enemy:{x:battle.enemy.x,z:battle.enemy.z,heading:battle.enemy.heading}};
     },
+    surgeState(){
+      const s=battle.surge,e=s?.active??battle.enemy;
+      return {time:battle.enemyTime,hp:battle.player.health,guard:battle.player.guard,pose:battle.player.pose,
+        phase:s?.phase,count:battle.enemies.length,life:e.health,mode:battle.mode,actor:e.id,
+        move:e.move?.key,left:e.hitAt-e.elapsed,state:e.state,hint:s?.hint,gold:battle.player.counterReady,
+        distance:Math.hypot(e.x-player.position.x,e.z-player.position.z),wet:s?.water.area(s.clock)};
+    },
     encounterState() {
       const enemy=battle.enemy,model=enemyView.monsterVisuals.entries[battle.enemyStats.model];
       const hit=activeGesture?.name==='Hit'?activeGesture.action:null;
@@ -427,6 +434,10 @@ function enterArena(mode='practice',{run=false,floor=0}={}){
   blinkCountdown=nextBlinkDelay(blinkRandom);
   arenaView.setMode(mode);inPractice=true;if(homeScreen)homeScreen.hidden=true;document.getElementById?.('app')?.classList.remove('on-home');
   returnToOrigin();orbit.yaw=heading;updateCamera();
+  if(mode==='surge'&&!run&&!coop?.active){
+    const phase=Number(new URLSearchParams(location.search).get('phase'));
+    if(phase===2||phase===3)battle.surge.enter(battle,phase);
+  }
 }
 practiceButton?.addEventListener('click',()=>{equipmentMenu.sandbox();enterArena();});
 const tutorialDirectory=document.getElementById('tutorial-directory');
@@ -1935,6 +1946,7 @@ async function loadPlayer() {
     updateHomeRunButtons();
     arenaMenu.setReady();document.getElementById('developer-jump-go').disabled=false;document.getElementById('developer-equipment-get').disabled=false;
     if(!inPractice){orbit.yaw=Math.PI;updateCamera();}
+    if(new URLSearchParams(location.search).get('arena')==='surge'&&!coop?.active)arenaMenu.entries.find(x=>x.id==='surge')?.button.click();
     mixer.addEventListener('finished', event => {
       if (event.action === actions.Blink) {
         return;
@@ -2195,7 +2207,7 @@ renderer.setAnimationLoop(time => {
     id=>runGame.leaveAftermath(run.available().find(n=>n.id===id)));
   }else victoryScene.update(player.position);
   playerEffects.updateSkills(battle,camera,battleEvents,activeGesture,currentAction,!activeGesture&&!activeDodge&&!activeJump,dt);
-  battleHUD.updateTarget(battle,camera,settings.values.ui!=='none');
+  battleHUD.updateTarget(battle,camera,settings.values.ui!=='none',player.position);
   for(let i=0;i<battle.enemies.length;i++){
     const view=enemyViews[i]??(enemyViews[i]=createEnemyView(scene));
     if(runGame?.run?.aftermath&&battle.enemies[i].elapsed>=.7){view.group.visible=false;continue;}
@@ -2216,6 +2228,7 @@ renderer.setAnimationLoop(time => {
   const victoryKey=document.querySelector('#victory-interaction kbd');
   if(victoryKey&&victoryKey.textContent!==interact)victoryKey.textContent=interact;
   mirrorPrompt.hidden=!(inPractice&&arenaView.court.root.visible&&nearestMirror(battle.enemy,player.position)&&!settings.opened&&!equipmentMenu.opened);
+  arenaView.basin.update(battle,player.position);
   if(arenaView.court.root.visible)arenaView.court.update(battle.enemy,battle.enemyTime);
   if(arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.update(battle.enemyTime);
   arenaView.reedField.update(battle.enemyTime,arenaView.reedField.root.visible?battlePose():null,battle.enemy);

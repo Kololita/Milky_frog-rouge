@@ -4,6 +4,7 @@ import {stoneTerraceGLSL} from './stone-terrace.js';
 import {skipActorShadows} from './actor-shadows.js';
 import {createGpuHealthBar} from './gpu-health-bar.js';
 import {attackWarningActive,attackWarningColor,attackWarningStart,recoveryStrikeTime,warningPulseGLSL} from './attack-warning.js';
+import {createGel} from './surge-gel.js';
 import * as THREE from 'three';
 import {createImpactParticles} from './gpu-particles.js';
 import {bossAnimationPose} from './boss-animation.js';
@@ -175,6 +176,7 @@ export function createEnemyView(scene) {
   bossWarning.name='boss_attack_warning';bossWarning.position.y=.027;group.add(bossWarning);
   const empowered=resonance(group,'lantern');
   const monsterVisuals=createMonsterVisuals(group);
+  let gel;
   const baseColor=new THREE.Color('#bc664d'),white=new THREE.Color('#fff0cf'),bossColor=new THREE.Color('#6b567d'),phaseColor=new THREE.Color('#912f40');
   function updateFallbackPose(battle,e,boss,dead) {
       sword.position.copy(swordRestPosition);sword.quaternion.copy(swordRestRotation);
@@ -269,6 +271,12 @@ export function createEnemyView(scene) {
       }
       lastReplica=replica?e:null;
       body.visible=!monsterVisuals.update(battle);
+      if(gel)gel.root.visible=!!e.surge;
+      if(e.surge){
+        body.visible=false;
+        gel??=createGel(group);
+        gel.update(e);
+      }
       if(body.visible)updateFallbackPose(battle,e,boss,dead);
       else plantedAnchor=null;
       const fallbackLightning=body.visible&&e.state==='transition'&&!e.transitionHit;
@@ -304,7 +312,7 @@ export function createEnemyView(scene) {
         }else warning.position.set(previewExtraction?release.side??0:0,.016,previewExtraction?release.forward??0:0);
         basicSector.set(attack,e,contact);
       }
-      health.visible=!dead;
+      health.visible=!dead&&!e.surge;
       healthBar.setFraction(e.health/e.maxHealth);
       dazeStars.visible=e.state==='dazed'&&!dead;
       health.position.y=(e.uiHeight??1.76)+(e.field?e.height+.9:0)+(dazeStars.visible?.29:0);dazeStars.position.y=(e.uiHeight??1.76)-.03;
