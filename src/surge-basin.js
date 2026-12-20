@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {GRID,SPAN} from './surge-water.js';
+import {createGel} from './surge-gel.js';
+import {shelves,seats,stagePose} from './surge-stage.js';
 import {TAU} from './surge-shape.js';
 import {createSurgeEffects} from './surge-fx.js';
 const {sin,cos}=Math;
@@ -85,6 +87,27 @@ function build(root,clock){
      part(patina,new T.BoxGeometry(1.3,.34,1.32),d*sin(c),y,d*cos(c),c);
    }
  }
+ // The off-court bodies are scenery: never targetable, never extra HP.
+ const cast=seats.map((key,i)=>{
+   if(shelves[key]){
+     const {x,y,z}=shelves[key],r=i?1.43:1.67;
+     part(shaft,sized(r,y+.5),x,(y-.5)/2,z,.08*i);
+     part(bank,new T.CylinderGeometry(r,r*.9,.31,12),x,y-.16,z);
+     part(gold,new T.TorusGeometry(r*.89,.028,5,48),x,y+.004,z,0,0,Math.PI/2);
+   }
+   const group=new T.Group();root.add(group);
+   const view=createGel(group),actor={staged:true,form:key,id:i,massRadius:[1.43,1.1,1.02,1.56][i],
+    flash:0,state:'idle',heading:Math.PI,gel:new Float32Array(32)};
+   return s=>{
+     const pose=stagePose(s,key);
+     group.visible=!!pose&&pose.size>.003;if(!group.visible)return;
+     const {size,squash}=pose,base=size/Math.sqrt(squash);
+     group.scale.set(base,size*squash,base);
+     group.position.set(pose.x,pose.y,pose.z);
+     group.rotation.y=actor.heading=Math.PI;
+     actor.surge=s;view.update(actor);
+   };
+ });
  for(const [m,items] of batches){
    const mesh=new T.Mesh(mergeGeometries(items),m);mesh.receiveShadow=true;root.add(mesh);
  }
@@ -97,7 +120,7 @@ function build(root,clock){
  const spray=new T.Points(drops,new T.PointsMaterial({color:0xe9fffe,size:.063,transparent:true,opacity:.39,depthWrite:false}));
  root.add(spray);
  const layer=waterLayer(root,clock,sky),fx=createSurgeEffects(root);
- return (b,hero)=>{spray.position.y=.09*sin(clock.value*4);layer(b.surge.water);fx(b,hero);};
+ return (b,hero)=>{spray.position.y=.09*sin(clock.value*4);layer(b.surge.water);for(const show of cast)show(b.surge);fx(b,hero);};
 }
 function waterLayer(parent,clock,sky){
  const bits=new Float32Array(GRID*GRID*4),mask=new T.DataTexture(bits,GRID,GRID,T.RGBAFormat,T.FloatType);
@@ -116,6 +139,7 @@ function waterLayer(parent,clock,sky){
     vec2 a=field(p),b=field(p+ivec2(1,0)),c=field(p+ivec2(0,1)),d=field(p+ivec2(1,1));
     vec2 v=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
     float charge=max(max(a.y,b.y),max(c.y,d.y));
+    float electric=smoothstep(.014,.59,v.y/max(charge,.001));
     if(v.x<.07&&charge<.001)discard;
     vec2 q=w.xz;
     float t=clock;
@@ -124,12 +148,17 @@ function waterLayer(parent,clock,sky){
     vec3 n=normalize(vec3(.057*waves,1.,.046*cos(q.y*8.+waves+t)));
     vec3 ray=reflect(normalize(w-cameraPosition),n);
     vec3 reflection=texture2D(sky,vec2(atan(ray.z,ray.x)/6.283+.5,.5+asin(ray.y)/3.142)).rgb;
-    vec3 color=vec3(.013,.148,.19)+.38*reflection+vec3(.13,.35,.34)*edge+.039*waves;
-    float alpha=.61*smoothstep(.08,.54,v.x);
+    vec3 color=vec3(.006,.122,.202)+.24*reflection+vec3(.092,.37,.46)*edge+.024*waves;
+    float alpha=.68*smoothstep(.08,.54,v.x);
     if(charge>0.){
-      float line=pow(1.-abs(sin(4.*q.y+2.*waves+clock*8.)),6.);
-      color=mix(vec3(.24,.09,.57),vec3(.83,.92,1.),line+.26*edge+.32*step(charge,.32));
-      alpha=.64+.16*line;
+      float jag=abs(fract(q.y*5.2+q.x*2.5+floor(t*12.)*.33)-.5);
+      float phase=3.2*q.x+2.7*q.y+1.65*waves+1.26*jag;
+      float line=pow(1.-abs(sin(phase)),8.);
+      float pulse=step(charge,.32);
+      float border=4.*electric*(1.-electric);
+      vec3 live=mix(vec3(.162,.061,.52),vec3(.82,.89,1.),min(1.,line+.6*border+.39*pulse));
+      color=mix(color,live,electric);
+      alpha=mix(alpha,.8+.17*line,electric);
     }
     gl_FragColor=vec4(color,alpha);
     #include <colorspace_fragment>

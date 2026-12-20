@@ -1,3 +1,4 @@
+import {duration,shelves,pairs,retreatSpot} from './surge-stage.js';
 import {Monster} from './monster.js';
 import {AttackMove} from './enemy-move.js';
 import {PLAYER_STATS} from './battle-values.js';
@@ -8,12 +9,12 @@ const names=['','潮生 · 潜渊','潮生 · 双劫','潮生 · 归一'];
 const moves={water:['tide','divide','wash','ram','drop'],fire:['burst','seed','ram','drop'],
  electric:['cleave','rail','ram'],prism:Object.keys(tunes)};
 const ranges={
- tide:[0,3.9,3],divide:[0,14,2.5],wash:[0,3.4,1.7],drop:[0,8.9,1.2],ram:[1.7,7.2,1.65],
- burst:[0,4.5,3],seed:[4.6,14,2.55],cleave:[0,5.35,3.2],rail:[4.5,13,2.65]
+ tide:[0,3.9,3],divide:[0,14,2.5],wash:[0,3.4,1.7],drop:[0,8.9,.94],ram:[1.7,7.2,1.65],
+ burst:[0,4.5,3],seed:[3.9,14,3.55],cleave:[0,5.35,3.2],rail:[4.5,13,2.65]
 };
 function random(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296;}
 export function select(s,e,d){
- const choices=[];let total=0;
+ const choices=[],wet=s.phase===3?s.water.area(s.clock):0;let total=0;
  for(const k of moves[e.form]){
    const [lo,hi,w]=ranges[k];if(d<lo||d>hi)continue;
    let weight=w;
@@ -21,12 +22,15 @@ export function select(s,e,d){
    if(s.recent.at(-2)===k)weight*=s.phase===2?.19:.48;
    if(s.phase===2&&e.lastKey===k)weight*=.45;
    if(k==='divide'&&d<4)weight*=.24;
-   if(s.phase===1&&k==='drop'&&d>4)weight*=1.65;
-   if(k==='ram'&&d>4.6)weight*=1.8;
+   if(e.ranged&&['seed','rail','divide'].includes(k))weight*=5;
+   if(d>4.6&&['ram','drop'].includes(k))weight*=.64;
+   if(s.phase===2&&k==='rail'&&d>4.5)weight*=1.84;
    if(s.phase===1&&k==='divide'&&d>8.8&&s.recent.at(-1)==='divide')weight=0;
    if(s.phase===3){
      if(s.recent.at(-1)==='tide'&&k==='cleave'||s.recent.at(-1)==='ram'&&k==='burst')weight*=3;
-     if(tunes[k][1]==='water'&&s.water.area(s.clock)<8)weight*=2.4;
+     if(tunes[k][1]==='water'&&wet<26)weight*=3.1;
+     if(wet>18&&['electric','fire'].includes(tunes[k][1]))weight*=1.86;
+     if(wet>18&&s.recent.at(-1)&&tunes[s.recent.at(-1)][1]==='water'&&['electric','fire'].includes(tunes[k][1]))weight*=1.64;
      if(tunes[k][1]==='normal')weight*=.73;
    }
    total+=weight;choices.push([k,total]);
@@ -46,7 +50,7 @@ function setForm(s,e){
  e.radius=e.massRadius*.73;e.uiHeight=e.massRadius*1.6+.27;e.bodyHeight=e.massRadius*1.5;
  e.gel=new Float32Array(32);e.gelV=new Float32Array(32);
  e.state='chase';e.elapsed=e.height=e.flash=0;e.move=null;e.heading=PI;e.maxHealth=s.max;
- e.hits=new Set();e.bend=1;e.lastKey=null;
+ e.ranged=e.form==='fire';e.leap=null;e.hits=new Set();e.bend=1;e.lastKey=null;
  Object.defineProperties(e,{
    health:{configurable:true,get(){return this.retired?0:s.hp;},set(v){if(!this.retired)s.hp=v;}},
    lastDamageAt:{configurable:true,get(){return s.lastDamage;},set(v){s.lastDamage=v;}}
@@ -58,20 +62,20 @@ export class Surge{
    this.lead=b.enemy;this.active=null;this.transition=0;this.recent=[];this.serial=0;
    this.water=new TidalWater();this.fx=[];this.hint='';this.until=0;this.lastDamage=-Infinity;
    this.seed=(b.enemy.seed^Math.floor(Math.random()*0xffffffff))>>>0;
-   this.claims=new Map();
+   this.claims=new Map();this.scene=null;this.spray=null;this.nextHop=0;
    setForm(this,b.enemy);b.enemyName=names[1];
  }
  pack(b){
-   return {phase:this.phase,transition:this.transition,active:this.active?.id,home:this.home,max:this.max,
+   return {phase:this.phase,scene:this.scene,spray:this.spray,leaps:b.enemies.map(e=>e.leap),transition:this.transition,active:this.active?.id,home:this.home,max:this.max,
     hint:this.hint,until:this.until,fx:this.fx,serial:this.water.serial,stamps:this.water.history,
     shapes:b.enemies.map(e=>[e.bend,e.recoil??e.massRadius,...Array.from(e.gel,x=>Math.round(x*100))])};
  }
  restore(b,s,t){
    if(this.phase!==s.phase){this.home=s.home;this.split(b,s.phase);}
-   this.clock=t;this.transition=s.transition;this.max=s.max;this.hint=s.hint;this.until=s.until;
+   this.clock=t;this.scene=s.scene;this.spray=s.spray;this.transition=s.transition;this.max=s.max;this.hint=s.hint;this.until=s.until;
    this.fx=s.fx;this.active=b.enemies[s.active];this.water.restore(s.stamps,s.serial);
    for(const [i,e] of b.enemies.entries()){
-     const shape=s.shapes[i];e.bend=shape[0];e.recoil=shape[1];for(let j=0;j<32;j++)e.gel[j]=shape[j+2]/100;
+     e.leap=s.leaps[i];const shape=s.shapes[i];e.bend=shape[0];e.recoil=shape[1];for(let j=0;j<32;j++)e.gel[j]=shape[j+2]/100;
    }
  }
  get floor(){return Math.round(this.max*[0,.67,.32,0][this.phase]*100)/100;}
@@ -99,26 +103,65 @@ export class Surge{
      if(this.phase===3){
        this.fxAt(b,'break',e,3,1.25);e.move=null;
      }else{
-       this.transition=1.65;this.home=inside(e,7.3);
-       this.say(this.phase===1?'水膜破裂 · 火雷分流':'双核归一 · 潮色示招',1.65);
-       for(const actor of b.enemies){
-         actor.state='transition';actor.move=null;actor.elapsed=actor.height=0;
-         actor.from={x:actor.x,z:actor.z};
-       }
+       this.begin(b,this.phase===1?'relay':'union');
        b.emit('bossTransitionStarted');
      }
    }
    return dealt;
  }
+ begin(b,kind){
+   this.scene={kind,at:this.clock,from:b.enemies.map(e=>({x:e.x,z:e.z,y:e.height})),
+     goal:kind==='arrival'?{x:this.lead.x,z:this.lead.z}:{x:0,z:0}};
+   if(kind==='union'){
+     const players=[this.hero,b.coop?.peer].filter(Boolean);
+     // Use the centre when free, otherwise land on the clear side of the court.
+     for(const goal of [{x:0,z:0},{x:0,z:3.42},{x:3.42,z:0},{x:-3.42,z:0},{x:0,z:-3.42}]){
+       if(players.every(p=>dist(goal,p)>2.73)){this.scene.goal=goal;break;}
+     }
+   }
+   this.active=null;this.transition=duration[kind];this.spray=null;
+   this.fx=[];this.water=new TidalWater();
+   this.say({arrival:'潜渊 · 水灵入场',relay:'水归瀑台 · 火雷接阵',union:'三灵归一 · 潮色示招'}[kind],this.transition);
+   for(const e of b.enemies){
+     e.state='transition';e.move=e.leap=null;e.elapsed=e.height=e.flash=e.knockX=e.knockZ=0;
+   }
+ }
+ previewRelay(b){
+   this.hp=Math.round(this.max*.67*100)/100;
+   this.begin(b,'relay');
+ }
+ advanceScene(b,dt){
+   const {kind,at,goal}=this.scene,age=this.clock-at;
+   const passed=t=>age+1e-8>=t&&age-dt+1e-8<t;
+   if(kind==='arrival'&&passed(1.40))this.fxAt(b,'water',goal,1.84);
+   if(kind==='relay'){
+     if(passed(1.5))b.emit('surgeFx',{kind:'water'});
+     if(passed(1.85))this.fxAt(b,'fire',pairs[0],1.5);
+     if(passed(2.12))this.fxAt(b,'electric',pairs[1],1.45);
+   }
+   if(kind==='union'&&passed(1.82)){
+     this.fxAt(b,'break',goal,3.16,.76);
+     this.fxAt(b,'electric',goal,2.32,.61);
+   }
+   this.transition=Math.max(0,duration[kind]-age);
+   if(this.transition>0)return;
+   this.scene=null;
+   if(kind==='arrival'){
+     this.lead.state='chase';this.next=this.clock+.67;
+   }else{
+     this.home=goal;this.enter(b,kind==='relay'?2:3,false);
+   }
+ }
  split(b,phase){
    const root=this.lead;
-   this.phase=phase;this.transition=0;
-   if(phase===2){this.water=new TidalWater();this.fx=[];}this.turn=0;this.recent=[];this.next=this.clock+1.62;
+   this.phase=phase;this.transition=0;this.scene=null;this.spray=null;this.nextHop=this.clock+2;
+   if(phase===2){this.water=new TidalWater();this.fx=[];}
+   this.turn=0;this.recent=[];this.next=this.clock+(phase===3?1.17:.91);
    this.active=null;this.second=false;
    if(phase===2){
      const other=b.createEnemy(root.encounter,1);b.enemies=[root,other];
      for(const e of b.enemies){
-       setForm(this,e);Object.assign(e,inside(offset(this.home,(e.id?1:-1)*PI/2,1.53),9.5));
+       setForm(this,e);Object.assign(e,pairs[e.id]);
      }
    }else{
      for(const actor of b.enemies)if(actor!==root)actor.retired=true;
@@ -128,24 +171,23 @@ export class Surge{
  }
  enter(b,phase,preview=true){
    if(preview){this.hp=Math.round(this.max*(phase===2?.67:.32)*100)/100;this.home={x:0,z:3.8};}
-   else if(phase===3)this.home={x:0,z:0};
    this.split(b,phase);
-   this.fxAt(b,'break',this.home,2.6,.75);
+   if(phase===3){
+     this.fxAt(b,'break',this.home,2.6,.75);
+     if(!preview)this.scatter(this.home,PI,5);
+   }
  }
- pool(p,r,life=14){if(this.phase===2)return;this.water.stamp('water',inside(p,10.35),r,this.clock,life);}
+ pool(p,r,life=17){if(this.phase===2)return;this.water.stamp('water',inside(p,10.35),r,this.clock,life);}
  tick(b,dt,p){
-   this.clock=b.enemyTime;
+   this.clock=b.enemyTime;this.hero={x:p.x,z:p.z};
    const t=this.clock;
    this.fx=this.fx.filter(f=>t<f.t+f.life);this.water.prune(t);
    for(const actor of b.enemies)relax(actor,dt);
    if(!this.hp)return;
-   if(this.transition){
-     this.transition=Math.max(0,this.transition-dt);
-     if(this.phase===2)for(const e of b.enemies)Object.assign(e,mix(e.from,{x:0,z:0},1-this.transition/1.65));
-     if(!this.transition){
-       this.enter(b,this.phase+1,false);
-     }
-     return;
+   if(this.scene){this.advanceScene(b,dt);return;}
+   if(this.spray&&t>=this.spray.land){
+     for(const q of this.spray.sites){this.pool(q,1.84,18);this.fxAt(b,'rain',q,1.43,.42);}
+     this.spray=null;
    }
    if(this.active&&this.active.state!=='windup'){this.next=Math.max(t+.55,this.active.dazeUntil+.08);this.active=null;}
    for(const zone of this.water.hot){
@@ -170,7 +212,7 @@ export class Surge{
  start(b,e,p,key){
    const [label,element,lead,span,motionMultiplier,poseDamage,recovery]=tunes[key];
    const ranged=['seed','divide','rail'].includes(key);
-   const prep=lead-(this.phase===3&&key!=='drop'?.04:0);
+   const prep=lead-(key==='drop'?0:this.phase===3?.14:this.phase===2?.065:0);
    this.serial++;this.turn++;this.active=e;this.recent.push(key);this.recent=this.recent.slice(-3);
    e.move=new AttackMove({key,serial:this.serial,label,element,span,motion:'surge-'+key,prepare:prep,
      swing:span,motionMultiplier,poseDamage,recovery,recoveryDamageTaken:1.18,impactLevel:key==='drop'?2:1,
@@ -179,6 +221,12 @@ export class Surge{
      heightMin:0,heightMax:2.5,aimThroughout:true});
    e.state='windup';e.elapsed=0;e.telegraph=e.hitAt=prep;e.windup=prep+span;e.swingDuration=span;
    e.hitResolved=false;e.ventHit=null;e.move.vents=0;e.hits.clear();e.discharge=false;e.splashed=false;e.impact=false;
+   e.ranged=false;
+   if(this.phase===2){
+     const next=b.enemies[1-e.id];
+     next.ranged=next.form==='fire'?next.lastKey!=='seed'&&random(this)<.84:
+       key!=='seed'&&next.lastKey!=='rail'&&random(this)<.52;
+   }
    e.lastKey=key;aim(e,p);this.until=0;
    b.emit('monsterMove',{motion:e.move.motion,label});
  }
@@ -191,29 +239,59 @@ export class Surge{
    const recoil={tide:'潮头反卷',divide:'断流',burst:'震散火囊',cleave:'截断落雷',rail:'引弦折返'};
    const duration=k==='burst'?1.76:k==='divide'?1.05:recoil[k]?1.42:1.13;
    e.recoil=sample(e).r;e.bend=clamp(dist(e,p),.9,4.8);e.state='dazed';e.elapsed=e.height=0;e.dazeUntil=this.clock+duration;
-   e.hitResolved=true;this.active=null;this.next=e.dazeUntil+.54;this.second=false;
+   e.hitResolved=true;this.active=null;this.next=e.dazeUntil+(this.phase===1?.54:.23);this.second=false;
+   this.nextHop=Math.max(this.nextHop,this.next+.5);
    this.say('完美格挡 · '+(recoil[k]??'失衡'),duration);
    this.fxAt(b,'parry',p,.99);dent(e,p,9.2);
+ }
+ scatter(from,a,count=4){
+   if(this.phase===2)return;
+   const sites=[];
+   for(let j=0;j<count;j++){
+     const dir=a+TAU*(j+(count===5?0:.5))/count;
+     const q=inside(offset(from,dir,j%2?4.64:3.23),9.65);
+     if(!sites.some(p=>dist(p,q)<2.38))sites.push(q);
+   }
+   this.spray={from:{x:from.x,z:from.z},sites,land:this.clock+.79};
+ }
+ hop(e,p,b){
+   if(this.forced||this.clock<this.nextHop||b.rootedEnemy(e))return false;
+   const to=retreatSpot(e,p,random(this)<.5?-1:1,b.enemies.find(v=>v!==e));
+   if(!to)return false;
+   e.leap={from:{x:e.x,z:e.z},to,at:this.clock};
+   this.nextHop=this.clock+(this.phase===1?9.6:this.phase===2?4.5:7.75);
+   this.next=Math.max(this.next,this.clock+.87);
+   e.state='bound';e.elapsed=0;e.heading=angle(e,p);
+   e.ranged=true;
+   if(this.phase!==2){
+     this.scatter(e,e.heading);this.fxAt(b,'water',e,1.25);
+     this.say('散潮 · 追击',.88);
+   }else this.fxAt(b,e.form,e,.84,.33);
+   return true;
  }
  walk(e,p,dt,b){
    const duo=this.phase===2,chosen=!duo||e.id===this.turn%2;
    const d=dist(e,p),go=chosen&&!this.active;
    const waiting=this.clock<this.next||!go;
    if(duo&&this.active){
-     // The waiting half must not advance while the other is striking.
+     // Fire can take the outside lane while lightning holds melee range.
+     const far=e.ranged,range=far?7.15:3.6,side=e.id?1:-1;
+     const away=angle(p,e);
      e.heading=angle(e,p);
-     if(d<4.45)Object.assign(e,inside(offset(e,e.heading+PI,1.45*dt),9.72));
+     const goal=inside(offset(p,away+side*.37,range),9.65);
+     if(d<range-.25||d>range+.35)Object.assign(e,mix(e,goal,clamp(2.54*dt/Math.max(.01,dist(e,goal)))));
      return;
    }
    if(!waiting){
-     const delay=this.clock-this.next;
-     if(d<4.85||delay>.74||d>8.1||this.forced){
-       const key=this.forced??select(this,e,d);this.forced=null;
-       if(key&&!((key==='ram'||key==='rail')&&b.rootedEnemy(e))){this.start(b,e,p,key);return;}
-     }
+     const canWithdraw=d<(e.form==='electric'?4.53:3.95)&&this.turn>0&&this.clock>=this.nextHop;
+     const retreat=canWithdraw&&(duo?e.ranged:this.phase===1?this.turn>=2&&random(this)<.68:
+       this.water.area(this.clock)<27||(!this.second&&random(this)<.29));
+     if(retreat&&this.hop(e,p,b))return;
+     const key=this.forced??select(this,e,d);this.forced=null;
+     if(key&&!((key==='ram'||key==='rail')&&b.rootedEnemy(e))){this.start(b,e,p,key);return;}
    }
    const side=duo?(e.id?1:-1):0;
-   const dir=angle(p,e)+side*(chosen?.04:.32),range=chosen?2.18:5.4;
+   const dir=angle(p,e)+side*(chosen?.04:.32),range=chosen?(e.ranged?6.68:2.18):5.4;
    const goal=inside(offset(p,dir,range),9.72),speed=chosen?(d>5?3.05:1.89):1.55;
    const u=clamp(speed*dt/Math.max(.001,dist(e,goal)));
    e.heading=angle(e,p);e.state='chase';
@@ -221,6 +299,15 @@ export class Surge{
  }
  drive(e,b,dt,p){
    if(this.transition||!this.hp)return;
+   if(e.leap){
+     const u=clamp((this.clock-e.leap.at-.12)/.61);
+     if(b.rootedEnemy(e))e.leap.to={x:e.x,z:e.z};
+     else Object.assign(e,mix(e.leap.from,e.leap.to,u));
+     e.height=1.8*4*u*(1-u);e.heading=angle(e,p);
+     e.bodyHeight=sample(e).height;
+     if(this.clock-e.leap.at<.86)return;
+     e.leap=null;e.height=0;e.state='chase';
+   }
    if(e.state!=='windup'){
      e.bodyHeight=sample(e).height;
      if(e.state==='recover'&&e.elapsed<e.recovery)return;
@@ -249,10 +336,11 @@ export class Surge{
    }
    if(t<m.span)return;
    e.state='recover';e.elapsed=e.height=0;e.hitResolved=true;this.active=null;
-   const pair=k!=='drop'&&this.phase===3&&!this.second&&random(this)<.33;
-   this.second=pair;e.recovery=pair?.76:m.recovery+(this.phase===3?.25:.43);
-   const rest=this.phase===2?Math.max(e.recovery+.09,this.turn%2?1.6:1.93):e.recovery;
-   this.next=this.clock+rest;
+   const pair=k!=='drop'&&this.phase===3&&!this.second&&random(this)<.5;
+   this.second=pair;
+   const rest=this.phase===1?m.recovery+.43:this.phase===2?m.recovery*.68:m.recovery*.73;
+   e.recovery=pair?.53:rest;
+   this.next=this.clock+e.recovery+(this.phase===2?.09:0);
  }
  resolve(e,b,p,shape){
    const m=e.move,k=m.key,{start,sites}=m.plan;
@@ -269,7 +357,7 @@ export class Surge{
        if(dist(v,z)>r+PLAYER_STATS.radius)continue;
        e.hits.add(id);
        if(m.element==='fire'&&(this.water.wet(v,this.clock)||b.rainAt(v))){
-         this.say('踏水避火');this.fxAt(b,'steam',v,.82);break;
+         this.say('踏水避火');this.fxAt(b,'steam',v,1.43,1.03);break;
        }
        victims.push({v,who,origin:k==='divide'&&z.id===1?sites.reduce((a,c)=>dist(c,v)<dist(a,v)?c:a):start});
        break;
@@ -281,7 +369,10 @@ export class Surge{
      e.splashed=true;
      for(const z of shape.contacts){
        const wet=this.water.contact(z,z.r,this.clock);
-       if(wet)this.fxAt(b,'steam',wet,Math.min(1.4,z.r),.87);
+       if(wet){
+         this.fxAt(b,'steam',wet,Math.min(2.2,z.r),1.07);
+         if(this.clock>=this.until)this.say('水汽升腾 · 火焰熄灭',.94);
+       }
        this.water.stamp('dry',z,z.r,this.clock);
        if(k==='seed')this.fxAt(b,'fire',z,z.r);
      }
@@ -289,14 +380,16 @@ export class Surge{
    if(!e.splashed&&(k==='divide'&&shape.t>=m.plan.flight||k==='wash'&&shape.t>=.30||k==='tide'&&shape.t>=.37||k==='drop'&&e.form==='water')){
      e.splashed=true;
      const points=k==='divide'?sites:k==='wash'?[-.67,.67].map(a=>offset(shape.base,shape.a+a,2.92)):k==='tide'?[-1,0,1].map(j=>offset(shape.base,shape.a+j*1.49,shape.r*.74)):[shape.base];
-     for(const q of points){this.pool(q,k==='drop'?1.73:k==='wash'?1.02:1.34);this.fxAt(b,'water',q,1.24);}
+
+     if(k==='divide')for(const dest of sites)this.pool(mix(start,dest,.53),1.48);
+     for(const q of points){this.pool(q,k==='drop'?2.28:k==='wash'?1.85:k==='tide'?2.13:1.97);this.fxAt(b,'water',q,1.24);}
    }
    if(m.element==='electric'&&!e.discharge){
      for(const z of shape.contacts){
        const point=this.water.contact(z,z.r,this.clock);
        if(!point)continue;
        this.water.stamp('arc',point,0,this.clock);e.discharge=true;
-       this.fxAt(b,'electric',point,.8);this.say('水面带电 · 跳起或离开',.82);break;
+       this.fxAt(b,'electric',point,1.16);this.say('水面带电 · 跳起或离开',1.12);break;
      }
    }
  }

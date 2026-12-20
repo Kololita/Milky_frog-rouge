@@ -1087,6 +1087,7 @@ export class Battle {
       return;
     }
     this.surge?.tick(this,worldDt,pose);
+    if(this.surge?.scene)return;
     this.updateGroupAggro(this.coop&&!p.health?this.coop.peer??pose:pose);
     for(const enemy of this.enemies){
       if(paired?.target===enemy&&this.backThrow&&!this.backThrow.recoveryStarted)continue;
@@ -1118,6 +1119,7 @@ export class Battle {
   }
   get mirrorMoveScale(){return this.enemy?.field?2:1;}
   get movementObstacles(){
+    if(this.surge?.scene)return [];
     if(this.enemy?.field)return this.enemy.field.brokenAt==null&&this.enemy.elapsed>.68?this.enemy.field.mirrors:[];
     return this.enemies.concat(this.sceneryColliders??[]);
   }
@@ -1161,7 +1163,7 @@ export class Battle {
     this.enemy.x=resolved.x;this.enemy.z=resolved.z;
   }
   separation(pose) {
-    if(!this.enabled || this.backThrow || this.earthRoll || pose.rolling || pose.height>.8)return {x:0,z:0};
+    if(this.surge?.scene||!this.enabled || this.backThrow || this.earthRoll || pose.rolling || pose.height>.8)return {x:0,z:0};
     let x=pose.x,z=pose.z;
     const bodies=this.enemy?.field?this.movementObstacles:this.enemies;
     for(let pass=0;pass<3;pass++)for(const enemy of bodies){

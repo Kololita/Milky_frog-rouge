@@ -1,3 +1,4 @@
+import {stageCamera} from './surge-stage.js';
 import {createCoop} from './coop-ui.js';
 import {createCompanion} from './coop-avatar.js';
 import {stoneFissureSpan} from './stone-terrace.js';
@@ -434,9 +435,13 @@ function enterArena(mode='practice',{run=false,floor=0}={}){
   blinkCountdown=nextBlinkDelay(blinkRandom);
   arenaView.setMode(mode);inPractice=true;if(homeScreen)homeScreen.hidden=true;document.getElementById?.('app')?.classList.remove('on-home');
   returnToOrigin();orbit.yaw=heading;updateCamera();
-  if(mode==='surge'&&!run&&!coop?.active){
-    const phase=Number(new URLSearchParams(location.search).get('phase'));
-    if(phase===2||phase===3)battle.surge.enter(battle,phase);
+}
+function enterSurge(run=false){
+  if(battle.surge){
+    const phase=!run&&!coop?.active?Number(new URLSearchParams(location.search).get('phase')):1;
+    if(phase===3){battle.surge.enter(battle,3);battle.surge.scatter(battle.surge.home,Math.PI,5);}
+    else if(phase===2)battle.surge.previewRelay(battle);
+    else battle.surge.begin(battle,'arrival');
   }
 }
 practiceButton?.addEventListener('click',()=>{equipmentMenu.sandbox();enterArena();});
@@ -1184,6 +1189,7 @@ function returnToOrigin() {
   arenaView.stonePlatform.userData.clearFaults();
   targetLock.clear();
   battle.reset();
+  enterSurge(!!runGame?.run);
   playerEffects.clear();
   restoreStanding({clearKeys:true});
   const spawn=battle.enemyStats.playerSpawn??{x:0,z:0,heading:0};
@@ -1535,7 +1541,7 @@ function faceVictoryTarget(){
 }
 function updateCamera(dt=0) {
   targetLock.update(orbit,player.position,dt,{playerAlive:battle.player.health>0,fov:camera.fov,aspect:camera.aspect});
-  lockRing.visible=Boolean(targetLock.target)&&settings.values.ui!=='none';
+  lockRing.visible=Boolean(targetLock.target)&&!battle.surge?.scene&&settings.values.ui!=='none';
   if(targetLock.target)lockRing.position.set(targetLock.target.x,.025,targetLock.target.z);
   const focusEnemy=targetLock.target??(inPractice?battle.enemies.filter(e=>e.health>0).reduce((best,e)=>Math.hypot(e.x-player.position.x,e.z-player.position.z)<Math.hypot((best?.x??Infinity)-player.position.x,(best?.z??Infinity)-player.position.z)?e:best,null):null);
   const cameraPose=worldCameraPose(arenaView.court.root.visible?{...orbit,pitch:orbit.pitch*.62}:orbit,player.position);
@@ -1558,6 +1564,7 @@ function updateCamera(dt=0) {
     target.y+=(2.25+lift*1.8-target.y)*blend;
     if(broken!=null)target.y+=1.8*(1-blend)*focusEnemy.height/5.8;
   }
+  if(inPractice&&battle.surge?.scene)stageCamera(battle.surge,position,target,camera.aspect);
   const shake=settings.values.shake?impactFeedback.sample():{x:0,y:0,z:0,pitch:0,roll:0};
   camera.position.set(position.x+shake.x,position.y+shake.y,position.z+shake.z);
   camera.lookAt(target.x+shake.x,target.y+shake.y,target.z+shake.z);
@@ -1724,6 +1731,7 @@ function updateBattle(dt) {
       switchAction('Crouch',true);
     }
     if(event.type==='playerRespawned') {
+      enterSurge(!!runGame?.run);
       arenaView.stonePlatform.userData.clearFaults();
       restoreStanding({clearKeys:true});const spawn=battle.enemyStats.playerSpawn??{x:0,z:0,heading:0};player.position.set(spawn.x,0,spawn.z);heading=spawn.heading??0;player.rotation.y=heading;
     }

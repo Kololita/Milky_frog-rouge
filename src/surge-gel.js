@@ -67,6 +67,7 @@ export function createGel(parent){
  shadow.rotation.x=-PI/2;root.add(shadow);
  const light=footLight(u),discharge=corona(root);root.add(light);
  return {root,update(e){
+   if(e.surge.scene&&!e.staged){root.visible=false;return;}
    const s=sample(e),t=e.surge.clock,a=s.a;
    const fade=e.state==='dead'?1-ease(e.elapsed/.72):1;
    root.visible=fade>0;root.rotation.y=-e.heading;root.scale.y=fade;
@@ -79,7 +80,7 @@ export function createGel(parent){
    const r=s.r,h=s.height,y0=s.y;
    light.scale.set(3.22*r,3.22*r*s.stretchZ,1);light.rotation.y=a;
    light.material.uniforms.strength.value=fade/(1+6*y0);
-   discharge(s,t,u.weights.value.z*fade);
+   if(!e.staged)discharge(s,t,u.weights.value.z*fade);
    const ca=Math.cos(a),sa=Math.sin(a);
    const sway=h*(.036*Math.sin(3*t+e.id)+.18*u.weights.value.z);
    body.write((p,k,ang,v)=>{
@@ -92,7 +93,8 @@ export function createGel(parent){
      const forward=Math.cos(theta)*radius*s.stretchZ+s.lean*w*w;
      p.setXYZ(k,ca*side+sa*forward,y0+.009+h*w*(1-.095*u.weights.value.x*(1-s.load)),ca*forward-sa*side);
    });
-   shadow.scale.setScalar(r*(.91+.04*y0));shadow.position.y=.016;
+   shadow.rotation.order='YXZ';shadow.rotation.y=a;
+   shadow.scale.set(r*(.91+.04*y0),r*(.91+.04*y0)*s.stretchZ,1);shadow.position.y=.016;
    shadow.material.opacity=.37/(1+y0);
    for(const [i,mesh] of buds.entries()){
      const q=s.orbs[i];mesh.visible=!!q&&q.r>.015;

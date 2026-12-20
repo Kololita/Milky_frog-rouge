@@ -33,10 +33,10 @@ export class TidalWater{
       if(!wet)this.zap[k]=0;
     }
    // Trim the oldest film first. Never flood the whole playable surface.
-   if(wet&&this.area(t)>58){
+   if(wet&&this.area(t)>109){
      const oldest=[...new Set(this.end)].filter(a=>a>t+1).sort((a,b)=>a-b);
      for(const deadline of oldest){
-       if(this.area(t+1)<=51||deadline===t+life)break;
+       if(this.area(t+1)<=94||deadline===t+life)break;
        for(let k=0;k<size;k++)if(this.end[k]===deadline)this.end[k]=t+.8;
      }
    }

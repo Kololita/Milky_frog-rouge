@@ -4,6 +4,7 @@ import {createCoopBattle,scaleCoopEnemies} from '../src/coop-battle.js';
 import {TidalWater} from '../src/surge-water.js';
 import {DODGE_TUNING,dodgeProgress} from '../src/dodge.js';
 import {sample,tunes,dist} from '../src/surge-shape.js';
+import {stagePose,shelves} from '../src/surge-stage.js';
 import {phaseMask} from '../src/game-audio.js';
 const hero={x:0,z:0,height:0,heading:0,hp:100};
 function start(phase=1,key,d=2){
@@ -28,6 +29,47 @@ function frames(b,n,p=hero,fps=60){
  assert.ok(w.wet({x:6,z:0},1.64));assert.ok(!w.wet({x:5,z:0},1.64));
  const wire=new TidalWater();wire.restore(w.history,w.serial);
  assert.deepEqual(w.end,wire.end);assert.ok(!w.wet(hero,1.86));
+}
+{
+ const b=start(),s=b.surge;
+ s.begin(b,'arrival');frames(b,51);
+ assert.ok(stagePose(s,'water').y>shelves.water.y);
+ assert.equal(b.damageEnemy(b.enemy,123,{origin:hero,impactLevel:1}),0);
+ frames(b,70);
+ assert.equal(s.scene,null);
+ assert.ok(stagePose(s,'fire')&&stagePose(s,'electric'));
+ assert.equal(stagePose(s,'water'),null);
+ const hit={origin:hero,impactLevel:1};
+ b.damageEnemy(b.enemy,99999,hit);frames(b,87);
+ assert.ok(stagePose(s,'fire').y>shelves.fire.y);
+ assert.ok(stagePose(s,'electric').y>shelves.electric.y);
+ frames(b,82);assert.equal(s.phase,2);
+ assert.equal(stagePose(s,'water').z,shelves.water.z);
+ b.damageEnemy(b.enemy,99999,hit);frames(b,110);
+ for(const k of ['fire','electric','water'])assert.ok(dist(stagePose(s,k),s.scene.goal)<.07,k);
+ frames(b,52);assert.equal(s.phase,3);assert.ok(s.spray);
+ assert.ok(dist(b.enemy,hero)>2.7);
+ frames(b,43);assert.ok(s.water.area(s.clock)>35);
+}
+{
+ const b=start(3,'rail',8.7);
+ frames(b,2);const e=b.enemy,m=e.move;
+ const loaded=sample(e,e.hitAt-.22),extended=sample(e,e.hitAt+m.span*.5);
+ assert.ok(loaded.stretchZ<.6&&extended.stretchZ>5);
+ for(const c of extended.contacts){
+   assert.ok(c.z+c.r<=m.plan.start.z+e.massRadius&&c.z-c.r>=m.plan.tip.z-e.massRadius);
+ }
+ assert.ok(Math.abs(sample(e,e.hitAt+m.span+.47).stretchZ-1)<1e-8);
+}
+{
+ const b=start(),s=b.surge;const p={...hero,invulnerable:true};
+ let hops=0,sites=0;
+ for(let i=0;i<3600;i++){
+   frames(b,1,p);
+   if(b.enemy.leap?.at===s.clock){hops++;sites+=s.spray.sites.length;}
+ }
+ assert.ok(hops>=1&&sites>=3);
+ assert.ok(s.water.area(s.clock)>33);
 }
 for(const fps of [30,60,120]){
  // Leave the landing disk after seeing the locked warning. No invincibility.
@@ -59,18 +101,19 @@ for(const [distance,length] of [[2,6.5],[9,11.65],[12.5,13]]){
  const b=start(),s=b.surge;
  s.pool(hero,2);assert.ok(s.water.wet(hero,0));
  s.enter(b,2);s.pool(hero,2);
- let last,attacks=0;
+ let last,attacks=0,shots=0;
  for(let i=0;i<3600;i++){
    frames(b,1,{...hero,invulnerable:true});
    const active=b.enemies.filter(e=>e.state==='windup'||(e.state==='recover'&&e.elapsed<e.recovery));
    assert.ok(active.length<=1);
    if(s.active?.elapsed===0&&s.active){
-     assert.notEqual(s.active.id,last);last=s.active.id;attacks++;
+     assert.notEqual(s.active.id,last);last=s.active.id;attacks++;if(s.active.move.key==='seed')shots++;
    }
    assert.equal(s.water.hot.length,0);
    if(i%60===0)assert.equal(s.water.area(b.enemyTime),0);
  }
- assert.ok(attacks>=10&&attacks<21);
+ assert.ok(shots>=2);
+ assert.ok(attacks>=17&&attacks<=25);
 }
 for(const fps of [30,60,120]){
  for(const k of Object.keys(tunes)){
@@ -111,9 +154,9 @@ for(const k of ['seed','burst']){
  const b=start(),s=b.surge;
  const hit={origin:hero,impactLevel:2,source:'slam'};
  b.damageEnemy(b.enemy,9999,hit);assert.equal(s.hp,s.floor);
- frames(b,106);assert.equal(b.enemies.length,2);assert.equal(phaseMask('surge',b.enemy),1);
+ frames(b,169);assert.equal(b.enemies.length,2);assert.equal(phaseMask('surge',b.enemy),1);
  assert.ok(b.damageEnemy(b.enemy,17,hit)>0);assert.equal(b.damageEnemy(b.enemies[1],17,hit),0);
- frames(b,1);b.damageEnemy(b.enemies[1],9999,hit);frames(b,106);
+ frames(b,1);b.damageEnemy(b.enemies[1],9999,hit);frames(b,169);
  assert.equal(b.enemies.length,1);assert.equal(phaseMask('surge',b.enemy),3);
  b.damageEnemy(b.enemy,9999,hit);assert.ok(b.allDefeated);
 }
@@ -139,4 +182,4 @@ for(const k of ['seed','burst']){
    }
  }
 }
-console.log('Surge OK: 9 attacks at 30/60/120 Hz, parry and gold, jumping, water/steam, bounded conduction, shared HP, co-op split and fusion.');
+console.log('Surge OK: staged jumps, fusion, ranged turns, retreat and rail stretching, 9 attacks at 30/60/120 Hz, parry and gold, jumping, water/steam, bounded conduction, shared HP, co-op split and fusion.');

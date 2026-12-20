@@ -126,6 +126,14 @@ export function createBattleHUD(doc,scene=null) {
     if(bossHint){
       const s=battle.surge,actor=s?.active;
       let cue=s&&s.until>s.clock?s.hint:actor?.move?.label??'';
+      if(actor&&hero&&s.phase===3&&s.clock>=s.until&&actor.elapsed<actor.hitAt){
+        const wet=s.water.wet(hero,s.clock),element=actor.move.element;
+        if(element==='fire'&&s.water.history.length){
+          if(wet)cue+=' · 脚下积水可挡火';
+          else if(s.water.contact(hero,5.2,s.clock))cue+=' · 踏水避火';
+        }
+        if(element==='electric'&&wet)cue+=' · 离开积水';
+      }
       if(actor&&hero&&s.phase===2){
         const dx=actor.x-hero.x,dz=actor.z-hero.z,m=camera.matrixWorld.elements;
         const a=Math.atan2(dx*m[0]+dz*m[2],-dx*m[8]-dz*m[10]);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {duration} from '../src/surge-stage.js';
 import {RunProgress} from '../src/run-map.js';
 import {ENCOUNTERS} from '../src/encounters.js';
 import {Battle} from '../src/battle.js';
@@ -109,8 +110,9 @@ for(const mode of [...ENCOUNTERS.keys()].filter(id=>id!=='practice')){
   const before=h.enemies.map(e=>({state:e.state,aim:e.aggro?.id}));
   t.tick();
   if(mode==='surge'){
-   const phaseAt=f=>f<278?1:f<958?2:3;
-   if(Math.abs(step-278)<=5||Math.abs(step-958)<=5)continue;
+   const relay=180+60*duration.relay,union=860+60*duration.union;
+   const phaseAt=f=>f<relay?1:f<union?2:3;
+   if(Math.abs(step-relay)<=5||Math.abs(step-union)<=5)continue;
    assert.equal(h.surge.phase,phaseAt(step));assert.equal(g.surge.phase,h.surge.phase);
    assert.equal(g.enemies.length,h.enemies.length);
   }

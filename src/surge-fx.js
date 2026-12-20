@@ -88,7 +88,45 @@ function waveFront(root){
    p.needsUpdate=true;
  }};
 }
+// Pooled camera-facing wisps: several water patches can evaporate on the
+// same frame, but only one transparent draw is needed for all of them.
+function steamCloud(root){
+ const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
+   transparent:true,depthWrite:false,
+   vertexShader:`varying vec2 v;varying float opacity;
+     void main(){
+       v=uv*2.-1.;
+       vec4 p=modelViewMatrix*vec4(instanceMatrix[3].xyz,1.);
+       p.xy+=position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+       opacity=instanceMatrix[2].z;gl_Position=projectionMatrix*p;
+     }`,
+   fragmentShader:`varying vec2 v;varying float opacity;
+     void main(){
+       float edge=length(v)+.06*sin(v.y*7.+v.x*3.)*sin(11.*v.x);
+       gl_FragColor=vec4(.79,.92,1.,opacity*(1.-smoothstep(.13,.98,edge)));
+       #include <colorspace_fragment>
+     }`
+ }),128);
+ mesh.frustumCulled=false;mesh.renderOrder=4;root.add(mesh);
+ const mat=new T.Matrix4();
+ return (effects,clock)=>{
+   mesh.count=0;
+   for(const f of effects)if(f.kind==='steam'){
+     const u=clamp((clock-f.t)/f.life);
+     for(let j=0;j<19&&mesh.count<128;j++){
+       const a=j*2.4+u*.34,r=f.r*(.21+.5*Math.sin(3.8*j)**2);
+       const size=(.39+1.09*u)*Math.min(1.32,f.r);
+       mat.makeScale(size,size*1.36,.38*(1-u)**1.45);
+       mat.setPosition(f.x+Math.cos(a)*r,.08+u*(.9+.24*(j%6)),f.z+Math.sin(a)*r);
+       mesh.setMatrixAt(mesh.count++,mat);
+     }
+   }
+   mesh.visible=mesh.count>0;
+   if(mesh.visible)mesh.instanceMatrix.needsUpdate=true;
+ };
+}
 export function createSurgeEffects(root){
+ const mist=steamCloud(root);
  const front=waveFront(root);
  const lightning=arcRibbon(root,36,i=>i<12||i>=24?.54:1);
  const arcs=new Float32Array(36*6);
@@ -107,6 +145,16 @@ export function createSurgeEffects(root){
  return (b,hero)=>{
    n=count=0;front.mesh.visible=false;lightning.visible=false;
    const s=b.surge,e=s.active,t=s.clock;
+   if(s.spray){
+     const u=clamp(1-(s.spray.land-t)/.79),from=s.spray.from;
+     for(const dest of s.spray.sites){
+       for(let j=0;j<10;j++){
+         const f=clamp(u-j*.011),r=j?.068-j*.005:.154;
+         dust(from.x+(dest.x-from.x)*f,(1-f)*(.97+6.6*f)+.055,
+           from.z+(dest.z-from.z)*f,r,r*1.12,j%3?0x53d6f2:0xc3f4ff);
+       }
+     }
+   }
    if(e?.move?.plan){
      const m=e.move,k=m.key,{start,sites,a,tip}=m.plan,left=e.hitAt-e.elapsed;
      if(left<=(k==='drop'?FLIGHT:1.06)){
@@ -135,6 +183,20 @@ export function createSurgeEffects(root){
        front.draw(sample(e).contacts,-left,dust);
      }
      if(m.element==='electric'){
+       if(k==='rail'&&left<0){
+         const body=sample(e),length=body.r*body.stretchZ;
+         for(let side=0;side<2;side++){
+           let from;
+           for(let j=0;j<=18;j++){
+             const u=j/9-1,p=offset(body.base,a,length*u);
+             const q=offset(p,a+PI/2,(side?1:-1)*body.r*Math.sqrt(1-u*u)*1.14);
+             const y=body.height*(.43+.22*Math.sin(39*t+j*3.8));
+             if(j)arcs.set([from.x,from.y,from.z,q.x,y,q.z],6*(side*18+j-1));
+             from={...q,y};
+           }
+         }
+         lightning.userData.draw(arcs,36,0x9785ff,.12,1.16);
+       }
        if(k==='cleave'&&left<.065&&left>-.22){
          // Branches terminate on the same lane as the hit volumes.
          const phase=Math.floor(t*24);
@@ -164,14 +226,16 @@ export function createSurgeEffects(root){
          electric?.078:fire?.044:.019,i%4?tints[m.element]:0xffefc6);
      }
    }
+   mist(s.fx,t);
    for(const fx of s.fx){
      const q=clamp((t-fx.t)/fx.life),c=tints[fx.kind],hot=fx.kind==='fire',steam=fx.kind==='steam';
      const radius=fx.r*(hot?.87+.17*q:.24+.81*Math.sqrt(q));
      if(fx.kind!=='break')mark(fx,radius,0,c,0,0,PI,(1-q)**1.45,1);
-     for(let i=0;i<64;i++){
+     if(steam)continue;
+     for(let i=0;i<(fx.kind==='rain'?21:64);i++){
        const a=i*2.4,r=radius*(.38+.64*Math.sin(i*7)**2);
-       const y=fx.kind==='rain'?3*(1-q):steam?q*2.35:.04+(i%7+1)*.18*Math.sin(q*PI);
-       const l=(1-q)*(steam?.103:hot?.081:.04);
+       const y=.04+(i%7+1)*(fx.kind==='rain'?.081:.18)*Math.sin(q*PI);
+       const l=(1-q)*(hot?.081:.04);
        dust(fx.x+r*Math.sin(a),y,fx.z+r*Math.cos(a),l,l*(hot?2.9:1.68),i%4?c:0xffefcf);
      }
    }

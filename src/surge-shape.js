@@ -19,7 +19,7 @@ export const tunes={
  burst:['燃爆','fire',1.62,.13,4.65,35,1.62],
  seed:['熔囊','fire',1.66,.15,3.35,24,1.25],
  cleave:['霆斧','electric',1.52,.22,3.25,22,1.64],
- rail:['引弦','electric',1.26,.51,3.6,25,1.33],
+ rail:['引弦','electric',1.26,.61,3.6,25,1.33],
  wash:['拍岸','water',1.24,.36,2.56,17,1.35],
  ram:['弹撞','normal',1.10,.42,3.32,24,1.22],
  drop:['沉压','normal',2.13,.15,3.83,27,1.95]
@@ -105,14 +105,24 @@ export function sample(e,elapsed=e.elapsed){
    height=h0*(1-.49*squish+.27*(jump?stretch:0));
    r=jump?R+.26*squish+(LANDING-R-.18)*ease((t+.1)/.1)*(1-ease((t-.14)/.4)):R/Math.sqrt(height/h0);
    if(bolt){
-     r*=1-.52*stretch;height*=1-.46*stretch;
-     stretchZ=1+2.44*stretch;
-     if(t>=0&&t<m.span)for(let j=-6;j<=6;j++){
-       const u=j/6;
-       disk(offset(base,a,r*stretchZ*u),r*Math.sqrt(1-u*u),1.45);
+     // Compress lengthwise on the draw. The free end snaps out first,
+     // then the rear catches up, overshoots, and settles like a spring.
+     const draw=ease((t+.61)/.43)*(1-ease((t+.09)/.15));
+     const pull=Math.sin(PI*clamp(t/m.span))**.74;
+     const rebound=ease((t-m.span+.075)/.14)*(1-ease((t-m.span-.036)/.28));
+     const length=Math.min(R*2.58,dist(A.start,A.tip)*.39);
+     // Constrain both ends to the advertised lane, including the recovery snap.
+     const travel=dist(A.start,A.tip);
+     const half=R*(1-.48*draw-.38*rebound)+Math.min(length*pull,travel*Math.min(s,1-s));
+     r=R*(1+.24*draw-.54*pull+.32*rebound);
+     height=h0*(1-.16*draw-.49*pull+.24*rebound);
+     stretchZ=half/r;
+     if(t>=0&&t<m.span)for(let j=-12;j<=12;j++){
+       const u=j/12;
+       disk(offset(base,a,half*u),r*Math.sqrt(1-u*u),height+.08);
      }
    }
-   if(t>=0&&t<=m.span)disk(base,r,jump?1.04:1.78);
+   if(!bolt&&t>=0&&t<=m.span)disk(base,r,jump?1.04:1.78);
  }
  const stun=e.state==='dazed';
  if(stun){
@@ -122,8 +132,10 @@ export function sample(e,elapsed=e.elapsed){
    r=R*1.24+reflect*((e.recoil??R)-R*1.24);
    stretchZ=1;lean=0;contacts.length=orbs.length=0;
  }
- if(e.state==='transition'){
-   const f=clamp(e.surge.transition/1.65);r*=1+.45*Math.sin(PI*f);height*=.35+.65*f;
+ if(e.leap){
+   const age=clock-e.leap.at,u=clamp((age-.12)/.61);
+   const compression=1+.25*Math.sin(PI*u)-.38*Math.sin(PI*clamp(age/.18))-.34*Math.sin(PI*clamp((age-.685)/.2));
+   y=1.8*4*u*(1-u);height*=compression;r/=Math.sqrt(compression);
  }
  return {base,y,r,height,stretchZ,lean,orbs,contacts,surge,load,form,k,t,a};
 }
