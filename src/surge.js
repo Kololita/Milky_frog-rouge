@@ -2,14 +2,14 @@ import {Monster} from './monster.js';
 import {AttackMove} from './enemy-move.js';
 import {PLAYER_STATS} from './battle-values.js';
 import {TidalWater} from './surge-water.js';
-import {angle,dist,inside,offset,mix,clamp,TAU,PI,blastRadius,sample,aim,tunes,scaleFor,formFor,contour,dent,relax} from './surge-shape.js';
+import {angle,dist,inside,offset,mix,clamp,TAU,PI,LANDING,FLIGHT,blastRadius,sample,aim,tunes,scaleFor,formFor,contour,dent,relax} from './surge-shape.js';
 
 const names=['','潮生 · 潜渊','潮生 · 双劫','潮生 · 归一'];
-const moves={water:['tide','divide','sweep','ram','drop'],fire:['burst','seed','ram','drop'],
- electric:['lance','rail','sweep','ram'],prism:Object.keys(tunes)};
+const moves={water:['tide','divide','wash','ram','drop'],fire:['burst','seed','ram','drop'],
+ electric:['cleave','rail','ram'],prism:Object.keys(tunes)};
 const ranges={
- tide:[0,3.9,3],divide:[0,13,2.5],sweep:[0,3.4,1.7],drop:[0,8.9,1.2],ram:[1.7,7.2,1.65],
- burst:[0,4.5,3],seed:[4.6,14,2.55],lance:[0,5.35,3.2],rail:[4.5,13,2.65]
+ tide:[0,3.9,3],divide:[0,14,2.5],wash:[0,3.4,1.7],drop:[0,8.9,1.2],ram:[1.7,7.2,1.65],
+ burst:[0,4.5,3],seed:[4.6,14,2.55],cleave:[0,5.35,3.2],rail:[4.5,13,2.65]
 };
 function random(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296;}
 export function select(s,e,d){
@@ -25,7 +25,7 @@ export function select(s,e,d){
    if(k==='ram'&&d>4.6)weight*=1.8;
    if(s.phase===1&&k==='divide'&&d>8.8&&s.recent.at(-1)==='divide')weight=0;
    if(s.phase===3){
-     if(s.recent.at(-1)==='tide'&&k==='lance'||s.recent.at(-1)==='ram'&&k==='burst')weight*=3;
+     if(s.recent.at(-1)==='tide'&&k==='cleave'||s.recent.at(-1)==='ram'&&k==='burst')weight*=3;
      if(tunes[k][1]==='water'&&s.water.area(s.clock)<8)weight*=2.4;
      if(tunes[k][1]==='normal')weight*=.73;
    }
@@ -54,11 +54,11 @@ function setForm(s,e){
 }
 export class Surge{
  constructor(b){
-   this.phase=1;this.hp=this.max=b.enemy.health;this.clock=0;this.next=1.15;this.turn=0;
+   this.phase=1;this.hp=this.max=b.enemy.health;this.clock=0;this.next=1.58;this.turn=0;
    this.lead=b.enemy;this.active=null;this.transition=0;this.recent=[];this.serial=0;
    this.water=new TidalWater();this.fx=[];this.hint='';this.until=0;this.lastDamage=-Infinity;
    this.seed=(b.enemy.seed^Math.floor(Math.random()*0xffffffff))>>>0;
-   this.claims=new Map();this.drip=0;
+   this.claims=new Map();
    setForm(this,b.enemy);b.enemyName=names[1];
  }
  pack(b){
@@ -112,7 +112,8 @@ export class Surge{
  }
  split(b,phase){
    const root=this.lead;
-   this.phase=phase;this.transition=0;this.turn=0;this.recent=[];this.next=this.clock+1.08;
+   this.phase=phase;this.transition=0;
+   if(phase===2){this.water=new TidalWater();this.fx=[];}this.turn=0;this.recent=[];this.next=this.clock+1.62;
    this.active=null;this.second=false;
    if(phase===2){
      const other=b.createEnemy(root.encounter,1);b.enemies=[root,other];
@@ -129,12 +130,9 @@ export class Surge{
    if(preview){this.hp=Math.round(this.max*(phase===2?.67:.32)*100)/100;this.home={x:0,z:3.8};}
    else if(phase===3)this.home={x:0,z:0};
    this.split(b,phase);
-   if(phase===2){
-     for(let i=0;i<6;i++)this.pool(offset(this.home,i*TAU/6+.18,4.1),1.36,18);
-     this.drip=this.clock+6;this.fxAt(b,'water',this.home,3.26,.88);
-   }else this.fxAt(b,'break',this.home,2.6,.75);
+   this.fxAt(b,'break',this.home,2.6,.75);
  }
- pool(p,r,life=14){this.water.stamp('water',inside(p,10.35),r,this.clock,life);}
+ pool(p,r,life=14){if(this.phase===2)return;this.water.stamp('water',inside(p,10.35),r,this.clock,life);}
  tick(b,dt,p){
    this.clock=b.enemyTime;
    const t=this.clock;
@@ -150,16 +148,6 @@ export class Surge{
      return;
    }
    if(this.active&&this.active.state!=='windup'){this.next=Math.max(t+.55,this.active.dazeUntil+.08);this.active=null;}
-   if(this.phase===2&&t>=this.drip){
-     this.drip=t+4.6;
-     if(this.water.area(t)<26){
-       const a=random(this)*TAU;
-       for(const side of [-1,1]){
-         const q=inside(offset(p,a+side*1.53,3.26),9.4);
-         this.pool(q,1.42,15);this.fxAt(b,'rain',q,1.38,.82);
-       }
-     }
-   }
    for(const zone of this.water.hot){
      if(t-zone.t<.52)continue;
      const hit=new AttackMove({element:'electric',delivery:'ranged',label:'水面放电',motionMultiplier:1.86,
@@ -182,12 +170,12 @@ export class Surge{
  start(b,e,p,key){
    const [label,element,lead,span,motionMultiplier,poseDamage,recovery]=tunes[key];
    const ranged=['seed','divide','rail'].includes(key);
-   const prep=Math.max(1,lead-(this.phase===3?.09:0));
+   const prep=lead-(this.phase===3&&key!=='drop'?.04:0);
    this.serial++;this.turn++;this.active=e;this.recent.push(key);this.recent=this.recent.slice(-3);
    e.move=new AttackMove({key,serial:this.serial,label,element,span,motion:'surge-'+key,prepare:prep,
      swing:span,motionMultiplier,poseDamage,recovery,recoveryDamageTaken:1.18,impactLevel:key==='drop'?2:1,
      delivery:ranged?'ranged':'melee',unblockable:key==='drop',reach:1,halfAngle:PI,skipWarning:true,
-     lockLead:key==='seed'?.74:key==='drop'?.6:key==='rail'?.53:key==='divide'?.39:.34,
+     lockLead:key==='seed'?.74:key==='drop'?FLIGHT:key==='cleave'?.52:key==='rail'?.53:key==='divide'?.39:.34,
      heightMin:0,heightMax:2.5,aimThroughout:true});
    e.state='windup';e.elapsed=0;e.telegraph=e.hitAt=prep;e.windup=prep+span;e.swingDuration=span;
    e.hitResolved=false;e.ventHit=null;e.move.vents=0;e.hits.clear();e.discharge=false;e.splashed=false;e.impact=false;
@@ -200,10 +188,10 @@ export class Surge{
    if(b.coop&&!b.coop.host){b.coop.notify('gelParry',e,{serial});return;}
    const k=e.move.key;
    if(k==='seed')return;
-   const recoil={tide:'潮头反卷',divide:'断流',burst:'震散火囊',lance:'雷刺折返',rail:'引弦折返'};
+   const recoil={tide:'潮头反卷',divide:'断流',burst:'震散火囊',cleave:'截断落雷',rail:'引弦折返'};
    const duration=k==='burst'?1.76:k==='divide'?1.05:recoil[k]?1.42:1.13;
    e.recoil=sample(e).r;e.bend=clamp(dist(e,p),.9,4.8);e.state='dazed';e.elapsed=e.height=0;e.dazeUntil=this.clock+duration;
-   e.hitResolved=true;this.active=null;this.next=e.dazeUntil+.1;this.second=false;
+   e.hitResolved=true;this.active=null;this.next=e.dazeUntil+.54;this.second=false;
    this.say('完美格挡 · '+(recoil[k]??'失衡'),duration);
    this.fxAt(b,'parry',p,.99);dent(e,p,9.2);
  }
@@ -211,6 +199,12 @@ export class Surge{
    const duo=this.phase===2,chosen=!duo||e.id===this.turn%2;
    const d=dist(e,p),go=chosen&&!this.active;
    const waiting=this.clock<this.next||!go;
+   if(duo&&this.active){
+     // The waiting half must not advance while the other is striking.
+     e.heading=angle(e,p);
+     if(d<4.45)Object.assign(e,inside(offset(e,e.heading+PI,1.45*dt),9.72));
+     return;
+   }
    if(!waiting){
      const delay=this.clock-this.next;
      if(d<4.85||delay>.74||d>8.1||this.forced){
@@ -219,8 +213,8 @@ export class Surge{
      }
    }
    const side=duo?(e.id?1:-1):0;
-   const dir=angle(p,e)+side*(chosen?.04:.32),range=chosen?1.92:5.14;
-   const goal=inside(offset(p,dir,range),9.72),speed=chosen?(d>5?3.62:2.48):2.25;
+   const dir=angle(p,e)+side*(chosen?.04:.32),range=chosen?2.18:5.4;
+   const goal=inside(offset(p,dir,range),9.72),speed=chosen?(d>5?3.05:1.89):1.55;
    const u=clamp(speed*dt/Math.max(.001,dist(e,goal)));
    e.heading=angle(e,p);e.state='chase';
    Object.assign(e,mix(e,goal,u));
@@ -255,15 +249,16 @@ export class Surge{
    }
    if(t<m.span)return;
    e.state='recover';e.elapsed=e.height=0;e.hitResolved=true;this.active=null;
-   const pair=k!=='drop'&&this.phase===3&&!this.second&&random(this)<.58;
-   this.second=pair;e.recovery=pair?.39:m.recovery;
-   this.next=this.clock+(this.phase===2?(k==='drop'?1.42:this.turn%2?.52:1.27):e.recovery);
+   const pair=k!=='drop'&&this.phase===3&&!this.second&&random(this)<.33;
+   this.second=pair;e.recovery=pair?.76:m.recovery+(this.phase===3?.25:.43);
+   const rest=this.phase===2?Math.max(e.recovery+.09,this.turn%2?1.6:1.93):e.recovery;
+   this.next=this.clock+rest;
  }
  resolve(e,b,p,shape){
    const m=e.move,k=m.key,{start,sites}=m.plan;
    if(!e.impact){
      e.impact=true;
-     if(k!=='seed')this.fxAt(b,k==='drop'?'rock':m.element,shape.base,k==='burst'?blastRadius(e):k==='drop'?2.55:.86);
+     if(k!=='seed')this.fxAt(b,k==='drop'?'rock':m.element,shape.base,k==='burst'?blastRadius(e):k==='drop'?LANDING:.86);
    }
    let victims=[];
    this.both(b,p,(v,who)=>{
@@ -291,10 +286,10 @@ export class Surge{
        if(k==='seed')this.fxAt(b,'fire',z,z.r);
      }
    }
-   if(!e.splashed&&(k==='divide'&&shape.t>=.62||k==='tide'&&shape.t>=.37||k==='drop'&&e.form==='water')){
+   if(!e.splashed&&(k==='divide'&&shape.t>=m.plan.flight||k==='wash'&&shape.t>=.30||k==='tide'&&shape.t>=.37||k==='drop'&&e.form==='water')){
      e.splashed=true;
-     const points=k==='divide'?sites:k==='tide'?[-1,0,1].map(j=>offset(shape.base,shape.a+j*1.49,shape.r*.74)):[shape.base];
-     for(const q of points){this.pool(q,k==='drop'?1.73:1.34);this.fxAt(b,'water',q,1.24);}
+     const points=k==='divide'?sites:k==='wash'?[-.67,.67].map(a=>offset(shape.base,shape.a+a,2.92)):k==='tide'?[-1,0,1].map(j=>offset(shape.base,shape.a+j*1.49,shape.r*.74)):[shape.base];
+     for(const q of points){this.pool(q,k==='drop'?1.73:k==='wash'?1.02:1.34);this.fxAt(b,'water',q,1.24);}
    }
    if(m.element==='electric'&&!e.discharge){
      for(const z of shape.contacts){

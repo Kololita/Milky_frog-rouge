@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {Battle} from '../src/battle.js';
 import {createCoopBattle,scaleCoopEnemies} from '../src/coop-battle.js';
 import {TidalWater} from '../src/surge-water.js';
-import {sample,tunes} from '../src/surge-shape.js';
+import {DODGE_TUNING,dodgeProgress} from '../src/dodge.js';
+import {sample,tunes,dist} from '../src/surge-shape.js';
 import {phaseMask} from '../src/game-audio.js';
 const hero={x:0,z:0,height:0,heading:0,hp:100};
 function start(phase=1,key,d=2){
@@ -27,6 +28,49 @@ function frames(b,n,p=hero,fps=60){
  assert.ok(w.wet({x:6,z:0},1.64));assert.ok(!w.wet({x:5,z:0},1.64));
  const wire=new TidalWater();wire.restore(w.history,w.serial);
  assert.deepEqual(w.end,wire.end);assert.ok(!w.wet(hero,1.86));
+}
+for(const fps of [30,60,120]){
+ // Leave the landing disk after seeing the locked warning. No invincibility.
+ const b=start(1,'drop',6.5),p={...hero};
+ frames(b,fps,p,fps);const target={...b.enemy.move.plan.tip};
+ for(let j=0;j<1.4*fps;j++){
+   p.x=DODGE_TUNING.rollDistance*dodgeProgress(j/fps-.22,.69);
+   frames(b,1,p,fps);
+   assert.deepEqual(b.enemy.move.plan.tip,target);
+ }
+ assert.equal(b.player.health,b.maxHealth,'one roll must clear the landing');
+ assert.ok(b.surge.water.wet(target,b.enemyTime));
+}
+for(const [distance,length] of [[2,6.5],[9,11.65],[12.5,13]]){
+ const b=start(1,'divide',Math.min(distance,8));
+ const p={...hero,z:Math.min(distance,8)-distance};
+ frames(b,58,p);
+ const e=b.enemy,plan=e.move.plan;
+ assert.equal(plan.sites.length,3);
+ const s=sample(e,e.hitAt+plan.flight);
+ for(const [i,q] of s.orbs.entries()){
+   assert.ok(Math.abs(dist(q,plan.start)-length)<.001);
+   assert.ok(dist(q,plan.sites[i])<.001);
+   assert.equal(q.thread,undefined);
+ }
+ assert.equal(sample(e,e.hitAt+e.move.span+.12).orbs.some(v=>v.r>.001),false);
+}
+{
+ const b=start(),s=b.surge;
+ s.pool(hero,2);assert.ok(s.water.wet(hero,0));
+ s.enter(b,2);s.pool(hero,2);
+ let last,attacks=0;
+ for(let i=0;i<3600;i++){
+   frames(b,1,{...hero,invulnerable:true});
+   const active=b.enemies.filter(e=>e.state==='windup'||(e.state==='recover'&&e.elapsed<e.recovery));
+   assert.ok(active.length<=1);
+   if(s.active?.elapsed===0&&s.active){
+     assert.notEqual(s.active.id,last);last=s.active.id;attacks++;
+   }
+   assert.equal(s.water.hot.length,0);
+   if(i%60===0)assert.equal(s.water.area(b.enemyTime),0);
+ }
+ assert.ok(attacks>=10&&attacks<21);
 }
 for(const fps of [30,60,120]){
  for(const k of Object.keys(tunes)){
@@ -82,6 +126,7 @@ for(const k of ['seed','burst']){
  }
  const [host,peer]=duo;
  for(let j=0;j<1000;j++){
+   if(j===242)host.surge.pool(hero,1.4);
    if(j===250||j===670)peer.damageEnemy(peer.enemy,10000,{origin:poses[1],impactLevel:1});
    duo.forEach((b,i)=>{b.update(1/60,poses[i]);b.coop.step(b.takeEvents());});
    while(queue.length){const [i,m]=queue.shift();duo[i].coop.receive(m);}
@@ -89,6 +134,7 @@ for(const k of ['seed','burst']){
      assert.equal(host.surge.phase,j===480?2:3);assert.equal(peer.surge.phase,host.surge.phase);
      assert.equal(host.enemy.health,peer.enemy.health);assert.equal(host.enemies.length,peer.enemies.length);
      assert.deepEqual(host.surge.water.end,peer.surge.water.end);
+     if(j===480)assert.equal(peer.surge.water.area(peer.enemyTime),0);
      for(const e of peer.enemies)assert.ok(Number.isFinite(sample(e).r));
    }
  }

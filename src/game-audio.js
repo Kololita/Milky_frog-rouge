@@ -213,7 +213,7 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         case 'bossSwing':if(samuraiSwings.has(e.motion))sound('slash',.66,.87+Math.random()*.23);break;
         case 'monsterMove':
           if(e.motion?.startsWith('surge-')){
-            const tone=['surge-rail','surge-lance'].includes(e.motion)?'staticArc':
+            const tone=['surge-rail','surge-cleave'].includes(e.motion)?'staticArc':
               ['surge-seed','surge-burst'].includes(e.motion)?'fire':'water';
             sound(tone,.18,.75,.19);
           }

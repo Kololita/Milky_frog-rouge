@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {PI,clamp,angle,dist,offset,waterRadius,blastRadius,sample,contour} from './surge-shape.js';
+import {PI,LANDING,FLIGHT,clamp,angle,dist,offset,waterRadius,blastRadius,sample,contour} from './surge-shape.js';
+import {arcRibbon} from './arc-effects.js';
 import {tints} from './surge-gel.js';
 import {PLAYER_STATS} from './battle-values.js';
 import {warningPulseGLSL} from './attack-warning.js';
@@ -38,7 +39,7 @@ function warning(parent){
 function travel(e,p,back){
  const k=e.move.key;
  if(!p||['seed','burst','drop'].includes(k))return 0;
- const start=back?.94:0,end=k==='divide'?(back?1.58:.66):e.move.span;
+ const flight=e.move.plan.flight,start=back?flight+.34:0,end=k==='divide'&&!back?flight:e.move.span;
  for(let j=0;j<=24;j++){
    const t=start+(end-start)*j/24;
    const shape=sample(e,e.hitAt+t);
@@ -49,7 +50,48 @@ function travel(e,p,back){
  }
  return start;
 }
+// A curling lip spans the whole moving fan. Its crest follows the collision samples.
+function waveFront(root){
+ const geo=new T.BufferGeometry(),idx=[],uv=[];
+ const p=new T.BufferAttribute(new Float32Array(5*61*3),3);
+ for(let row=0;row<5;row++)for(let j=0;j<=60;j++){
+   const i=row*61+j;
+   if(row<4&&j<60)idx.push(i,i+1,i+61,i+1,i+62,i+61);
+   uv.push(j/60,row/4);
+ }
+ geo.setIndex(idx);geo.setAttribute('position',p);geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ const mesh=new T.Mesh(geo,new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,
+   vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec2 v;void main(){
+    float foam=.034*sin(v.x*152.+sin(v.y*6.))+.052*sin(v.x*95.);
+    float line=smoothstep(.73,.97,v.y+foam);
+    gl_FragColor=vec4(mix(vec3(.006,.14,.21),vec3(.65,.94,1.),line),(.71+foam)*smoothstep(0.,.52,v.y));
+    #include <colorspace_fragment>
+   }`}));
+ mesh.frustumCulled=false;mesh.renderOrder=5;root.add(mesh);
+ return {mesh,draw(pts,t,dust){
+   mesh.visible=true;
+   if(!pts.length){mesh.visible=false;return;}
+   const height=.96*Math.max(0,Math.sin(PI*t/.36))**.44;
+   for(let j=0;j<=60;j++){
+     const a=pts[Math.floor(j/3)],b=pts[Math.min(20,Math.floor(j/3)+1)],f=j%3/3;
+     const x=a.x*(1-f)+b.x*f,z=a.z*(1-f)+b.z*f;
+     const y=height*(.82+.043*Math.sin(j*.7+7*t)+.086*Math.sin(j*.32-14*t));
+     const dx=x-mesh.position.x,dz=z-mesh.position.z,length=Math.hypot(dx,dz);
+     for(let row=0;row<5;row++){
+       const scale=1+[-.88,-.35,.06,.14,.3][row]/length;
+       p.setXYZ(row*61+j,dx*scale,.041+y*[0,.33,.81,1,.9][row],dz*scale);
+     }
+     dust(x,y+.06,z,.031,.026,0xdfedff);
+     dust(x+.32*dx/length,y*(1.12+.26*Math.cos(j*7)),z+.32*dz/length,.016,.031,0xb9ffff);
+   }
+   p.needsUpdate=true;
+ }};
+}
 export function createSurgeEffects(root){
+ const front=waveFront(root);
+ const lightning=arcRibbon(root,36,i=>i<12||i>=24?.54:1);
+ const arcs=new Float32Array(36*6);
  const pool=[],beads=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial(),1100);
  root.add(beads);beads.frustumCulled=false;
  let n=0,count=0;
@@ -63,37 +105,56 @@ export function createSurgeEffects(root){
    (pool[n++]??=warning(root)).draw(p,r,left,color,dir,len,half,opacity,effect);
  }
  return (b,hero)=>{
-   n=count=0;
+   n=count=0;front.mesh.visible=false;lightning.visible=false;
    const s=b.surge,e=s.active,t=s.clock;
    if(e?.move?.plan){
      const m=e.move,k=m.key,{start,sites,a,tip}=m.plan,left=e.hitAt-e.elapsed;
-     if(left<=1.06){
-       const back=k==='divide'&&left<-.65;
+     if(left<=(k==='drop'?FLIGHT:1.06)){
+       const back=k==='divide'&&left< -m.plan.flight;
        const arrival=left+travel(e,hero,back);
        if(k==='divide'){
          for(const site of sites){
-           if(left> -1.54)mark(start,.61,arrival,back?0xc4f8ff:0xffffff,angle(start,site),dist(start,site),PI,.86);
+           mark(site,.59,Math.max(0,left+m.plan.flight),back?0xc4f8ff:0xffffff,0,0,PI,.61);
+           if(left>0)for(let j=1;j<dist(start,site)-.55;j+=.77){
+             const dot=offset(start,angle(start,site),j);
+             dust(dot.x,.055,dot.z,.064,.022,0xbde8ef);
+           }
          }
        }else if(arrival>=0){
          if(k==='seed')for(const p of sites)mark(p,1.76,left);
          if(k==='tide')mark(start,waterRadius(e),arrival);
-         if(k==='drop')mark(tip,2.55,left,0xff3030);
-         if(k==='sweep')mark(start,3.25,arrival,0xffffff,a,0,1.94);
+         if(k==='drop')mark(tip,LANDING,left,0xff3030);
+         if(k==='wash')mark(start,3.36,arrival,0xffffff,a,0,1.38);
          if(k==='burst')mark(start,blastRadius(e),left);
-         if(k==='lance')mark(start,.42,arrival,0xffffff,a,5.04);
+         if(k==='cleave')mark(start,.85,arrival,0xffffff,a,4.32);
          if(k==='ram'||k==='rail')mark(start,e.massRadius,arrival,0xffffff,a,dist(start,tip));
        }
      }
+     if(k==='wash'&&left<=0&&left>-.36){
+       front.mesh.position.set(start.x,0,start.z);
+       front.draw(sample(e).contacts,-left,dust);
+     }
      if(m.element==='electric'){
-       if(k==='lance'&&left<.02){
-         const arm=sample(e).arms;
-         for(let j=0;j<arm.length-1;j++){
-           const v=arm[j],w=arm[j+1];
-           for(let i=0;i<6;i++){
-             const d=i/6,l=.04*Math.sin((j*6+i)*1.74+Math.floor(t*18));
-             dust(v.x+(w.x-v.x)*d+Math.cos(a)*l,v.y+v.r+.044+l,v.z+(w.z-v.z)*d-Math.sin(a)*l,.041,.033,i%4?0xdbe5ff:0x9f83ff);
+       if(k==='cleave'&&left<.065&&left>-.22){
+         // Branches terminate on the same lane as the hit volumes.
+         const phase=Math.floor(t*24);
+         for(let j=0;j<3;j++){
+           const target=offset(start,a,1.35+j*1.45);
+           const top=offset(offset(start,a,.84),a+PI*.5,(j-1)*.77);
+           let x=top.x,y=3.62,z=top.z;
+           for(let i=1;i<=12;i++){
+             const f=i/12,d=.29*Math.sin(f*PI)*Math.sin(i*36+j*52+phase);
+             const X=top.x+(target.x-top.x)*f+Math.cos(a)*d;
+             const Y=3.56*(1-f)+.06+.16*Math.sin(f*PI)*Math.cos(i*5+phase);
+             const Z=top.z+(target.z-top.z)*f-Math.sin(a)*d;
+             const at=(j*12+i-1)*6;
+             arcs[at]=x;arcs[at+1]=y;arcs[at+2]=z;
+             arcs[at+3]=X;arcs[at+4]=Y;arcs[at+5]=Z;
+             x=X;y=Y;z=Z;
            }
+           if(left<=0)mark(target,.84,0,0xbaacff,0,0,PI,.69*(1+4*left),1);
          }
+         lightning.userData.draw(arcs,36,0x9972ff,left>0?.064:.24,left>0?.59:1.62*(1+4*left));
        }
        for(let j=0;j<2;j++){
          const base=a+(j?1:-1)*1.28;
@@ -114,7 +175,7 @@ export function createSurgeEffects(root){
    for(const fx of s.fx){
      const q=clamp((t-fx.t)/fx.life),c=tints[fx.kind],hot=fx.kind==='fire',steam=fx.kind==='steam';
      const radius=fx.r*(hot?.87+.17*q:.24+.81*Math.sqrt(q));
-     mark(fx,radius,0,c,0,0,PI,(1-q)**1.45,1);
+     if(fx.kind!=='break')mark(fx,radius,0,c,0,0,PI,(1-q)**1.45,1);
      for(let i=0;i<64;i++){
        const a=i*2.4,r=radius*(.38+.64*Math.sin(i*7)**2);
        const y=fx.kind==='rain'?3*(1-q):steam?q*2.35:.04+(i%7+1)*.18*Math.sin(q*PI);
