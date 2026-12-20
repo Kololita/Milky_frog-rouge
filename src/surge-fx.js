@@ -156,17 +156,9 @@ export function createSurgeEffects(root){
          }
          lightning.userData.draw(arcs,36,0x9972ff,left>0?.064:.24,left>0?.59:1.62*(1+4*left));
        }
-       for(let j=0;j<2;j++){
-         const base=a+(j?1:-1)*1.28;
-         for(let i=0;i<28;i++){
-           const u=i/27,phi=base+.56*Math.sin(5*u+3*t)+.09*Math.sin(i*13.7+Math.floor(19*t));
-           const r=e.massRadius*(.41+.58*Math.sin(PI*u));
-           dust(e.x+r*Math.sin(phi),.12+u*e.bodyHeight*.92,e.z+r*Math.cos(phi),.025,.044,i%4?0xd1c8ff:0x9063ee);
-         }
-       }
      }
-     if(m.element!=='normal')for(let i=0;i<42;i++){
-       const f=(t*1.27+i*.381)%1,v=i*2.4+t*.84,r=e.massRadius*(1.22-.32*f);
+     if(m.element!=='normal')for(let i=0;i<24;i++){
+       const f=(t*(.87+.29*Math.cos(i*7))+i*.381)%1,v=i*2.4+t*.84,r=e.massRadius*(1.14-.32*f);
        const electric=m.element==='electric',fire=m.element==='fire';
        dust(e.x+r*Math.sin(v),e.height+.18+f*e.bodyHeight,e.z+r*Math.cos(v),.018,
          electric?.078:fire?.044:.019,i%4?tints[m.element]:0xffefc6);
