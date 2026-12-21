@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import {Battle} from '../src/battle.js';
 import {ATTACK_STATS,ENEMY_STATS} from '../src/battle-values.js';
 import {SAMURAI_MOVES,SAMURAI_STATS,beginBossSequence} from '../src/samurai.js';
-import {gameFixture} from './game_fixture.mjs';
+// Real arena switching and lightning hit reactions run in verify_samurai_edge.mjs.
 const neutral={x:0,z:0,heading:0,height:0,guarding:false,guardElapsed:0,invulnerable:false};
 const originals=[.96,1.04,1.02,1.17];
 for(let i=0;i<4;i++){
@@ -13,14 +13,33 @@ for(let i=0;i<4;i++){
 }
 assert.equal(ATTACK_STATS.RunAttack.range,1.2);assert.equal(ATTACK_STATS.AirAttack.range,1.665);
 const report=[];
-for(const phase of [1,2])for(const [pattern,moves] of Object.entries(SAMURAI_MOVES))for(let index=0;index<moves.length;index++){
- const b=new Battle();b.reset('samurai');b.enemy.phase=phase;b.enemy.x=0;b.enemy.z=1.5;beginBossSequence(b,pattern);
- for(let frame=0;frame<1000&&!(b.enemy.moveIndex===index&&b.enemy.state==='windup');frame++)b.update(1/60,{...neutral,invulnerable:true});
- const e=b.enemy,fast=moves[index].label.startsWith('快刀');assert.equal(e.superArmor,!fast);
- if(fast){
-  e.elapsed=e.telegraph+.01;b.impactEnemy(1,neutral);assert.equal(e.state,'windup','Boss resistance does not suppress level-one impact');
-  b.impactEnemy(2,neutral);assert.equal(e.state,'hurt','Level-two strike cannot interrupt unarmored quick strike');
-  b.takeEvents();b.update(.05,{...neutral,invulnerable:true});assert(!b.takeEvents().some(event=>event.type==='bossSwing'),'Interrupted quick strike still lands');
+// Documented interruption thresholds, independent of localized attack names.
+const baseResistance={double:[1,1],quick:[1,1],delay:[3,1],mixed:[3,1,3],thrust:[3],sweep:[3],heavy:[3],counter:[2]};
+assert.deepEqual(new Set(Object.keys(SAMURAI_MOVES)),new Set(Object.keys(baseResistance)));
+for(const phase of [1,2,3])for(const [pattern,base] of Object.entries(baseResistance)){
+ const expected=[...base];
+ if(pattern==='double'){
+  if(phase>=2)expected.push(1,1,1);
+  if(phase===3)expected.push(3);
+ }else if(pattern!=='counter')for(let n=1;n<phase;n++)expected.push(1);
+ for(const [index,resistance] of expected.entries()){
+  const b=new Battle();b.reset('samurai');const e=b.enemy;
+  Object.assign(e,{phase,x:0,z:1.5});beginBossSequence(b,pattern);
+  const label=pattern+' phase '+phase+' hit '+(index+1);
+  assert.equal(e.sequence.length,expected.length,label);
+  for(let frame=0;frame<600&&!(e.moveIndex===index&&e.state==='windup');frame++)b.update(1/60,{...neutral,invulnerable:true});
+  assert.equal(e.state,'windup',label);assert.equal(e.moveIndex,index,label);
+  assert.equal(e.move.startupResilience,resistance,label);
+  assert.equal(e.superArmor,resistance>=3,label);
+  e.elapsed=e.hitAt-.01;
+  assert.equal(b.impactEnemy(resistance,neutral),false,label);
+  assert.equal(e.state,'windup',label);
+  if(resistance<3){
+   assert.equal(b.impactEnemy(resistance+1,neutral),true,label);
+   assert.equal(e.state,'hurt',label);
+   b.takeEvents();b.update(.05,{...neutral,invulnerable:true});
+   assert(!b.takeEvents().some(event=>event.type==='bossSwing'),'Interrupted attack still lands: '+label);
+  }
  }
 }
 for(const fps of [30,60,144]){
@@ -34,7 +53,7 @@ for(const fps of [30,60,144]){
    if(swings.length===moves.length&&b.enemy.state==='recover')break;
   }
   assert.equal(swings.length,moves.length,`${fps}FPS ${name}: missing or repeated swing`);
-  assert(Math.abs(swings[0].time-moves[0].windup)<=1/fps+1e-8,'Boss timing depends on FPS');
+  assert(Math.abs(swings[0].time-Math.max(1,name==='double'?1*.35/.45:moves[0].windup))<=1/fps+1e-8,name+' first hit at '+swings[0].time+'s ('+fps+'fps)');
   assert.equal(b.player.health,100,'Dodge immunity ignored by boss');report.push({fps,name,swings});
  }
  const b=new Battle();b.reset('samurai');b.enemy.z=1.5;b.enemy.heading=Math.PI;beginBossSequence(b,'delay');
@@ -45,9 +64,5 @@ for(const fps of [30,60,144]){
  b.enemy.state='dead';b.enemy.health=0;b.enemy.elapsed=5;b.update(1/fps,neutral);assert.equal(b.enemy.maxHealth,SAMURAI_STATS.health);
  b.player.health=0;b.player.deadTime=3;b.update(1/fps,neutral);assert.equal(b.mode,'samurai');assert.equal(b.enemy.health,SAMURAI_STATS.health);
 }
-const g=await gameFixture(60,{home:true});g.freezeEnemy=true;
-g.read('enterArena("samurai")');g.tick(.1);assert.equal(g.read('battle.mode'),'samurai');assert(g.read('arenaView.group.visible'));
-g.tap('Home');assert.equal(g.read('battle.mode'),'samurai');assert.equal(g.read('battle.enemy.health'),SAMURAI_STATS.health);
-g.read('enterArena("practice")');assert.equal(g.read('battle.enemy.health'),ENEMY_STATS.health);assert(!g.read('arenaView.group.visible'));
 await fs.writeFile(new URL('../output/samurai-verification.json',import.meta.url),JSON.stringify({extendedFourAttackRanges:true,report},null,2));
-console.log('SAMURAI_VERIFIED: range boundaries, five moves at 30/60/144FPS, armor/parry, second phase, respawn and isolated arena switching');
+console.log('SAMURAI_VERIFIED: range boundaries, eight sequences at 30/60/144FPS, armor/parry, second phase, respawn');

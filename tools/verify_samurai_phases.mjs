@@ -3,18 +3,28 @@ import {Battle} from '../src/battle.js';
 import {SAMURAI_COMBOS,SAMURAI_TRANSITION,beginBossSequence,samuraiSequence} from '../src/samurai.js';
 import {canBackThrow} from '../src/back-throw.js';
 import {enemyAnimationSample} from '../src/enemy-models.js';
-import {gameFixture} from './game_fixture.mjs';
+// Real arena switching and lightning hit reactions run in verify_samurai_edge.mjs.
 const safe={x:0,z:0,heading:0,height:0,guarding:false,invulnerable:true};
 for(const fps of [30,60,144]){
  const b=new Battle();b.reset('samurai');const e=b.enemy;e.z=1.2;e.health=e.maxHealth*.75;
  b.update(1/fps,safe);assert.equal(e.state,'transition');assert.equal(e.phase,1);assert.equal(e.transitionTo,2);
  assert(e.superArmor);assert(e.damageable);assert.equal(e.damageTakenMultiplier,.6);
  assert(!canBackThrow({...safe,z:e.z+1,height:0},e,b.time));
- const before=e.health;b.damageEnemy(e,100,{label:'test',impactLevel:3,origin:safe});assert.equal(before-e.health,60);assert.equal(e.state,'transition');
+ // A normal melee strike already passes through 25% normal and 15% melee resistance.
+ const hit=(battle,enemy)=>{
+  const before=enemy.health;
+  battle.damageEnemy(enemy,100,{label:'test',element:'normal',delivery:'melee',impactLevel:3,origin:safe});
+  return before-enemy.health;
+ };
+ const control=new Battle();control.reset('samurai');
+ const regular=hit(control,control.enemy);
+ assert.equal(regular,100*.75*.85);
+ assert.equal(hit(b,e),regular*.6,'Transition must reduce post-resistance damage by 40%');
+ assert.equal(e.state,'transition');
  for(let i=0;i<10;i++)b.impactEnemy(1,safe,'parry');assert.equal(e.state,'transition');assert.equal(e.stun,0);
  assert.equal(enemyAnimationSample('samurai',e,b.enemyTime).name,'PhaseShift');
  let elapsed=0,strikes=0;
- while(e.state==='transition'){
+ while(e.state==='transition'&&elapsed<6){
   b.update(1/fps,safe);elapsed+=1/fps;
   const events=b.takeEvents();strikes+=events.filter(x=>x.type==='bossLightning').length;
   if(elapsed<SAMURAI_TRANSITION.strikeAt-1/fps)assert.equal(e.phase,1);
@@ -46,9 +56,4 @@ for(const [distance,invulnerable,shouldHit] of [[1,false,true],[1,true,false],[4
 const b=new Battle();b.reset('samurai');beginBossSequence(b,'quick');
 for(let i=0;i<6;i++)b.impactEnemy(1,safe,'parry');
 assert.equal(b.enemy.state,'windup');assert(!('parryPoise' in b.enemy));assert(!b.takeEvents().some(x=>x.type==='bossStagger'));
-const g=await gameFixture(60);
-g.read('battle.reset("samurai");battle.enemy.health=battle.enemy.maxHealth*.75;battle.enemy.x=player.position.x;battle.enemy.z=player.position.z+1.2;');
-assert(g.until('activeGesture?.name==="Hit"',4),'Lightning did not interrupt the player in the game loop');
-g.tick(.8);assert.equal(g.read('activeGesture?.name'),'Hit');
-g.tick(.25);assert.notEqual(g.read('activeGesture?.name'),'Hit','Lightning stun exceeds its 1s duration');
 console.log('SAMURAI_PHASES_VERIFIED: queued 5s transitions, armor/40% reduction/throw protection, radial lightning stun, no parry counter, 90%/75% waits at 30/60/144FPS');

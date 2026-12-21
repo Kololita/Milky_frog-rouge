@@ -12,6 +12,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build && node tools/build-lan-assets.mjs",
     "verify": "node tools/verify-game.mjs",
+    "verify:samurai:edge": "node tools/verify_samurai_edge.mjs",
     "verify:coop": "node tools/verify_arena_resolution.mjs && node tools/verify_coop_save.mjs && node tools/verify_coop.mjs && node tools/verify_coop_routes.mjs && node tools/verify_coop_link.mjs",
     "verify:launcher": "node tools/verify_local_launcher.mjs",
     "verify:coop:recovery": "node tools/verify_coop_recovery.mjs",
