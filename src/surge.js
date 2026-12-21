@@ -155,7 +155,11 @@ export class Surge{
  split(b,phase){
    const root=this.lead;
    this.phase=phase;this.transition=0;this.scene=null;this.spray=null;this.nextHop=this.clock+2;
-   if(phase===2){this.water=new TidalWater();this.fx=[];}
+   if(phase===2){
+     this.water=new TidalWater();this.fx=[];
+     this.nextRain=this.clock+2.3;this.rainCount=0;
+     this.rainSeed=this.seed^0x5e37;
+   }
    this.turn=0;this.recent=[];this.next=this.clock+(phase===3?1.17:.91);
    this.active=null;this.second=false;
    if(phase===2){
@@ -178,6 +182,35 @@ export class Surge{
    }
  }
  pool(p,r,life=17){if(this.phase===2)return;this.water.stamp('water',inside(p,10.35),r,this.clock,life);}
+ // The perch is scenery. Only the host schedules sprays, independently of
+ // attack rolls. Guests receive the flight and the resulting water stamps.
+ rainFromShelf(b,p){
+   const t=this.clock;
+   if(t<this.nextRain||this.spray)return;
+   const area=this.water.area(t);
+   if(area>45){this.nextRain=t+1;return;}
+   const rng={seed:this.rainSeed},sites=[];
+   const players=[];
+   this.both(b,p,v=>players.push(v));
+   if(!players.length)return;
+   const focus=players[this.rainCount++%players.length];
+   const a=random(rng)*TAU;
+   sites.push(inside(offset(focus,a,1.42),9));
+   // Prefer empty ground. At least one landing remains within a step of a hero.
+   const count=area<16?4:3;
+   for(let i=1;i<count;i++){
+     let best,score=-Infinity;
+     for(let j=0;j<10;j++){
+       const q=offset({x:0,z:0},a+TAU*(i+random(rng)*.68)/count,3+random(rng)*5.4);
+       const gap=Math.min(...sites.map(v=>dist(v,q)));
+       const value=Math.min(6,gap)-(this.water.contact(q,1.4,t)?4:0)-.19*dist(q,focus);
+       if(value>score){best=q;score=value;}
+     }
+     sites.push(best);
+   }
+   this.spray={perch:true,from:shelves.water,sites,launch:t+.43,land:t+1.68};
+   this.nextRain=t+9+4*random(rng);this.rainSeed=rng.seed;
+ }
  tick(b,dt,p){
    this.clock=b.enemyTime;this.hero={x:p.x,z:p.z};
    const t=this.clock;
@@ -185,8 +218,13 @@ export class Surge{
    for(const actor of b.enemies)relax(actor,dt);
    if(!this.hp)return;
    if(this.scene){this.advanceScene(b,dt);return;}
+   if(this.phase===2)this.rainFromShelf(b,p);
    if(this.spray&&t>=this.spray.land){
-     for(const q of this.spray.sites){this.pool(q,1.84,18);this.fxAt(b,'rain',q,1.43,.42);}
+     for(const q of this.spray.sites){
+       if(this.spray.perch)this.water.stamp('water',q,1.94,t,15);
+       else this.pool(q,1.84,18);
+       this.fxAt(b,'rain',q,1.43,.42);
+     }
      this.spray=null;
    }
    if(this.active&&this.active.state!=='windup'){this.next=Math.max(t+.55,this.active.dazeUntil+.08);this.active=null;}

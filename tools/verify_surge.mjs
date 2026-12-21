@@ -101,6 +101,8 @@ for(const [distance,length] of [[2,6.5],[9,11.65],[12.5,13]]){
  const b=start(),s=b.surge;
  s.pool(hero,2);assert.ok(s.water.wet(hero,0));
  s.enter(b,2);s.pool(hero,2);
+ assert.equal(s.water.area(s.clock),0);
+ let rains=0,previous;
  let last,attacks=0,shots=0;
  for(let i=0;i<3600;i++){
    frames(b,1,{...hero,invulnerable:true});
@@ -109,11 +111,54 @@ for(const [distance,length] of [[2,6.5],[9,11.65],[12.5,13]]){
    if(s.active?.elapsed===0&&s.active){
      assert.notEqual(s.active.id,last);last=s.active.id;attacks++;if(s.active.move.key==='seed')shots++;
    }
-   assert.equal(s.water.hot.length,0);
-   if(i%60===0)assert.equal(s.water.area(b.enemyTime),0);
+   if(s.spray?.perch&&previous!==s.spray){
+     if(previous)assert.ok(s.spray.land-previous.land>=9&&s.spray.land-previous.land<13.1);
+     previous=s.spray;rains++;
+   }
+   if(i%60===0)assert.ok(s.water.area(b.enemyTime)<86);
  }
+ assert.ok(rains>=4&&rains<=7);
  assert.ok(shots>=2);
  assert.ok(attacks>=17&&attacks<=25);
+}
+for(const fps of [30,60,120]){
+ const b=start(2),s=b.surge;s.next=Infinity;
+ frames(b,3*fps,hero,fps);
+ const spray=s.spray;
+ assert.ok(spray.perch&&spray.from===shelves.water);
+ assert.equal(s.water.area(s.clock),0);
+ assert.equal(spray.sites.length,4);
+ frames(b,Math.ceil(1.2*fps),hero,fps);
+ assert.equal(b.player.health,b.maxHealth);
+ assert.equal(s.water.hot.length,0);assert.ok(s.water.wet(hero,s.clock));
+ for(const q of spray.sites)assert.ok(s.water.wet(q,s.clock));
+ assert.ok(s.water.area(s.clock)>39);
+ s.next=0;s.forced='burst';b.enemy.x=0;b.enemy.z=2;
+ frames(b,Math.ceil(1.85*fps),hero,fps);
+ assert.equal(b.player.health,b.maxHealth);
+ assert.ok(!s.water.wet(hero,s.clock));
+}
+{
+ const b=start(2),s=b.surge;s.next=Infinity;
+ frames(b,255);assert.ok(s.water.wet(hero,s.clock));
+ s.turn=1;s.next=0;s.forced='cleave';Object.assign(b.enemies[1],{x:0,z:2});
+ for(let i=0;i<130&&!s.water.hot.length;i++)frames(b,1,{...hero,invulnerable:true});
+ assert.equal(s.water.hot.length,1);
+ const hp=b.player.health;
+ frames(b,23);assert.equal(b.player.health,hp,'electric warning gives time to leave');
+ frames(b,15);assert.ok(b.player.health<hp,'water conducts after the warning');
+}
+{
+ const b=start(2),s=b.surge;s.next=Infinity;
+ s.water.stamp('water',hero,4.5,s.clock,13);
+ frames(b,330);assert.equal(s.spray,null);assert.equal(s.water.serial,1);
+}
+{
+ const b=start(2),s=b.surge;s.next=Infinity;
+ frames(b,189);assert.ok(s.spray?.perch);
+ b.damageEnemy(b.enemy,99999,{impactLevel:2,origin:hero});
+ assert.equal(s.spray,null);frames(b,75);
+ assert.equal(s.water.area(s.clock),0);
 }
 for(const fps of [30,60,120]){
  for(const k of Object.keys(tunes)){
@@ -173,6 +218,14 @@ for(const k of ['seed','burst']){
    if(j===250||j===670)peer.damageEnemy(peer.enemy,10000,{origin:poses[1],impactLevel:1});
    duo.forEach((b,i)=>{b.update(1/60,poses[i]);b.coop.step(b.takeEvents());});
    while(queue.length){const [i,m]=queue.shift();duo[i].coop.receive(m);}
+   if(j===610){
+     assert.ok(host.surge.spray?.perch);
+     assert.deepEqual(peer.surge.spray,host.surge.spray);
+   }
+   if(j===660){
+     assert.ok(host.surge.water.area(host.enemyTime)>0);
+     assert.deepEqual(host.surge.water.end,peer.surge.water.end);
+   }
    if(j===480||j===970){
      assert.equal(host.surge.phase,j===480?2:3);assert.equal(peer.surge.phase,host.surge.phase);
      assert.equal(host.enemy.health,peer.enemy.health);assert.equal(host.enemies.length,peer.enemies.length);
@@ -182,4 +235,4 @@ for(const k of ['seed','burst']){
    }
  }
 }
-console.log('Surge OK: staged jumps, fusion, ranged turns, retreat and rail stretching, 9 attacks at 30/60/120 Hz, parry and gold, jumping, water/steam, bounded conduction, shared HP, co-op split and fusion.');
+console.log('Surge OK: staged jumps, fusion, ranged turns, retreat and rail stretching, 9 attacks at 30/60/120 Hz, parry and gold, jumping, perch rain, water/steam, bounded conduction, shared HP, co-op split and fusion.');

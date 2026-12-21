@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {gzipSync} from 'node:zlib';
 
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5235/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5237/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -29,8 +29,9 @@ const checkPostPixels = process.argv.includes('--check-post-pixels');
 const missingHitAnimations = process.argv.includes('--missing-hit-animations');
 const noParallelCompile = process.argv.includes('--no-parallel-compile');
 const logicalCores = Number(process.env.NAIWA_VERIFY_CORES) || 0;
-const profileDir = resolve('output/edge-foundry-' + Date.now());
-await mkdir(profileDir,{recursive:true});
+const profileRoot=resolve('output');
+await mkdir(profileRoot,{recursive:true});
+const profileDir=await mkdtemp(resolve(profileRoot,'edge-foundry-'));
 const child = spawn(edge,['--headless=new','--remote-debugging-port=0','--no-first-run','--no-proxy-server',
   '--window-size=1280,800',`--user-data-dir=${profileDir}`,'about:blank'],
 {windowsHide:true,stdio:'ignore'});
@@ -1018,4 +1019,9 @@ try {
 }finally{
   socket?.close();
   if(child.exitCode===null)child.kill();
+  // Only discard this invocation's isolated Edge profile, never the report.
+  if(!process.argv.includes('--keep-profile')){
+    try{await rm(profileDir,{recursive:true,force:true,maxRetries:6,retryDelay:250});}
+    catch(error){console.warn('Could not remove temporary Edge profile',profileDir,error.message);}
+  }
 }

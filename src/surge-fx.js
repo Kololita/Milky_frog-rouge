@@ -127,6 +127,32 @@ function steamCloud(root){
 }
 export function createSurgeEffects(root){
  const mist=steamCloud(root);
+ // All five possible streams share one draw. Gloss and a thin bright rim
+ // separate harmless water from the opaque attack markers.
+ const drops=new T.InstancedMesh(new T.SphereGeometry(1,16,12),new T.ShaderMaterial({
+   transparent:true,depthWrite:false,
+   vertexShader:`
+     varying vec3 N,V;
+     void main(){
+       vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
+       N=normalMatrix*mat3(instanceMatrix)*normal;
+       V=-p.xyz;
+       gl_Position=projectionMatrix*p;
+     }`,
+   fragmentShader:`
+     varying vec3 N,V;
+     void main(){
+       vec3 n=normalize(N),v=normalize(V),ref=reflect(-v,n);
+       float rim=pow(1.-max(dot(n,v),0.),2.);
+       float sky=smoothstep(.20,.64,ref.y);
+       float shine=pow(max(0.,dot(ref,normalize(vec3(-.48,.8,.37)))),24.);
+       vec3 rgb=mix(vec3(.007,.14,.25),vec3(.07,.60,.82),sky+.55*max(0.,-n.y));
+       gl_FragColor=vec4(rgb+vec3(.66,.97,1.)*rim+shine,.78+.22*rim);
+       #include <colorspace_fragment>
+     }`
+ }),50);
+ drops.frustumCulled=false;root.add(drops);
+ const beadMatrix=new T.Matrix4();
  const front=waveFront(root);
  const lightning=arcRibbon(root,36,i=>i<12||i>=24?.54:1);
  const arcs=new Float32Array(36*6);
@@ -143,18 +169,27 @@ export function createSurgeEffects(root){
    (pool[n++]??=warning(root)).draw(p,r,left,color,dir,len,half,opacity,effect);
  }
  return (b,hero)=>{
+   drops.count=0;
    n=count=0;front.mesh.visible=false;lightning.visible=false;
    const s=b.surge,e=s.active,t=s.clock;
-   if(s.spray){
-     const u=clamp(1-(s.spray.land-t)/.79),from=s.spray.from;
+   if(s.spray&&t>=(s.spray.launch??-Infinity)){
+     const {from,launch,land,perch}=s.spray;
+     const u=clamp(1-(land-t)/(perch?land-launch:.79));
+     const height=perch?from.y+1.12:.97;
      for(const dest of s.spray.sites){
        for(let j=0;j<10;j++){
-         const f=clamp(u-j*.011),r=j?.068-j*.005:.154;
-         dust(from.x+(dest.x-from.x)*f,(1-f)*(.97+6.6*f)+.055,
-           from.z+(dest.z-from.z)*f,r,r*1.12,j%3?0x53d6f2:0xc3f4ff);
+         const f=clamp(u-j*.009),r=(j?.063-j*.005:.154)*(perch?1.36:1);
+         // Keep the falling half visible under the low combat camera.
+         const travel=perch?f*(1.42-.42*f):f;
+         beadMatrix.makeScale(r,r*1.12,r).setPosition(
+           from.x+(dest.x-from.x)*travel,(1-f)*(height+(perch?4.9:6.6)*f)+.055,
+           from.z+(dest.z-from.z)*travel);
+         drops.setMatrixAt(drops.count++,beadMatrix);
        }
      }
    }
+   drops.visible=drops.count>0;
+   if(drops.visible)drops.instanceMatrix.needsUpdate=true;
    if(e?.move?.plan){
      const m=e.move,k=m.key,{start,sites,a,tip}=m.plan,left=e.hitAt-e.elapsed;
      if(left<=(k==='drop'?FLIGHT:1.06)){

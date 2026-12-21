@@ -27,6 +27,13 @@ export function stagePose(s,key){
  }
  const rest={...perch,size:water?.69:.82,squash:water?.66:.84};
  const scene=s.scene;
+ if(!scene&&water&&s.phase===2&&s.spray?.perch){
+   const t=s.clock-s.spray.launch;
+   const rise=ease((t+.43)/.41)*(1-ease(t/.15));
+   const settle=ease(t/.14)*(1-ease((t-.14)/.34));
+   rest.squash+=.41*rise-.18*settle;
+   rest.size+=.08*rise;
+ }
  if(!scene)return s.phase===1&&!water||s.phase===2&&water?rest:null;
  const t=s.clock-scene.at;
  if(scene.kind==='arrival'){

@@ -126,7 +126,7 @@ export function createBattleHUD(doc,scene=null) {
     if(bossHint){
       const s=battle.surge,actor=s?.active;
       let cue=s&&s.until>s.clock?s.hint:actor?.move?.label??'';
-      if(actor&&hero&&s.phase===3&&s.clock>=s.until&&actor.elapsed<actor.hitAt){
+      if(actor&&hero&&s.phase>=2&&s.clock>=s.until&&actor.elapsed<actor.hitAt){
         const wet=s.water.wet(hero,s.clock),element=actor.move.element;
         if(element==='fire'&&s.water.history.length){
           if(wet)cue+=' · 脚下积水可挡火';
