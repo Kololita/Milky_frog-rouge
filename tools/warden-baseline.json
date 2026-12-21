@@ -33,7 +33,7 @@
       "tongs-thrust",
       "tongs-slam"
     ],
-    "digest": "193e1bfc6ea3f6d15296343218d6866e806ad8d2366590164c87ef74cc2bffbc"
+    "digest": "9d0b73c4828e7348b333332f660b26014d83b7c0e22e62f4063665b43e8b9a5c"
   },
   "cool-30": {
     "moves": [
@@ -45,7 +45,7 @@
       "tongs-slam",
       "boiler-retreat"
     ],
-    "digest": "a7103fcfe48ead3facaee888b7c622fd0a080c5e8e8aa44235ac48d142369911"
+    "digest": "e5484ecbd6aad06c646c997a381113c1902e16bd6192b890a71ee96a4f22dcc8"
   },
   "interrupted-30": {
     "moves": [
@@ -93,7 +93,7 @@
       "tongs-thrust",
       "tongs-slam"
     ],
-    "digest": "215cfdf06143cc86dc8dbbbb461593641818b603e06771395cb34c4b98ec36d9"
+    "digest": "1c51502048368271321fd36bd5f57697fdbccd06ab6747436eb9075e47f7d7e3"
   },
   "cool-60": {
     "moves": [
@@ -105,7 +105,7 @@
       "tongs-slam",
       "boiler-retreat"
     ],
-    "digest": "3ccdbc523e22e7c2775f77940caf19eb2d20b946b646eaaa7593387c886d149f"
+    "digest": "2d0c28a4d637d7146766099ff13ee4befc4c59bb5d81343b3d534cbd6b124f8d"
   },
   "interrupted-60": {
     "moves": [
@@ -153,7 +153,7 @@
       "tongs-thrust",
       "tongs-slam"
     ],
-    "digest": "ac2f6d3298da07e8ecfe51f4f57d5a055e5147258719e945de23f20cfadfecb1"
+    "digest": "9c91f06319af4f2b939c5403c6307816c2dbdb7ccb8c72ab0c370ae5b245e2c4"
   },
   "cool-120": {
     "moves": [
@@ -165,7 +165,7 @@
       "tongs-slam",
       "boiler-retreat"
     ],
-    "digest": "9cb22a36c451cec5c1173cd0c36c0ea0bd31cab5714fd651c610e7ea9cf0c531"
+    "digest": "f2d933f79c3a6169393e6707f307f5c028f602768a399a3f3d9b20dae0d4ae27"
   },
   "interrupted-120": {
     "moves": [

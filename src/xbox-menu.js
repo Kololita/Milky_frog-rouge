@@ -31,7 +31,7 @@ export function createPadMenu(equipment){
   if(!el)return;
   focus?.classList.remove('pad-focus');focus=el;
   el.classList.add('pad-focus');
-  el.focus({preventScroll:true});
+  if(window.couchSeat!==2)el.focus({preventScroll:true});
   el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   if(el.dataset.x!=null&&equipment.holding)equipment.padPreview(...center(el));
  }

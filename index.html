@@ -19,6 +19,7 @@
     </script>
   </head>
   <body>
+    <style id="boot-style">body{margin:0;background:#132f2b}#app{visibility:hidden}</style>
     <main id="app" class="on-home">
       <section id="startup-loading" aria-label="游戏加载">
         <strong>奶蛙</strong>
@@ -36,6 +37,7 @@
             <button id="home-continue-game" class="home-primary" type="button" hidden disabled>继续游戏</button>
             <button id="home-new-game" class="home-primary" type="button" aria-haspopup="dialog" disabled>开始新游戏</button>
             <button id="home-coop" type="button" disabled>双人远征 <small>局域网</small></button>
+            <button id="home-local" type="button">同机双人 <small>键鼠 + 手柄</small></button>
             <button id="home-practice" type="button" disabled>正在加载角色…</button>
             <button id="home-tutorial" type="button" disabled>新手教程</button>
             <button id="home-arena" type="button">竞技场 <small>Boss挑战</small></button>
@@ -271,7 +273,8 @@
           <fieldset class="sound-field"><legend>声音</legend>
             <label>音乐<input type="range" min="0" max="1" step="0.01" data-setting="musicVolume"></label>
             <label>音效与语音<input type="range" min="0" max="1" step="0.01" data-setting="effectVolume"></label>
-            <label title="控制选人语音和大笑，保留动作与技能音效">奶蛙语音<input type="checkbox" data-setting="frogVoice"></label>
+            <label title="控制选人、大笑、完美格挡、喝药与胜负语音">奶蛙语音<input type="checkbox" data-setting="frogVoice"></label>
+            <button type="button" id="voice-test">试听奶蛙语音</button>
             <label>全部静音<input type="checkbox" data-setting="muted"></label>
           </fieldset>
           <fieldset class="bindings-field"><legend>键位调整</legend><p id="binding-message" class="settings-note">点击按键后输入新键；鼠标按键也可调整。</p><div id="key-bindings"></div></fieldset>
@@ -311,6 +314,6 @@
       </dialog>
       <dialog id="assembly-upgrade-dialog" aria-labelledby="assembly-upgrade-title"><div class="settings-heading"><h2 id="assembly-upgrade-title">升级装配台</h2><button id="assembly-upgrade-close" type="button">返回</button></div><div id="assembly-upgrade-list"></div></dialog>
     </main>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/boot.js"></script>
   </body>
 </html>

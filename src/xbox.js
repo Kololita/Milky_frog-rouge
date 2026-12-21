@@ -87,6 +87,7 @@ export function createXbox({scene,send,reset,pause,look,equipment,lesson}){
  panel.onclose=()=>{capture=null;};
  let mouseX=0,mouseY=0,mouseAt=-Infinity;
  function setActive(value){
+  if(window.couchSeat===2)value=true;
   if(active===value)return;
   mouseX=mouseY=0;mouseAt=-Infinity;
   active=value;document.body.classList.toggle('xbox',value);
@@ -123,7 +124,8 @@ export function createXbox({scene,send,reset,pause,look,equipment,lesson}){
  function flush(){
   held.clear();move=stick(0,0,0);quiet=true;menu.clear();reset();
  }
- window.addEventListener('blur',()=>{blocked=true;if(active||held.size){flush();if(scene()==='fight')pause();}});
+ if(window.couchSeat===2)setActive(true);
+ window.addEventListener('blur',()=>{if(window.couchSeat===2)return;blocked=true;if(active||held.size){flush();if(scene()==='fight')pause();}});
  window.addEventListener('focus',()=>{blocked=false;quiet=true;});
  function lost(){
   const playing=active||held.size;
@@ -133,9 +135,10 @@ export function createXbox({scene,send,reset,pause,look,equipment,lesson}){
  }
  window.addEventListener('gamepaddisconnected',e=>{if(device?.index===e.gamepad.index)lost();});
  function poll(time){
-  if(!navigator.getGamepads||blocked||document.hidden)return;
+  if(window.couchSeat===1||!navigator.getGamepads||blocked||document.hidden)return;
+  if(window.couch&&(window.couch.turn===1||window.couch.paused)){if(held.size||move.r)flush();return;}
   let pads;
-  try{pads=navigator.getGamepads();}catch{return;}
+  try{pads=(window.couch?parent.navigator:navigator).getGamepads();}catch{return;}
   const pad=device?pads[device.index]:Array.from(pads).find(p=>p?.connected!==false&&p?.mapping==='standard'&&p.buttons.length>=16&&p.axes.length>=4);
   if(!pad||pad.connected===false){if(device)lost();return;}
   const dt=Math.max(0,Math.min(.05,(time-last)/1000));last=time;

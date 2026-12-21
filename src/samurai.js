@@ -1,7 +1,7 @@
 import {SAMURAI_IDLE_PREVIEW} from './model-preview.js';
 import {AttackMove,MovementMove} from './enemy-move.js';
 import {tunable} from './tuning-registry.js';
-import {faceEnemy,steerEnemy} from './enemy-steering.js';
+import {steerEnemy} from './enemy-steering.js';
 import {ATTACK_PREVIEW_LEAD} from './attack-warning.js';
 import {COMBAT_DAMAGE_TYPES} from './combat-damage.js';
 export const SAMURAI_STATS=tunable('SAMURAI_STATS',{name:'武士',resistances:{normal:25,water:15,fire:20,electric:5,melee:15,ranged:10},visual:'samurai',model:'samurai',visualScale:1.35,bodyHeight:2.25,health:1980,attackPower:6,radius:.55,superArmor:false,impactResistance:1,speed:1.7,turnRate:Math.PI*100/180,windupTurnRate:Math.PI*65/180,turnResponse:5,turnAcceleration:12,noticeRange:40,stopDistance:1.85,approachTolerance:.04,reach:2.2,halfAngle:Math.PI*.45,motionMultiplier:4,startupResilience:1,impactLevel:2,windup:.6,recovery:1.6,respawn:5,spawn:{x:0,z:6},uiHeight:2.42});
@@ -79,7 +79,7 @@ export function beginBossSequence(battle,name,pose){
   if(name==='lightning'){
     const target=pose??e;
     e.sequence[0].groundTarget={x:target.x,z:target.z,height:0,heading:e.heading,attackPower:e.attackPower*e.damageMultiplier};
-    e.heading=Math.atan2(target.x-e.x,target.z-e.z);
+    e.turnVelocity=0;
   }
   windup(e);battle.emit('bossMove',{label:e.move.label});
 }
@@ -124,7 +124,7 @@ export function updateSamurai(battle,dt,pose){
     const u=Math.min(1,e.elapsed/SAMURAI_EVADE.duration),travel=u*u*(3-2*u);
     const step=(travel-(e.evadeTravel??0))*(battle.enemyMovementRate?.(e)??1);
     e.x+=(e.evadeTarget.x-e.evadeOrigin.x)*step;e.z+=(e.evadeTarget.z-e.evadeOrigin.z)*step;e.evadeTravel=travel;
-    e.heading=Math.atan2(pose.x-e.x,pose.z-e.z);
+    steerEnemy(e,pose,dt,Math.PI*1.6);
     if(u>=1)beginBossSequence(battle,'counter');return;
   }
   if(e.state==='windup'){
@@ -132,12 +132,13 @@ export function updateSamurai(battle,dt,pose){
     else if(e.move.motion==='buried-overhead'){
       const aim=SAMURAI_AIM['buried-overhead'],trackingEnd=Math.max(0,e.telegraph-aim.lockLead),trackingDt=Math.max(0,Math.min(dt,trackingEnd-(e.elapsed-dt)));
       if(trackingDt>0)steerEnemy(e,pose,trackingDt,aim.rate);else e.turnVelocity=0;
-    }else if(battle.coop){
-      if(!e.fixedAim)steerEnemy(e,pose,dt,Math.PI*1.6);
-    }else if(e.move.lunge>0){
-      if(e.elapsed<e.telegraph||e.elapsed-dt<e.telegraph)faceEnemy(e,pose);
-      else e.turnVelocity=0;
-    }else faceEnemy(e,pose);
+    }else{
+      // Commit before the blade moves, even if this tick crosses the boundary.
+      const until=e.telegraph-Math.min(.14,e.telegraph*.4);
+      const tracking=Math.min(dt,until-(e.elapsed-dt));
+      if(tracking>0&&!e.fixedAim)steerEnemy(e,pose,tracking,Math.PI*1.6);
+      if(e.elapsed>=until||e.fixedAim)e.turnVelocity=0;
+    }
     const u=Math.max(0,Math.min(1,(e.elapsed-e.telegraph)/e.swingDuration)),travel=e.move.lunge*u*u*(3-2*u);
     let step=Math.max(0,travel-e.lungeDone)*(battle.enemyMovementRate?.(e)??1);
     const forwardX=Math.sin(e.heading),forwardZ=Math.cos(e.heading),dx=pose.x-e.x,dz=pose.z-e.z;

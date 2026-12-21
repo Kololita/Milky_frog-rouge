@@ -1,7 +1,7 @@
 import {MOB_RULES} from './monster-rules.js';
 import {PLAYER_STATS} from './battle-values.js';
 import {ATTACK_PREVIEW_LEAD} from './attack-warning.js';
-import {faceEnemy,steerEnemy} from './enemy-steering.js';
+import {steerEnemy,steerCounter} from './enemy-steering.js';
 import {moveActorMotion} from './actor-collision.js';
 import {decisionRoll} from './monster-ai.js';
 
@@ -72,8 +72,7 @@ function approach(b,p,dt){
 function moveDuringAttack(b,p,dt){
  const e=b.enemy,m=e.move,rate=b.enemyMovementRate(e);
  const track=Math.min(dt,e.telegraph-m.lockLead-(e.elapsed-dt));
- if(!b.coop&&m.lunge&&e.elapsed>=e.telegraph&&e.elapsed-dt<e.telegraph)faceEnemy(e,p);
- else if(m.aimThroughout)steerEnemy(e,p,dt,m.trackingTurnRate);
+ if(m.aimThroughout)steerEnemy(e,p,dt,m.trackingTurnRate);
  else if(track>0)steerEnemy(e,p,track,e.windupTurnRate);
  else e.turnVelocity=0;
  if(m.retreat){
@@ -132,10 +131,11 @@ export function updateWarden(b,dt,p){
  if(e.state==='windup')return perform(b,p,dt);
  if(e.state==='recover'){
   if(e.elapsed<=dt)e.turnVelocity=0;
+  if(e.counterPending!=null)steerCounter(e,dt);
   if(e.elapsed<e.recovery)return;
   if(e.counterPending!=null){
    const next=e.counterPending;e.counterPending=null;
-   if(Number.isFinite(e.counterTargetHeading)){e.heading=e.counterTargetHeading;e.turnVelocity=0;e.counterTargetHeading=null;}
+   e.counterTargetHeading=null;
    start(b,next);return;
   }
   if(e.comboQueue?.length)e.plannedMove={index:e.comboQueue.shift(),priority:true,combo:true};

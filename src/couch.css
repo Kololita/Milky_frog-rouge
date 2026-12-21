@@ -1,0 +1,20 @@
+body.couch{margin:0;background:#0c1c1c;color:#f8f2db;overflow:hidden;font:14px/1.3 system-ui,"Microsoft YaHei",sans-serif}
+.couch header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:40px;padding:0 18px;border-bottom:1px solid #38544d;box-sizing:border-box;background:linear-gradient(90deg,#26392f,#0c1c1c 46%,#0c1c1c 54%,#173438)}
+.couch header div:last-child{text-align:right}
+.couch header b{color:#ffdc87;padding-right:5px;letter-spacing:1px}
+.couch header div:last-child b{color:#8be8da;padding:0 0 0 5px}
+.couch header span{color:#edca84;font-size:12px;margin-right:16px}
+.couch button{border:1px solid #b3c9ad44;border-radius:7px;padding:5px 14px;font:inherit;background:#294039;color:inherit;cursor:pointer}
+.couch button:hover{background:#405345}
+.couch dialog{background:#16322d;color:#fff3d5;padding:24px;border:1px solid #688675;border-radius:15px}
+.couch dialog::backdrop{background:#03180ebd}
+.couch dialog h2{margin:0}
+.couch dialog form{display:flex;gap:10px;justify-content:end}
+#screens{position:relative;height:calc(100dvh - 40px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:#618275}
+#screens section{position:relative;min-height:0;overflow:hidden;background:#0e2624}
+#screens section.expanded{position:absolute;inset:0;z-index:2}
+#screens iframe{position:absolute;inset:0;transform-origin:0 0;border:0}
+#screens section:nth-child(2) iframe{pointer-events:none}
+.couch[data-turn="1"] header div:last-child,.couch[data-turn="2"] header div:first-child{opacity:.4}
+.couch[data-turn="1"] header div:first-child::after{content:"　·　正在选择"}
+.couch[data-turn="2"] header div:last-child::before{content:"正在选择　·　"}

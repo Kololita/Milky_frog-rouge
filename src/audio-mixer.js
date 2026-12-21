@@ -3,10 +3,16 @@
 const layers={surge:2,samurai:2,stonekeeper:3,scythemoth:3,cinderWarden:1};
 const root='/audio/';
 export function createMixer(win,doc){
-  let ctx,music,sfx,frog,master,duck,settings,paused=false,equipment=false;
+  let ctx,music,sfx,frog,voices,master,duck,settings,paused=false,equipment=false;
   let wanted='',stage=0,playing,revision=0,cues,bank,speaker,voiceKey=0,voiceTicket=0;
   let lastLine=-Infinity,hammerRaised=false;
   const clips=new Map(),tones=new Map(),last=new Map(),live=new Set();
+  const shortLines=new Map();
+  const seat=win.couchSeat;
+  function stopLines(){
+    for(const src of shortLines.values())src.stop();
+    shortLines.clear();
+  }
   const report=error=>console.warn('音频加载失败',error);
   function bus(parent,value=1){
     const node=ctx.createGain();
@@ -20,10 +26,10 @@ export function createMixer(win,doc){
   function configure(values){
     settings=values;
     if(!ctx)return;
-    if(voiceKey&&!voiceEnabled())silence();
+    if(!voiceEnabled()){stopLines();if(voiceKey)silence();}
     fade(master,values.muted?0:.85);
     fade(music,values.musicVolume);
-    fade(sfx,values.effectVolume);
+    fade(voices,voiceEnabled()?values.effectVolume:0);duckMusic();
   }
   const voiceEnabled=()=>settings?.frogVoice!==false&&!settings?.muted&&settings?.effectVolume>0;
   let previewTimer;
@@ -37,8 +43,11 @@ export function createMixer(win,doc){
     duckMusic();
   }
   function duckMusic(){
-    const level=previewTimer!==undefined?1:(paused ? .065:equipment ? .48:1)*(voiceKey ? .52:1);
-    if(ctx)fade(duck,level,paused||voiceKey ? .045:.1);
+    const level=previewTimer!==undefined?1:(paused ? .065:equipment ? .48:1)*(voiceKey ? .50:shortLines.size ? .72:1);
+    if(ctx){
+      fade(duck,level,paused||voiceKey||shortLines.size ? .032:.12);
+      fade(sfx,settings.effectVolume*(voiceKey ? .64:shortLines.size ? .75:1),shortLines.size||voiceKey ? .018:.09);
+    }
   }
   // Keep all music layers running through the menu, including late decodes.
   function pause(value,inventory=false){
@@ -49,7 +58,7 @@ export function createMixer(win,doc){
     }
     equipment=inventory;
     paused=value;
-    if(speaker&&voiceKey===1)fade(speaker.gain,paused||equipment?0:.63);
+    if(speaker&&voiceKey===1)fade(speaker.gain,paused||equipment?0:.86);
     duckMusic();
   }
   async function fetchFile(path){
@@ -80,19 +89,21 @@ export function createMixer(win,doc){
     if(!ctx){
       const Context=win.AudioContext??win.webkitAudioContext;
       if(!Context)return;
-      try{ctx=new Context({sampleRate:32000,latencyHint:'interactive'});}
+      try{ctx=win.couch?win.couch.audio():new Context({sampleRate:32000,latencyHint:'interactive'});}
       catch{try{ctx=new Context();}catch{return;}}
-      doc.getElementById?.('audio-hint')?.remove();
+
       const limiter=ctx.createDynamicsCompressor();
       limiter.threshold.value=-9;limiter.knee.value=9;limiter.ratio.value=7;
       limiter.attack.value=.004;limiter.release.value=.18;
       limiter.connect(ctx.destination);
       master=bus(limiter,0);
-      music=bus(master);duck=bus(music);sfx=bus(master);frog=bus(sfx,.8);
+      music=bus(master);duck=bus(music);sfx=bus(master);frog=bus(sfx,.8);voices=bus(master);
       configure(settings);duckMusic();
       if(wanted)loadScore(wanted,++revision);
     }
-    if(ctx.state!=='running')ctx.resume().catch(report);
+    const ready=()=>{if(ctx.state==='running')doc.getElementById?.('audio-hint')?.remove();};
+    if(ctx.state!=='running')ctx.resume().then(ready).catch(report);
+    else ready();
     prime();
   }
   for(const type of ['pointerdown','keydown'])win.addEventListener(type,unlock,true);
@@ -192,7 +203,7 @@ export function createMixer(win,doc){
     }catch(error){if(ticket===revision)report(error);}
   }
   function score(name,mask=0){
-    if(wanted===name&&stage===mask)return;
+    if(seat===2||wanted===name&&stage===mask)return;
     stage=mask;
     if(wanted!==name){
       wanted=name;hammerRaised=false;revision++;
@@ -215,8 +226,27 @@ export function createMixer(win,doc){
   // Route by actor, since e.g. the enemy and the player share some samples.
   const sound=(...args)=>play(false,...args);
   const playerSound=(...args)=>play(true,...args);
+  // React immediately even while the effects atlas is decoding or all FX slots are full.
+  function shortVoice(id,volume,spacing){
+    if(!voiceEnabled()||voiceKey===1||ctx.currentTime-(last.get(id)??-Infinity)<spacing)return;
+    last.set(id,ctx.currentTime);
+    const ticket=voiceTicket,requested=ctx.currentTime;
+    function start(buffer){
+      if(!buffer||!voiceEnabled()||doc.hidden||ticket!==voiceTicket||ctx.currentTime-requested>.32)return;
+      const src=ctx.createBufferSource();
+      src.buffer=buffer;src.connect(bus(voices,volume));
+      shortLines.get(id)?.stop();
+      shortLines.set(id,src);duckMusic();
+      src.onended=()=>{if(shortLines.get(id)===src){shortLines.delete(id);duckMusic();}};
+      // Leave room for the metal transient on a deflect.
+      src.start(ctx.currentTime+(id===8 ? .055:.018));
+    }
+    if(tones.has(id))start(tones.get(id));else getVoice(id).then(start);
+  }
   function play(player,key,volume=.6,speed=1,spacing=.065,pan=0,at){
     if(!ctx||doc.hidden||settings.muted||!settings.effectVolume)return;
+    if(player&&typeof key==='number')return shortVoice(key,volume,spacing);
+    if(seat===2&&!player)return;
     if(!cues){
       const then=ctx.currentTime;
       bank?.then(()=>{if(cues&&ctx.currentTime-then<.22)play(player,key,volume,speed,spacing,pan,at);});
@@ -276,6 +306,7 @@ export function createMixer(win,doc){
   async function say(id,priority=false){
     if(!ctx||doc.hidden||!voiceEnabled())return;
     if(id!==1&&voiceKey===1)return;
+    if(id===1)stopLines();
     if(id>=5&&!priority){
       if(voiceKey||ctx.currentTime-lastLine<5)return;
       lastLine=ctx.currentTime;
@@ -286,11 +317,11 @@ export function createMixer(win,doc){
     const buffer=await getVoice(id);
     if(ticket!==voiceTicket)return;
     if(!buffer||doc.hidden){silence();return;}
-    const src=ctx.createBufferSource(),gain=bus(frog,id===1 ? (paused||equipment?0:.63):.74);
+    const src=ctx.createBufferSource(),gain=bus(voices,id===1 ? (paused||equipment?0:.86):.83);
     src.buffer=buffer;src.loop=id===1;src.connect(gain);
     if(!src.loop){
       const end=ctx.currentTime+buffer.duration;
-      gain.gain.setValueAtTime(.74,end-.036);
+      gain.gain.setValueAtTime(.83,end-.036);
       gain.gain.linearRampToValueAtTime(0,end-.002);
     }
     speaker={src,gain};
@@ -299,9 +330,9 @@ export function createMixer(win,doc){
   }
   function stopEffects(){
     if(!ctx)return;
-    silence();sustainSkill(null);
+    silence();stopLines();sustainSkill(null);
     for(const src of live)src.stop();
     live.clear();last.clear();
   }
-  return {configure,previewMusic,pause,score,hammer,stopScore,sound,playerSound,sustainSkill,say,silence,stopEffects,get voiceEnabled(){return voiceEnabled();},get ready(){return bank;},get voiceKey(){return voiceKey;}};
+  return {configure,unlock,previewMusic,pause,score,hammer,stopScore,sound,playerSound,sustainSkill,say,silence,stopEffects,get voiceEnabled(){return voiceEnabled();},get ready(){return bank;},get voiceKey(){return voiceKey;}};
 }

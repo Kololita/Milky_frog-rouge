@@ -111,9 +111,9 @@ export async function compileStartupQuad(renderer, target, materials) {
   }
 }
 
-export async function warmScene(renderer, scene, camera, draw, onProgress, excludedRoots) {
+export async function warmScene(renderer, scene, camera, draw, onProgress, excludedRoots, visibleOnly=false) {
   const targets = new Set(), textures = new Set();
-  scene.traverse(object => {
+  scene[visibleOnly?'traverseVisible':'traverse'](object => {
     if (object.isReflector) targets.add(object.getRenderTarget());
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) {
@@ -136,7 +136,7 @@ export async function warmScene(renderer, scene, camera, draw, onProgress, exclu
     await budget.checkpoint();
   }
   onProgress('upload', 1);
-  await compileSceneInBatches(renderer, scene, camera, fraction => onProgress('compile', fraction), {excludedRoots});
+  await compileSceneInBatches(renderer, scene, camera, fraction => onProgress('compile', fraction), {excludedRoots,visibleOnly});
   draw();
   onProgress('compile', 1);
   renderer.domElement.dataset.warmup = JSON.stringify({

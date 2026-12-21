@@ -22,7 +22,11 @@ for(const fps of [30,60,120])for(const trial of ['near','far','cross','cool','in
   if(trial==='interrupted'&&[fps/2,fps*5,fps*9].includes(i)){
    e.state='hurt';e.elapsed=0;e.stun=.24;
   }
+  const prior=e.heading;
   b.update(1/fps,pose);
+  // The charge and thrust must stay within the 150°/s steering limit, including launch.
+  const yaw=Math.atan2(Math.sin(e.heading-prior),Math.cos(e.heading-prior));
+  assert(Math.abs(yaw)<=Math.PI*150/180/fps+1e-7,trial+' instant turn at '+i);
   const events=b.takeEvents().map(v=>[v.type,v.motion,v.label]);
   if(e.move)motions.add(e.move.motion);
   rows.push([e.state,e.move?.motion,...[e.x,e.z,e.heading,e.elapsed,e.hitAt,e.health,e.stun,e.activeAura?.nextHit,e.nextAuraAt,e.decisions].map(num),e.moving,e.hitResolved,events]);
@@ -34,5 +38,5 @@ for(const fps of [30,60,120])for(const trial of ['near','far','cross','cool','in
 if(process.argv.includes('--print'))console.log(JSON.stringify(recordings,null,2));
 else {
  assert.deepEqual(recordings,JSON.parse(readFileSync(new URL('./warden-baseline.json',import.meta.url))));
- console.log('Warden: all 15 simulations match the v0.7.1 baseline.');
+ console.log('Warden: all 15 simulations match the locked lunge baseline.');
 }

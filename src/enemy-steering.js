@@ -1,8 +1,8 @@
 const clamp=(value,limit)=>Math.max(-limit,Math.min(limit,value));
-export function faceEnemy(enemy,target){
- const dx=target.x-enemy.x,dz=target.z-enemy.z;
- if(Math.hypot(dx,dz)>1e-6)enemy.heading=Math.atan2(dx,dz);
- enemy.turnVelocity=0;
+export function steerCounter(enemy,dt){
+ const angle=enemy.counterTargetHeading;
+ if(!Number.isFinite(angle))return;
+ steerEnemy(enemy,{x:enemy.x+Math.sin(angle),z:enemy.z+Math.cos(angle)},dt,Math.PI*1.6);
 }
 /** Bounded angular speed, eased acceleration/deceleration and shortest-arc yaw. */
 export function steerEnemy(enemy,target,dt,rate=enemy.turnRate){

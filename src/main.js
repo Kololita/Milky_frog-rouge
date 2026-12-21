@@ -79,7 +79,7 @@ mirrorPrompt.textContent='按 E 旋转镜子';document.getElementById('app').app
 const victoryScene=createVictoryScene(scene,document.getElementById('victory-interaction'),document.getElementById('victory-hud'),()=>gameAudio.sound('coins',.53));
 scene.background = new THREE.Color('#dce8e9');
 scene.fog = new THREE.Fog('#dce8e9', 24, 70);
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true,powerPreference:'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !window.couch,powerPreference:'high-performance' });
 const profile = new URLSearchParams(location.search).has('profile') ? createFrameProfiler(renderer) : null;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
@@ -343,6 +343,19 @@ refreshHomeArt();
 let inPractice=!homeScreen;
 const practiceButton=document.getElementById?.('home-practice');
 const gameAudio=createGameAudio(window,document);
+if(window.couch)window.couchUnlock=gameAudio.unlock;
+document.getElementById('voice-test')?.addEventListener('click',()=>{
+  const {muted,effectVolume,frogVoice}=settings.values;
+  const disabled=muted?'请先取消静音':!effectVolume?'请调高音效音量':!frogVoice?'请先打开奶蛙语音':'';
+  if(disabled){
+    const button=document.getElementById('voice-test');
+    button.textContent=disabled;
+    setTimeout(()=>{button.textContent='试听奶蛙语音';},1600);
+    return;
+  }
+  gameAudio.unlock();
+  gameAudio.say(3,true);
+});
 const quenchSound=()=>gameAudio.sound('quench',.34,1,.7);
 const arenaPixels=arenaResolution();
 const settings=createSettings(document,window,{
@@ -914,7 +927,7 @@ function dispatchBinding(event,down,physical) {
   if(code.startsWith('Mouse')){const mapped={button:Number(code.slice(5)),preventDefault:()=>event.preventDefault()};down?controlMouseDown(mapped):controlMouseUp(mapped);}
   else {const mapped={code,consumed:event.consumed,repeat:event.repeat,ctrlKey:event.ctrlKey,metaKey:event.metaKey,altKey:event.altKey,preventDefault:()=>event.preventDefault()};down?controlKeyDown(mapped):controlKeyUp(mapped);}
 }
-window.addEventListener('keydown',event=>dispatchBinding(event,true,event.code));
+window.addEventListener('keydown',event=>{if(window.couchSeat!==2&&window.couch?.turn!==2)dispatchBinding(event,true,event.code);});
 window.addEventListener('keyup',event=>dispatchBinding(event,false,event.code));
 window.addEventListener('blur', clearInput);
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
@@ -961,7 +974,7 @@ function cancelPointerRetry(){
   pointerRetryTimer=undefined;
 }
 function requestCombatPointer(){
-  if(xbox?.active||!combatPointerActive()||document.hidden||!document.hasFocus()||document.pointerLockElement===canvas||pointerRequestInFlight)return;
+  if(window.couchSeat===2||window.couch?.turn===2||xbox?.active||!combatPointerActive()||document.hidden||!document.hasFocus()||document.pointerLockElement===canvas||pointerRequestInFlight)return;
   const delay=pointerRetryUntil-performance.now();
   if(delay>0){
     pointerRetryTimer??=setTimeout(()=>{pointerRetryTimer=undefined;requestCombatPointer();},Math.ceil(delay));
@@ -1033,9 +1046,11 @@ function resize(values) {
   const resolution=values?.resolution??settings?.values.resolution??'native';
   let ratio=Math.min(window.devicePixelRatio||1,2);
   if(resolution!=='native'){const [width,height]=resolution.split('x').map(Number);ratio=Math.min(width/window.innerWidth,height/window.innerHeight);}
+  if(window.couch)ratio=Math.min(ratio,1,Math.sqrt(470000/(innerWidth*innerHeight)));
   renderer.setPixelRatio(ratio*arenaPixels.scale);
   renderer.setSize(window.innerWidth,window.innerHeight,false);
   camera.aspect = window.innerWidth / window.innerHeight;
+  if(window.couch)camera.fov=48+Math.max(0,Math.min(12,(1.4-camera.aspect)*17));
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -1881,80 +1896,84 @@ async function loadPlayer() {
     await warmScene(renderer,scene,camera,()=>renderer.render(scene,camera),(stage,fraction)=>{
       if(stage==='upload')showStartupProgress(53+9*fraction,'正在上传 GPU 资源…');
       else showStartupProgress(62+19*fraction,'正在编译着色器…');
-    },new Set([arenaView.boiler.root]));
+    },new Set([arenaView.boiler.root]),!!window.couch);
     cameraOcclusion.clear();playerEffects.clear();battle.reset('practice');waveView.update(battle);mixer.stopAllAction();bodyBlend.reset();currentAction=undefined;switchAction('Idle');mixer.update(0);
-    showStartupProgress(82,'正在预热镜盾反射…');
-    await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-    const originalPosition=player.position.clone(),originalHeading=heading,originalYaw=orbit.yaw;
-    const placeWarmupPlayer=mode=>{
-      battle.reset(mode);
-      arenaView.setMode(mode);
-      const spawn=battle.enemyStats.playerSpawn??{x:0,z:0,heading:0};
-      player.position.set(spawn.x,0,spawn.z);
-      player.rotation.y=heading=spawn.heading??0;
-      orbit.yaw=heading;
-      updateCamera();
-      enemyView.update(battle,camera,0,[]);
-    };
-    try{
-      for(const mode of ['mirrorGuard','samurai']){
-        placeWarmupPlayer(mode);
-        mirrorReflections.update(camera);
-        if(mode==='mirrorGuard'){
-          await mirrorReflections.compileWarmup(camera,fraction=>{
-            showStartupProgress(82+fraction,'正在预热镜盾反射…');
-          });
-        }else showStartupProgress(84,'正在预热武士竞技场…');
-        renderer.render(scene,camera);
-        await cpuBudget.checkpoint(true);
-      }
-      showStartupProgress(84.5,'正在预热石台水流…');
-      placeWarmupPlayer('stonekeeper');
-      const terrace=arenaView.stonePlatform.userData;
+    // Two independent renderers share one GPU. Defer unused boss arenas until selected.
+    if(!window.couch)await warmBossArenas();
+    async function warmBossArenas(){
+      showStartupProgress(82,'正在预热镜盾反射…');
+      await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+      const originalPosition=player.position.clone(),originalHeading=heading,originalYaw=orbit.yaw;
+      const placeWarmupPlayer=mode=>{
+        battle.reset(mode);
+        arenaView.setMode(mode);
+        const spawn=battle.enemyStats.playerSpawn??{x:0,z:0,heading:0};
+        player.position.set(spawn.x,0,spawn.z);
+        player.rotation.y=heading=spawn.heading??0;
+        orbit.yaw=heading;
+        updateCamera();
+        enemyView.update(battle,camera,0,[]);
+      };
       try{
-        for(const heading of [0,Math.PI/2])terrace.openFault({x:0,z:0,heading,length:23.3,impactOffset:0,at:0});
-        terrace.update(10);
-        enemyView.warmRupture(()=>renderer.render(scene,camera));
-      }finally{terrace.clearFaults();terrace.update(0);}
-      await cpuBudget.checkpoint(true);
-      showStartupProgress(86,'正在预热锅炉房画面…');
-      placeWarmupPlayer('cinderWarden');
-      arenaView.boiler.update(battle,player.position,settings.values.bindings,camera);
-      const unusedInFoundry=new Set([arenaView.group,arenaView.stonePlatform,arenaView.reedField.root,arenaView.court.root,ground,grid,
-        ...enemyViews.slice(1).map(view=>view.group)]);
-      for(const entry of Object.values(enemyView.monsterVisuals.entries)){
-        if(!entry.root.visible)unusedInFoundry.add(entry.root);
-      }
-      await arenaView.boiler.warmup(async wet=>{
-        showStartupProgress(wet?94:86,wet?'正在绘制水流预览…':'正在预热锅炉房画面…');
-        await yieldStartup();
-        if(!wet){
-          await compileSceneInBatches(renderer,scene,camera,fraction=>{
-            showStartupProgress(86+6*fraction,'正在预热锅炉房画面…');
-          },{excludedRoots:unusedInFoundry,onBatch:foundryCompileBatches&& (batch=>foundryCompileBatches.push(batch))});
-          showStartupProgress(92.5,'正在绘制锅炉房预览…');
+        for(const mode of ['mirrorGuard','samurai']){
+          placeWarmupPlayer(mode);
+          mirrorReflections.update(camera);
+          if(mode==='mirrorGuard'){
+            await mirrorReflections.compileWarmup(camera,fraction=>{
+              showStartupProgress(82+fraction,'正在预热镜盾反射…');
+            });
+          }else showStartupProgress(84,'正在预热武士竞技场…');
+          renderer.render(scene,camera);
+          await cpuBudget.checkpoint(true);
+        }
+        showStartupProgress(84.5,'正在预热石台水流…');
+        placeWarmupPlayer('stonekeeper');
+        const terrace=arenaView.stonePlatform.userData;
+        try{
+          for(const heading of [0,Math.PI/2])terrace.openFault({x:0,z:0,heading,length:23.3,impactOffset:0,at:0});
+          terrace.update(10);
+          enemyView.warmRupture(()=>renderer.render(scene,camera));
+        }finally{terrace.clearFaults();terrace.update(0);}
+        await cpuBudget.checkpoint(true);
+        showStartupProgress(86,'正在预热锅炉房画面…');
+        placeWarmupPlayer('cinderWarden');
+        arenaView.boiler.update(battle,player.position,settings.values.bindings,camera);
+        const unusedInFoundry=new Set([arenaView.group,arenaView.stonePlatform,arenaView.reedField.root,arenaView.court.root,ground,grid,
+          ...enemyViews.slice(1).map(view=>view.group)]);
+        for(const entry of Object.values(enemyView.monsterVisuals.entries)){
+          if(!entry.root.visible)unusedInFoundry.add(entry.root);
+        }
+        await arenaView.boiler.warmup(async wet=>{
+          showStartupProgress(wet?94:86,wet?'正在绘制水流预览…':'正在预热锅炉房画面…');
           await yieldStartup();
-        }
-        // Bind the flame, vapour and foot spray programs during the loading
-        // preview. The first contact in an actual fight must not compile them.
-        const restored=[];
-        if(wet)for(const name of ['boiler_breath_flow','boiler_fire_ring','boiler_fire_ring_ground','boiler_flame_cone','quench-steam','foot-spray','player-burn']){
-          const fx=scene.getObjectByName(name);
-          if(!fx||fx.visible)continue;
-          restored.push(fx);fx.visible=true;
-        }
-        try{renderer.render(scene,camera);}finally{for(const fx of restored)fx.visible=false;}
-        foundryPreviewPasses?.push({wet,pass:'direct'});
-      },()=>showStartupProgress(93,'正在预热冷却水流…'));
-    }finally{
-      enemyView.group.visible=false;
-      mirrorReflections.update(camera);
-      battle.reset('practice');
-      arenaView.setMode('practice');
-      player.position.copy(originalPosition);
-      player.rotation.y=heading=originalHeading;
-      orbit.yaw=originalYaw;
-      updateCamera();
+          if(!wet){
+            await compileSceneInBatches(renderer,scene,camera,fraction=>{
+              showStartupProgress(86+6*fraction,'正在预热锅炉房画面…');
+            },{excludedRoots:unusedInFoundry,onBatch:foundryCompileBatches&& (batch=>foundryCompileBatches.push(batch))});
+            showStartupProgress(92.5,'正在绘制锅炉房预览…');
+            await yieldStartup();
+          }
+          // Bind the flame, vapour and foot spray programs during the loading
+          // preview. The first contact in an actual fight must not compile them.
+          const restored=[];
+          if(wet)for(const name of ['boiler_breath_flow','boiler_fire_ring','boiler_fire_ring_ground','boiler_flame_cone','quench-steam','foot-spray','player-burn']){
+            const fx=scene.getObjectByName(name);
+            if(!fx||fx.visible)continue;
+            restored.push(fx);fx.visible=true;
+          }
+          try{renderer.render(scene,camera);}finally{for(const fx of restored)fx.visible=false;}
+          foundryPreviewPasses?.push({wet,pass:'direct'});
+        },()=>showStartupProgress(93,'正在预热冷却水流…'));
+      }finally{
+        enemyView.group.visible=false;
+        mirrorReflections.update(camera);
+        battle.reset('practice');
+        arenaView.setMode('practice');
+        player.position.copy(originalPosition);
+        player.rotation.y=heading=originalHeading;
+        orbit.yaw=originalYaw;
+        updateCamera();
+      }
     }
     showStartupProgress(96,'正在等待 GPU 完成预热…');
     await yieldStartup();
@@ -2030,7 +2049,11 @@ let nextFrameAt=previousTime;
 let padFlickReady=true,padFlickTime=-Infinity;
 const padScreens=['run-class-screen','rest-screen','home-screen','run-screen'].map(id=>document.getElementById(id));
 function padScene(){
-  const top=document.activeElement?.closest('dialog[open]')??Array.from(document.querySelectorAll('dialog[open]')).at(-1);
+  // 2P does not own keyboard focus. The modal backdrop belongs to the top dialog,
+  // including wardrobe above profession details and the map above a shop.
+  const dialogs=document.querySelectorAll('dialog[open]');
+  const front=dialogs.length>1?document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('dialog[open]'):null;
+  const top=front??document.activeElement?.closest('dialog[open]')??dialogs[dialogs.length-1];
   if(top)return top.id==='equipment-dialog'&&!document.getElementById('equipment-picker').hidden?document.getElementById('equipment-picker'):top;
   const screen=padScreens.find(s=>s&&!s.hidden);
   if(screen)return screen;
@@ -2042,6 +2065,10 @@ xbox=createXbox({
     settings.open();
   },equipment:equipmentMenu,
   lesson(taps,bound,screen){
+    if(window.couchSeat===2&&taps.includes(9)&&typeof screen!=='string'){
+      const accept=screen.querySelector('#equipment-start:enabled,#wardrobe-save:enabled,#run-class-detail-confirm:enabled');
+      if(accept){accept.click();return true;}
+    }
     if(coop?.active&&!coop.fighting&&!bound.has(14)&&taps.includes(14)&&(typeof screen==='string'||screen.id==='duo-card')){
       coop.toggleCard();return true;
     }
@@ -2073,7 +2100,7 @@ xbox=createXbox({
   }
 });
 renderer.setAnimationLoop(time => {
-  if(loaded){xbox.poll(time);tutorial.setPad(xbox.active);}
+  if(loaded){const wasPad=xbox.active;xbox.poll(time);if(!wasPad&&xbox.active)gameAudio.unlock();tutorial.setPad(xbox.active);}
   profile?.raf(time);
   if(loaded)coop?.tick(time);
   if(loaded)gameAudio.frame(battle,inPractice,runGame?.run,journey?.state?.type,settings.opened,equipmentMenu.opened);

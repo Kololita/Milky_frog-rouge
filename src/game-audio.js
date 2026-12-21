@@ -97,7 +97,7 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
       if(e.state==='windup'&&e.move?.kind==='channel'&&e.elapsed>=e.hitAt)sound('fire',.52,.92,.68);
     }
     if(name!==scene){
-      if(name==='victory'){sound('win',.52);playerSound(12,.35);}
+      if(name==='victory'){sound('win',.52);playerSound(12,.68);}
       if(name==='shop')sound('loot',.32);
       if(name==='rest')sound('heal',.31,.8);
       if(inArena&&scene!==undefined&&name===battle.mode&&name!=='practice'){
@@ -164,10 +164,10 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
           break;
         }
         case 'playerHit':if(e.damage>0)playerSound('hurt',.78,.94+Math.random()*.12);break;
-        case 'guardBroken':playerSound('shatter',.74);playerSound('hurt',.62);playerSound(10,.34);break;
+        case 'guardBroken':playerSound('shatter',.74);playerSound('hurt',.62);playerSound(10,.75);break;
         case 'enemyParry':sound('guard',.7,.78);break;
         case 'blocked':
-          if(e.grade==='perfect'){playerSound('perfect',.645);playerSound(8,.195);}
+          if(e.grade==='perfect'){playerSound('perfect',.645);playerSound(8,.71,1,.22);}
           else playerSound('guard',.19);
           break;
         case 'valveHit':sound('stoneTap',.18,1.57,.095);break;
@@ -176,9 +176,9 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
         case 'backThrowStarted':playerSound('wind',.5,.83);break;
         case 'backThrowCompleted':playerSound('land',.73,.77);break;
         case 'enemyDefeated':sound('fall',.58);break;
-        case 'playerDefeated':mix.silence();playerSound('fall',.78,.77);playerSound(11,.66);break;
+        case 'playerDefeated':mix.silence();playerSound('fall',.78,.77);playerSound(11,.83);break;
         case 'playerRespawned':playerSound('heal',.4);break;
-        case 'potionStarted':playerSound(9,.6);break;
+        case 'potionStarted':playerSound(9,.82);break;
         case 'potionUsed':playerSound('heal',.48);break;
         case 'skillStarted':case 'elementalUltimateStarted':
           if(activations[e.id])playerSound(...activations[e.id]);
@@ -244,5 +244,5 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
     lastEntrance=pool[Math.floor(Math.random()*pool.length)];
     say(lastEntrance,true);
   }
-  return {configure:mix.configure,previewMusic:mix.previewMusic,frame,walk,combat,sound,playerSound,say,entrance};
+  return {unlock:mix.unlock,configure:mix.configure,previewMusic:mix.previewMusic,frame,walk,combat,sound,playerSound,say,entrance};
 }

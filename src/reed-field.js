@@ -136,7 +136,9 @@ export function createReedField(scene){
  const blades=new THREE.TextureLoader().load('./textures/reed-field/susuki.webp');
  blades.colorSpace=THREE.SRGBColorSpace;
  blades.anisotropy=4;
- const material=new THREE.MeshStandardMaterial({map:blades,alphaTest:.45,alphaToCoverage:true,color:0xf2e9d6,side:THREE.DoubleSide,roughness:.87});
+ // Alpha-to-coverage requires MSAA. Keep distant plumes legible in split view.
+ const split=!!globalThis.window?.couch;
+ const material=new THREE.MeshStandardMaterial({map:blades,alphaTest:split ? .55:.45,alphaToCoverage:!split,color:split?0xb4ae9e:0xf2e9d6,side:THREE.DoubleSide,roughness:.87});
  const bodies=[new THREE.Vector4(),new THREE.Vector4()];
  const trails=[new THREE.Vector2(),new THREE.Vector2()];
  let lastContactTime=-Infinity;

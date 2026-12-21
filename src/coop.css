@@ -46,3 +46,16 @@ dialog.duo button.primary,dialog.duo button.primary:hover{background:#f2cf78;col
 #duo-penalty{color:#ffdc98;min-height:1.6em}
 #duo-peer-rank{background:#091f1d75;border:1px solid #83c9ad40;border-radius:9px;padding:10px 14px;color:#b4eacf}
 #duo-difficulty button:disabled{opacity:.72}
+
+#home-local{color:#ffdf94;border-color:#ecd38954}
+.couch-player #duo-lobby header[hidden],.couch-player #duo-hud .duo-stats{display:none}
+.couch-player #duo-lobby h2{margin-top:0}
+.couch-player #duo-lobby select:disabled{color:#e8ebd9;opacity:.85}
+.couch-player #duo-lobby #duo-peer-rank{font-size:13px}
+.couch-player #duo-hud{max-width:150px;padding:7px 10px;font-size:12px}
+.couch-player #settings-fullscreen{display:none}
+.couch-player #developer-mode{display:none}
+@media(max-height:715px){.home-screen .home-content h1{margin-block:8px;font-size:50px}.home-screen .home-menu button{padding-block:8px}}
+
+#settings-form #voice-test{color:#245545;background:#e6f2e9;border:1px solid #a5c9b6;border-radius:9px;font-size:14px;cursor:pointer;margin-block:4px;padding:7px}
+#settings-form #voice-test:hover{background:#cee6d6}

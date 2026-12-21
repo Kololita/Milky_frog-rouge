@@ -1,7 +1,7 @@
 import {bladeContact} from './mantis-contact.js';
 import {groundRush,groundFold} from './induction.js';
 import {MOB_RULES,MOB_AI_DEFAULTS} from './monster-rules.js';
-import {faceEnemy,steerEnemy} from './enemy-steering.js';
+import {steerEnemy,steerCounter} from './enemy-steering.js';
 import {PLAYER_STATS} from './battle-values.js';
 import {retreatFlightProgress} from './enemy-move.js';
 import {launchEnemyProjectiles} from './enemy-projectiles.js';
@@ -107,8 +107,7 @@ export function updateMonster(battle,dt,pose){
   const startsLunge=e.move.lunge>0&&e.elapsed>=e.telegraph&&e.elapsed-dt<e.telegraph;
   if(e.move.groundTarget)e.turnVelocity=0;
   else if(startsLunge){
-   if(!battle.coop&&stats.snapLungeHeading!==false)faceEnemy(e,pose);
-   else {steerEnemy(e,pose,trackDt,e.windupTurnRate);e.turnVelocity=0;}
+   steerEnemy(e,pose,trackDt,e.windupTurnRate);e.turnVelocity=0;
    if(e.move.leap)e.leapDistance=Math.min(e.move.lunge,Math.max(0,Math.hypot(pose.x-e.x,pose.z-e.z)-e.move.leap.landingGap));
   }
   else if(e.move.kind==='parry'||e.move.aimThroughout&&!e.hitResolved)steerEnemy(e,pose,dt,e.move.trackingTurnRate??e.windupTurnRate);
@@ -197,6 +196,7 @@ export function updateMonster(battle,dt,pose){
  }
  if(e.state==='recover'){
   if(e.elapsed<=dt)e.turnVelocity=0;
+  if(e.counterPending!=null)steerCounter(e,dt);
   e.superArmor=false;
   const release=e.move?.recoveryStrike;
   const releaseAt=release?recoveryStrikeTime(release):Infinity;
@@ -229,7 +229,7 @@ export function updateMonster(battle,dt,pose){
   }
   if(e.elapsed<e.recovery)return;
   if(e.repeatQueued!=null){const index=e.repeatQueued;beginMove(battle,index,true);return;}
-  if(e.counterPending!=null){const index=e.counterPending;e.counterPending=null;if(Number.isFinite(e.counterTargetHeading)){e.heading=e.counterTargetHeading;e.turnVelocity=0;e.counterTargetHeading=null;}beginMove(battle,index);return;}
+  if(e.counterPending!=null){const index=e.counterPending;e.counterPending=null;e.counterTargetHeading=null;beginMove(battle,index);return;}
   if(e.linkRecovery){beginMove(battle,e.move.followUp??e.moveIndex+1);return;}
   if(e.comboQueue?.length){e.plannedMove={index:e.comboQueue.shift(),priority:true,combo:true};e.state='idle';e.elapsed=0;e.move=null;}
   else if(e.move)e.freeMoveUntil=battle.enemyTime+MOB_RULES.freeMovementMin;
