@@ -119,16 +119,17 @@ function build(root,clock){
  drops.setAttribute('position',new T.Float32BufferAttribute(dust,3));
  const spray=new T.Points(drops,new T.PointsMaterial({color:0xe9fffe,size:.063,transparent:true,opacity:.39,depthWrite:false}));
  root.add(spray);
- const layer=waterLayer(root,clock,sky),fx=createSurgeEffects(root);
+ const layer=waterLayer(root,clock,sky,marble.map),fx=createSurgeEffects(root);
  return (b,hero)=>{spray.position.y=.09*sin(clock.value*4);layer(b.surge.water);for(const show of cast)show(b.surge);fx(b,hero);};
 }
-function waterLayer(parent,clock,sky){
+function waterLayer(parent,clock,sky,slate){
+ const impacts=Array.from({length:8},()=>new T.Vector4(0,0,-10,0));
  const bits=new Float32Array(GRID*GRID*4),mask=new T.DataTexture(bits,GRID,GRID,T.RGBAFormat,T.FloatType);
  mask.needsUpdate=true;
  const ground=new T.Mesh(new T.PlaneGeometry(SPAN,SPAN),new T.ShaderMaterial({
-  transparent:true,depthWrite:false,uniforms:{mask:{value:mask},clock,sky},
+  transparent:true,depthWrite:false,uniforms:{mask:{value:mask},clock,sky,slate:{value:slate},impacts:{value:impacts}},
   vertexShader:`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-  fragmentShader:`uniform sampler2D mask,sky;uniform float clock;varying vec3 w;
+  fragmentShader:`uniform sampler2D mask,sky,slate;uniform vec4 impacts[8];uniform float clock;varying vec3 w;
    vec2 field(ivec2 p){
      vec2 t=texelFetch(mask,clamp(p,ivec2(0),ivec2(111)),0).xy-clock;
      return vec2(smoothstep(.0,.42,t.x),max(.0,t.y));
@@ -143,13 +144,31 @@ function waterLayer(parent,clock,sky){
     if(v.x<.07&&charge<.001)discard;
     vec2 q=w.xz;
     float t=clock;
+    // Thin water over the original slate. Short-lived ring normals cross
+    // at overlaps. Evaporation and electric warnings still use the same mask.
+    vec2 flow=vec2(.021,-.013)*t;
+    vec2 grit=vec2(texture2D(slate,q*.15+flow).g,texture2D(slate,q.yx*.27-flow).r);
+    vec2 slope=.022*vec2(sin(q.x*5.1+q.y+1.5*t),cos(q.y*6.7-q.x*.9-1.24*t));
+    slope+=.16*(grit-.18);
+    for(int i=0;i<8;i++){
+      vec4 splash=impacts[i];float age=t-splash.z;
+      if(age<0.||age>1.6)continue;
+      vec2 delta=q-splash.xy;float r=length(delta);
+      float front=r-age*(splash.w+.65);
+      slope+=delta/max(r,.03)*sin(front*20.)*.095*exp(-4.8*front*front)*(1.-age/1.6);
+    }
     float waves=sin(q.x*7.+sin(3.*q.y+t)+t*2.)*.54+.46*cos(q.y*11.+q.x+t*3.);
-    float edge=1.-smoothstep(.31,.93,v.x+.11*waves);
-    vec3 n=normalize(vec3(.057*waves,1.,.046*cos(q.y*8.+waves+t)));
-    vec3 ray=reflect(normalize(w-cameraPosition),n);
-    vec3 reflection=texture2D(sky,vec2(atan(ray.z,ray.x)/6.283+.5,.5+asin(ray.y)/3.142)).rgb;
-    vec3 color=vec3(.006,.122,.202)+.24*reflection+vec3(.092,.37,.46)*edge+.024*waves;
-    float alpha=.68*smoothstep(.08,.54,v.x);
+    float bank=v.x+.07*waves+.16*(grit.x-.18);
+    float edge=smoothstep(.16,.48,bank)*(1.-smoothstep(.48,.85,bank));
+    vec3 n=normalize(vec3(slope.x,1.,slope.y));
+    vec3 view=normalize(cameraPosition-w),ray=reflect(-view,n);
+    float fresnel=.035+.965*pow(1.-clamp(dot(view,n),0.,1.),4.);
+    vec3 reflection=texture2D(sky,vec2(atan(ray.z,ray.x)/6.283+.5,.5+asin(clamp(ray.y,-1.,1.))/3.142)).rgb;
+    float sun=pow(max(dot(ray,normalize(vec3(-.4,.49,.78))),0.),110.);
+    vec3 body=vec3(.012,.126,.161)+.035*grit.x;
+    vec3 color=mix(body,reflection*1.18+vec3(.043,.088,.105),.22+.68*fresnel);
+    color+=sun*vec3(.52,.48,.36)+edge*vec3(.079,.154,.156);
+    float alpha=(.49+.26*fresnel+.17*edge)*smoothstep(.10,.56,bank);
     if(charge>0.){
       float jag=abs(fract(q.y*5.2+q.x*2.5+floor(t*12.)*.33)-.5);
       float phase=3.2*q.x+2.7*q.y+1.65*waves+1.26*jag;
@@ -170,6 +189,13 @@ function waterLayer(parent,clock,sky){
    if(last===water&&rev===water.version)return;
    last=water;rev=water.version;
    for(let i=0;i<GRID*GRID;i++){bits[4*i]=water.end[i];bits[4*i+1]=water.zap[i];}
+   let n=0;
+   for(let j=water.history.length-1;j>=0&&n<impacts.length;j--){
+     const [kind,x,z,r,t]=water.history[j];
+     if(clock.value-t>1.6)break;
+     if(kind==='water')impacts[n++].set(x,z,t,r);
+   }
+   while(n<impacts.length)impacts[n++].z=-10;
    mask.needsUpdate=true;
  };
 }

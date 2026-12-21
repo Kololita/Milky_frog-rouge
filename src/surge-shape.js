@@ -24,13 +24,14 @@ export const tunes={
  ram:['弹撞','normal',1.10,.42,3.32,24,1.22],
  drop:['沉压','normal',2.13,.15,3.83,27,1.95]
 };
+export const DIVIDE_RADIUS=.34;
 export function aim(e,p){
  const m=e.move,{key}=m,a=angle(e,p),d=dist(e,p),start={x:e.x,z:e.z};
  e.heading=a;
  const reach=key==='rail'?11.5:key==='ram'?6.9:key==='drop'?8.2:12.5;
  const tip=inside(offset(start,a,clamp(d+(key==='rail'?2.15:key==='ram'?.59:0),1,reach)),key==='rail'||key==='ram'||key==='drop'?9.65:10.4);
  const len=clamp(d+2.65,6.5,13);
- const sites=key==='divide'?[-.46,0,.46].map(b=>inside(offset(start,a+b,len))):
+ const sites=key==='divide'?[-.70,0,.70].map(b=>inside(offset(start,a+b,len))):
    key==='seed'?[tip,...[-1,1].map(j=>inside(offset(offset(tip,a,1.12),a+PI*.5,j*3.18)))]:[];
  const flight=key==='divide'?clamp(.29+Math.max(...sites.map(q=>dist(q,start)))*.05,.6,1):0;
  if(flight){m.span=m.swing=e.swingDuration=2*flight+.36;e.windup=e.hitAt+m.span;}
@@ -60,15 +61,15 @@ export function sample(e,elapsed=e.elapsed){
  }else if(k==='divide'||k==='seed'){
    const flight=A.flight,back=flight+.34;
    const fire=k==='seed',out=fire?clamp((t+.74)/.74):ease(t/flight)*(1-ease((t-back)/flight));
-   const size=fire?.39:.59;
+   const size=fire?.39:DIVIDE_RADIUS;
    const separation=fire?ease((t+1.32)/.55)*(1-ease(t/.05)):ease((t+.39)/.39)*(1-ease((t-m.span+.15)/.22));
    for(let i=0;i<3;i++){
      const dest=A.sites[i],dir=angle(base,dest);
      const bud=offset(base,fire?a+(i===1?-1:i===2?1:0)*1.12:dir,R*(fire?.71:.77)*separation);
      const body=mix(bud,dest,out);
-     const peak=fire?(h0*.78*(1-out)+3.05*Math.sin(PI*out)):.55+.27*Math.sin(PI*out);
+     const peak=fire?(h0*.78*(1-out)+3.05*Math.sin(PI*out)):size*.94+.033*Math.sin(PI*out);
      orbs.push({...body,y:peak,r:size*separation});
-     if(!fire&&t>=0&&t<m.span-.08&&(t<flight+.04||t>back))disk(body,size,peak+size,t<back?0:1);
+     if(!fire&&t>=0&&t<m.span-.08&&(t<flight+.04||t>back))disk(body,size*separation,peak+size*.94*separation,t<back?0:1);
      if(fire&&t>=0&&t<.11)disk(dest,1.76,2.15,i);
    }
    r*=1-(fire?.065:.12)*separation;height*=1-.16*separation;

@@ -203,12 +203,12 @@ export class Surge{
      for(let j=0;j<10;j++){
        const q=offset({x:0,z:0},a+TAU*(i+random(rng)*.68)/count,3+random(rng)*5.4);
        const gap=Math.min(...sites.map(v=>dist(v,q)));
-       const value=Math.min(6,gap)-(this.water.contact(q,1.4,t)?4:0)-.19*dist(q,focus);
+       const value=Math.min(6,gap)-Math.max(0,4.35-gap)*4-(this.water.contact(q,1.94,t)?6:0)-.19*dist(q,focus);
        if(value>score){best=q;score=value;}
      }
      sites.push(best);
    }
-   this.spray={perch:true,from:shelves.water,sites,launch:t+.43,land:t+1.68};
+   this.spray={perch:true,from:shelves.water,sites,launch:t+.43,land:t+1.68,delays:[0,.13,.215,.36],landed:0};
    this.nextRain=t+9+4*random(rng);this.rainSeed=rng.seed;
  }
  tick(b,dt,p){
@@ -219,12 +219,16 @@ export class Surge{
    if(!this.hp)return;
    if(this.scene){this.advanceScene(b,dt);return;}
    if(this.phase===2)this.rainFromShelf(b,p);
-   if(this.spray&&t>=this.spray.land){
-     for(const q of this.spray.sites){
-       if(this.spray.perch)this.water.stamp('water',q,1.94,t,15);
-       else this.pool(q,1.84,18);
+   const spray=this.spray;
+   if(spray?.perch){
+     while(spray.landed<spray.sites.length&&t>=spray.land-.36+spray.delays[spray.landed]){
+       const q=spray.sites[spray.landed++];
+       this.water.stamp('water',q,1.94,t,15);
        this.fxAt(b,'rain',q,1.43,.42);
      }
+     if(spray.landed===spray.sites.length)this.spray=null;
+   }else if(spray&&t>=spray.land){
+     for(const q of spray.sites){this.pool(q,1.84,18);this.fxAt(b,'rain',q,1.43,.42);}
      this.spray=null;
    }
    if(this.active&&this.active.state!=='windup'){this.next=Math.max(t+.55,this.active.dazeUntil+.08);this.active=null;}

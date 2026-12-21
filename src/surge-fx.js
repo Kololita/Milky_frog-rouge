@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {PI,LANDING,FLIGHT,clamp,angle,dist,offset,waterRadius,blastRadius,sample,contour} from './surge-shape.js';
+import {DIVIDE_RADIUS,PI,LANDING,FLIGHT,clamp,angle,dist,offset,waterRadius,blastRadius,sample,contour} from './surge-shape.js';
 import {arcRibbon} from './arc-effects.js';
 import {tints} from './surge-gel.js';
 import {PLAYER_STATS} from './battle-values.js';
@@ -174,16 +174,24 @@ export function createSurgeEffects(root){
    const s=b.surge,e=s.active,t=s.clock;
    if(s.spray&&t>=(s.spray.launch??-Infinity)){
      const {from,launch,land,perch}=s.spray;
-     const u=clamp(1-(land-t)/(perch?land-launch:.79));
+
      const height=perch?from.y+1.12:.97;
-     for(const dest of s.spray.sites){
-       for(let j=0;j<10;j++){
-         const f=clamp(u-j*.009),r=(j?.063-j*.005:.154)*(perch?1.36:1);
-         // Keep the falling half visible under the low combat camera.
+     for(const [i,dest] of s.spray.sites.entries()){
+       const lag=perch?s.spray.delays[i]:0;
+       const u=perch?(t-launch-lag)/(land-launch-.36):1-(land-t)/.79;
+       if(u<0||u>=1)continue;
+       // A few detached flecks on independent arcs, never a beaded line.
+       for(let j=0;j<=2+(i%2);j++){
+         const phase=i*3.17+j*2.39;
+         const f=u-j*.034;
+         if(f<0)continue;
+         const lift=4*f*(1-f),drift=j?lift*(.16+.095*j):0;
+         const r=j?.026+.016*Math.cos(phase):perch?.191:.15;
          const travel=perch?f*(1.42-.42*f):f;
-         beadMatrix.makeScale(r,r*1.12,r).setPosition(
-           from.x+(dest.x-from.x)*travel,(1-f)*(height+(perch?4.9:6.6)*f)+.055,
-           from.z+(dest.z-from.z)*travel);
+         beadMatrix.makeScale(r,r*(1.08+.18*f),r).setPosition(
+           from.x+(dest.x-from.x)*travel+drift*Math.cos(phase),
+           (1-f)*(height+(perch?4.7+.45*Math.sin(i*4):6.6)*f)+.055+drift*Math.sin(phase),
+           from.z+(dest.z-from.z)*travel+drift*Math.sin(phase));
          drops.setMatrixAt(drops.count++,beadMatrix);
        }
      }
@@ -197,7 +205,7 @@ export function createSurgeEffects(root){
        const arrival=left+travel(e,hero,back);
        if(k==='divide'){
          for(const site of sites){
-           mark(site,.59,Math.max(0,left+m.plan.flight),back?0xc4f8ff:0xffffff,0,0,PI,.61);
+           mark(site,DIVIDE_RADIUS,Math.max(0,left+m.plan.flight),back?0xc4f8ff:0xffffff,0,0,PI,.61);
            if(left>0)for(let j=1;j<dist(start,site)-.55;j+=.77){
              const dot=offset(start,angle(start,site),j);
              dust(dot.x,.055,dot.z,.064,.022,0xbde8ef);

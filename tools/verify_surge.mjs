@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {Battle} from '../src/battle.js';
 import {createCoopBattle,scaleCoopEnemies} from '../src/coop-battle.js';
 import {TidalWater} from '../src/surge-water.js';
+import {jumpClearance} from '../src/combat.js';
 import {DODGE_TUNING,dodgeProgress} from '../src/dodge.js';
 import {sample,tunes,dist} from '../src/surge-shape.js';
 import {stagePose,shelves} from '../src/surge-stage.js';
@@ -83,12 +84,33 @@ for(const fps of [30,60,120]){
  assert.equal(b.player.health,b.maxHealth,'one roll must clear the landing');
  assert.ok(b.surge.water.wet(target,b.enemyTime));
 }
+// The same authored jump as in main.js, with no guard or roll immunity.
+for(const fps of [30,60,120]){
+ for(const leg of ['out','back','both']){
+   const b=start(1,'divide',7),p={...hero};
+   frames(b,fps,p,fps);
+   const e=b.enemy,{flight}=e.move.plan;
+   const out=e.hitAt+flight*.62,back=e.hitAt+flight*1.38+.34;
+   let hits=0;
+   for(let i=0;i<fps*2.6;i++){
+     const at=e.elapsed+1/fps;
+     p.height=Math.max(leg==='back'?0:jumpClearance('Jump',at-out+.485,1.5),
+       leg==='out'?0:jumpClearance('Jump',at-back+.485,1.5));
+     hits+=frames(b,1,p,fps).filter(v=>v.type==='playerHit').length;
+   }
+   assert.equal(hits,leg==='both'?0:1,leg+' '+fps+' Hz');
+ }
+}
 for(const [distance,length] of [[2,6.5],[9,11.65],[12.5,13]]){
  const b=start(1,'divide',Math.min(distance,8));
  const p={...hero,z:Math.min(distance,8)-distance};
  frames(b,58,p);
  const e=b.enemy,plan=e.move.plan;
  assert.equal(plan.sites.length,3);
+ const center=plan.sites[1];
+ for(const q of [plan.sites[0],plan.sites[2]]){
+   assert.ok(dist(q,center)>length*.65,'adjacent lanes open to about 40 degrees');
+ }
  const s=sample(e,e.hitAt+plan.flight);
  for(const [i,q] of s.orbs.entries()){
    assert.ok(Math.abs(dist(q,plan.start)-length)<.001);
@@ -133,6 +155,8 @@ for(const fps of [30,60,120]){
  assert.equal(s.water.hot.length,0);assert.ok(s.water.wet(hero,s.clock));
  for(const q of spray.sites)assert.ok(s.water.wet(q,s.clock));
  assert.ok(s.water.area(s.clock)>39);
+ const times=s.water.history.filter(v=>v[0]==='water').map(v=>v[4]);
+ assert.equal(new Set(times).size,4);
  s.next=0;s.forced='burst';b.enemy.x=0;b.enemy.z=2;
  frames(b,Math.ceil(1.85*fps),hero,fps);
  assert.equal(b.player.health,b.maxHealth);

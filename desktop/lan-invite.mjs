@@ -9,7 +9,7 @@ export function parseInvite(input){
   const raw=input.startsWith('NW1-')?atob(input.slice(4).replaceAll('-','+').replaceAll('_','/')):input;
   const url=new URL(raw);
   if(url.protocol!=='http:'||url.username||url.password||url.pathname!=='/'||url.hash||
-    !['5238','5226','5227'].includes(url.port))return null;
+    !['5240','5226','5227'].includes(url.port))return null;
   const ip=url.hostname;
   if(ip.startsWith('[')){
    if(!/^\[(?:[23][a-f0-9]{3}|f[cd][0-9a-f]{2}):/.test(ip))return null;
