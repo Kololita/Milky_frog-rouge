@@ -60,6 +60,21 @@ function attackSector(){
 }
 export function createEnemyView(scene) {
   const group=new THREE.Group(),body=new THREE.Group();group.name='练习傀儡';group.userData.cameraOcclusion=false;group.add(body);scene.add(group);
+  // The trainer's ankle-height pulse crosses the planted learner at impact.
+  let pulse;
+  function lowSweep(e){
+    const age=e.state==='windup'?e.elapsed-e.hitAt:e.state==='recover'?e.elapsed:Infinity;
+    if(!e.move?.lessonSweep||age<-.24||age>.22){if(pulse)pulse.visible=false;return;}
+    if(!pulse){
+      pulse=new THREE.Mesh(new THREE.TorusGeometry(1,.042,8,64),new THREE.MeshBasicMaterial({
+        color:0xffce78,transparent:true,depthWrite:false
+      }));
+      pulse.rotation.x=Math.PI/2;pulse.position.y=.23;group.add(pulse);
+    }
+    pulse.visible=true;
+    const r=1.6+age*5.65;
+    pulse.scale.set(r,r,1.5);pulse.material.opacity=.92*Math.min(1,(.22-age)*8);
+  }
   const shell=new THREE.MeshStandardMaterial({color:'#bc664d',roughness:.65,metalness:.1});
   const dark=new THREE.MeshStandardMaterial({color:'#36434a',roughness:.6,metalness:.25});
   const trim=new THREE.MeshStandardMaterial({color:'#f2c67a',roughness:.55,metalness:.2});
@@ -202,6 +217,7 @@ export function createEnemyView(scene) {
         if(i===0){shoulder.rotation.x+=wind*.25-swing*1.65;elbow.rotation.x-=wind*.85-swing*.35;}
       }
       body.rotation.y=0;
+      if(e.move?.lessonSweep){body.position.y-=.24*(wind+swing);body.rotation.x=.34*wind+.6*swing;}
       if(e.isMob&&e.move&&!battle.enemyStats.visual&&['windup','recover'].includes(e.state)){
         const prep=e.state==='windup'?Math.min(1,e.elapsed/e.telegraph):1;
         const cut=e.state==='windup'?Math.max(0,Math.min(1,(e.elapsed-e.telegraph)/e.swingDuration)):1;
@@ -253,7 +269,7 @@ export function createEnemyView(scene) {
     },
     update(battle,camera,dt,events=[]) {
       impactParticles.update(dt,events);
-      const e=battle.enemy,dead=e.state==='dead';group.visible=battle.enabled;
+      const e=battle.enemy,dead=e.state==='dead';group.visible=battle.enabled;lowSweep(e);
       empowered.update(!dead&&e.effects.has('damageIncrease'),battle.enemyTime,
         e.radius*1.26+.23,battle.enemyStats.bodyHeight,.91+.09*Math.sin(battle.enemyTime*5));
       const boss=battle.enemyStats.visual==='samurai';

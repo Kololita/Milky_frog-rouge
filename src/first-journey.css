@@ -1,0 +1,39 @@
+#lesson-tip:not([hidden]){
+ position:absolute;z-index:22;left:50%;top:10%;transform:translateX(-50%);
+ display:flex;align-items:center;gap:12px;pointer-events:none;
+ padding:10px 21px;color:#fff7dc;background:linear-gradient(100deg,#102824ed,#213b34e8);
+ border:1px solid #d4bd82a3;border-radius:9px;box-shadow:0 5px 18px #081c1940;
+ font-size:clamp(15px,1.5vw,21px);letter-spacing:.04em;white-space:nowrap
+}
+#lesson-tip kbd{padding:3px 10px;background:#fff3cf;color:#273b34;font:bold .93em system-ui;border-radius:5px;box-shadow:0 2px 0 #ab9564}
+#lesson-tip kbd:empty{display:none}
+#lesson-tip[data-lesson=roll] strong{color:#ffbeb1}
+.lesson-ring{outline:3px solid #ffe397!important;outline-offset:5px;box-shadow:0 0 16px #f7cf5c!important}
+#lesson-page{
+ width:min(490px,90vw);max-height:90dvh;box-sizing:border-box;text-align:center;
+ border:1px solid #dbbf85;border-radius:17px;padding:26px;color:#233e35;
+ background:radial-gradient(ellipse at top,#fffbeb,#ede1bd);
+ box-shadow:inset 0 0 0 5px #fff7db,0 20px 60px #081c1955
+}
+#lesson-page::backdrop{background:#091b1b88;backdrop-filter:blur(4px)}
+#lesson-page h2{font-size:22px;letter-spacing:.08em;margin:0 0 16px}
+#lesson-page button,#tutorial-directory #journey-start{color:#fff5d7;background:#28574c;font:inherit;font-weight:bold;cursor:pointer;border:1px solid #a78342;border-radius:10px;padding:11px 20px}
+#lesson-page button:enabled:is(:hover,:focus),#tutorial-directory #journey-start:hover{background:#366d57;outline:2px solid #b89145;outline-offset:3px}
+#lesson-page .lesson-items{display:flex;justify-content:center;gap:10px;margin:18px 0}
+#lesson-page .lesson-items button{flex:1;min-width:0;padding:14px 3px}
+.lesson-item{display:grid;justify-items:center;gap:8px;padding:2px;font-size:15px}
+.lesson-item img{width:min(85px,18vw);height:min(85px,18vw);object-fit:contain}
+.lesson-map{position:relative;width:min(100%,340px);height:clamp(215px,45dvh,315px);margin:auto}
+.lesson-map svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#a59d82;stroke-width:2.2;stroke-dasharray:5 6}
+.lesson-map .trail{stroke:#32765e;stroke-width:3;stroke-dasharray:none}
+#lesson-page .lesson-node{position:absolute;transform:translate(-50%,-50%);width:72px;padding:8px 2px;border-radius:50px}
+#lesson-page .lesson-node:disabled{background:#e4d9bc;color:#766f5d;border-color:#bfb394;cursor:default}
+#lesson-page .lesson-node.passed{color:#2c5948;border-color:#719e83;background:#d1dec6}
+.lesson-node.n0{left:50%;top:87.5%}.lesson-node.n1{left:22.5%;top:62.5%}
+.lesson-node.n2{left:22.5%;top:37.5%}.lesson-node.n3{left:50%;top:12.5%}
+.lesson-node.n4{left:77.5%;top:62.5%}.lesson-node.n5{left:77.5%;top:37.5%}
+#equipment-dialog.lesson-board #arena-customize{display:none}
+#equipment-dialog.lesson-board #equipment-title{font-size:clamp(14px,1.6vw,20px);color:inherit}
+#equipment-dialog.lesson-board #equipment-start:disabled{opacity:.45;cursor:default}
+#equipment-dialog.lesson-board #equipment-add{box-shadow:0 0 0 2px #e5b64e}
+@media(max-width:860px){#lesson-tip:not([hidden]){top:auto;bottom:14%;max-width:92vw;padding:8px 10px;white-space:normal;font-size:14px}}

@@ -27,6 +27,7 @@ import {ENCOUNTERS,SELECTABLE_ENCOUNTERS} from './encounters.js';
 import {RUN_EVENTS as jumpEvents} from './run-events.js';
 import {createRunStartUI} from './run-start.js';
 import {NODE_LABELS} from './run-map.js';
+import {createFirstJourney} from './first-journey.js';
 import {createTutorial,TUTORIAL_SECTIONS} from './tutorial.js';
 import {loadEnemyModels,ENEMY_MODEL_IDS} from './enemy-models.js';
 import {watchModelLoading} from './model-loading.js';
@@ -411,7 +412,7 @@ createDeveloperSettings(document,window,{onApply(){
 }});
 function showHome(){
   if(coop?.active)return;
-  tutorial?.stop();
+  firstJourney?.stop();tutorial?.stop();
   if(!homeScreen)return;
   closeStage();runGame?.abandon();restSite.close();document.getElementById('app').classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
@@ -423,13 +424,13 @@ function showHome(){
   orbit.yaw=Math.PI;orbit.distance=5.5;updateCamera();
   document.getElementById('home-practice').focus();
 }
-function enterArena(mode='practice',{run=false,floor=0}={}){
+function enterArena(mode='practice',{run=false,floor=0,lesson=false}={}){
   if(!loaded)return;
   closeStage();if(!run)runGame?.abandon();restSite.close();document.getElementById?.('app')?.classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
   const mapRun=run?runGame?.run:null;
   const modifiers=mapRun?.playerModifiers??{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0};
-  settings.close();battle.reset(mode,{floor,ascension:coop?.active?coop.rank:settings.values.ascension,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??(coop?.arena?equipmentMenu.loadout.ultimate:null),runTalents:mapRun?.talents??null});
+  settings.close();battle.reset(mode,{floor,ascension:lesson?0:coop?.active?coop.rank:settings.values.ascension,...modifiers,runGold:mapRun?.gold??0,profession:lesson?'earth':mapRun?.startingUltimate??(coop?.arena?equipmentMenu.loadout.ultimate:null),runTalents:mapRun?.talents??null});
   if(mapRun)for(const enemy of battle.enemies)enemy.seed=deriveSeed(mapRun.seedFor('enemy-ai'),enemy.id);
   blinkRandom=mapRun?seededRandom(mapRun.seedFor('blink')):Math.random;
   blinkCountdown=nextBlinkDelay(blinkRandom);
@@ -466,6 +467,20 @@ const tutorial=createTutorial(document,{
   },prepareMove:prepareTutorialMove,
   exit:()=>{equipmentMenu.close();battle.clearBattleEffects();showHome();tutorialDirectory?.showModal();}
 });
+const firstJourney=createFirstJourney(document,{
+  battle,gear:equipmentMenu,bindings:()=>xbox?.bindings(settings.values.bindings)??settings.values.bindings,
+  pad:()=>xbox?.active,home:showHome,rest:openRestSite,stopLaugh:exitActiveLaugh,
+  sound:()=>gameAudio.sound('loot',.64),
+  enter:gold=>{enterArena('practice',{lesson:true});battle.runGold=gold;},
+  release:clearInput,
+  stand(lock){
+    clearInput();restoreStanding({clearKeys:true});
+    player.position.set(0,0,0);player.rotation.y=heading=0;
+    targetLock.clear();if(lock)targetLock.toggle(battle.enemy);
+    orbit.yaw=0;combatCamera.reset();updateCamera();
+  }
+});
+document.getElementById('journey-start')?.addEventListener('click',()=>{tutorialDirectory.close();firstJourney.start();});
 document.getElementById('home-tutorial')?.addEventListener('click',()=>tutorialDirectory?.showModal());
 document.getElementById('tutorial-directory-close')?.addEventListener('click',()=>tutorialDirectory?.close());
 for(const section of TUTORIAL_SECTIONS)document.getElementById(`tutorial-${section.id}`)?.addEventListener('click',()=>{tutorialDirectory.close();equipmentMenu.startRun();enterArena();tutorial.start(tutorialState(),section.id);});
@@ -623,7 +638,7 @@ for(const [type,label] of Object.entries(NODE_LABELS)){
  }
  jumpSelect.append(group);
 }
-document.getElementById('developer-jump-go').addEventListener('click',()=>{if(!loaded)return;settings.close();equipmentMenu.close({starting:true});tutorial.stop();restSite.close();clearInput();runGame.jump(jumpEntries[Number(jumpSelect.value)]);});
+document.getElementById('developer-jump-go').addEventListener('click',()=>{if(!loaded)return;settings.close();equipmentMenu.close({starting:true});firstJourney.stop();tutorial.stop();restSite.close();clearInput();runGame.jump(jumpEntries[Number(jumpSelect.value)]);});
 
 const homeNewGame=document.getElementById('home-new-game'),homeContinue=document.getElementById('home-continue-game');
 const newGameDialog=document.getElementById('new-game-dialog'),discardGameDialog=document.getElementById('discard-game-dialog');
@@ -714,7 +729,7 @@ customGameForm?.addEventListener('submit',event=>{
   customGameDialog.close();openRunStart(seed);
 });
 
-document.getElementById?.('potion-use')?.addEventListener('click',()=>{if(inPractice&&!runGame?.run?.aftermath&&!settings.opened&&!equipmentMenu.opened)battle.usePotion();});
+document.getElementById?.('potion-use')?.addEventListener('click',()=>{if(inPractice&&firstJourney.allows('KeyH')&&!runGame?.run?.aftermath&&!settings.opened&&!equipmentMenu.opened)battle.usePotion();});
 
 // A pre-battle loadout is mandatory in co-op. Esc still needs a way to
 // reach the settings menu after the current drag/selection is dismissed.
@@ -728,11 +743,11 @@ openHomeSettings?.addEventListener('click',()=>settings.open());
 document.getElementById('settings-dialog')?.addEventListener('toggle',event=>{
   if(event.newState==='open'&&saveAndExit){
     saveAndExit.hidden=!coop?.inRoom&&!homeScreen.hidden;
-    saveAndExit.textContent=coop?.inRoom?(coop.active&&!coop.arena&&runGame.run?'保存并退出联机':'退出联机'):'保存并退出';
+    saveAndExit.textContent=firstJourney.active?'退出教学':coop?.inRoom?(coop.active&&!coop.arena&&runGame.run?'保存并退出联机':'退出联机'):'保存并退出';
   }
 });
 document.getElementById?.('return-home')?.addEventListener('click',()=>{
-  if(!runGame.save()){reportSaveError();return;}
+  if(!firstJourney.active&&!runGame.save()){reportSaveError();return;}
   settings.close();if(coop?.inRoom)coop.close();else showHome();
 });
 window.addEventListener('pagehide',()=>runGame.save());
@@ -891,6 +906,7 @@ function dispatchBinding(event,down,physical) {
   }
   const code=event.pad?event.action:settings.resolve(physical);
   if(!code)return;
+  if(firstJourney.active&&(firstJourney.modal||down&&!firstJourney.allows(code)))return;
   if(code==='Mouse0'){
     if(down)attackInputsHeld.add(physical);
     else attackInputsHeld.delete(physical);
@@ -1458,7 +1474,7 @@ function applyBackThrowPose(sample){
   player.updateMatrixWorld(true);throwGrip?.apply(battle.backThrow);
 }
 function currentMovement(now=performance.now()){
-  const input=movementInput(keys,camera.getWorldDirection(movementForward),xbox?.move);
+  const input=movementInput(keys,camera.getWorldDirection(movementForward),firstJourney.canWalk?xbox?.move:null);
   const timing=shiftTap.sprintTiming(now,keys,canWalkForSprint()&&!battle.drinking);
   input.sprintRamp=timing?.ramp;
   input.sprint=activeJump ? input.sprint&&activeJump.name==='JumpRun' : timing?.sprint??false;
@@ -1954,7 +1970,8 @@ async function loadPlayer() {
     updateHomeRunButtons();
     arenaMenu.setReady();document.getElementById('developer-jump-go').disabled=false;document.getElementById('developer-equipment-get').disabled=false;
     if(!inPractice){orbit.yaw=Math.PI;updateCamera();}
-    if(new URLSearchParams(location.search).get('arena')==='surge'&&!coop?.active)arenaMenu.entries.find(x=>x.id==='surge')?.button.click();
+    if(new URLSearchParams(location.search).get('tutorial')==='1'&&!coop?.active&&!coop?.inRoom)firstJourney.start();
+    else if(new URLSearchParams(location.search).get('arena')==='surge'&&!coop?.active)arenaMenu.entries.find(x=>x.id==='surge')?.button.click();
     mixer.addEventListener('finished', event => {
       if (event.action === actions.Blink) {
         return;
@@ -2070,10 +2087,11 @@ renderer.setAnimationLoop(time => {
       document.exitPointerLock?.();
     }
   }
+  if(equipmentMenu.opened&&firstJourney.active)firstJourney.boardHint();
   if(equipmentMenu.opened&&tutorial.active)tutorial.update(tutorialState(),[],battle);
   // When just one player opens settings, the combat clock still advances.
   if(coop?.paused&&coop.fighting)resumeMenuTimers(Math.max(0,(time-previousTime)/1000));
-  if(coop?.paused||settings.opened&&!coop?.fighting||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
+  if(firstJourney.modal||coop?.paused||settings.opened&&!coop?.fighting||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
   if(journey?.state){
     const step=document.hidden||document.querySelector('dialog[open]')?0:Math.max(0,(time-previousTime)/1000);
     previousTime=nextFrameAt=time;
@@ -2200,7 +2218,8 @@ renderer.setAnimationLoop(time => {
     }
     battleEvents=updateBattle(dt);
     if(battle.counterChargeAutoRelease)releaseCounterCharge();
-    tutorial.update(tutorialState(),battleEvents,battle);
+    if(firstJourney.active)firstJourney.update(tutorialState(),battleEvents);
+    else tutorial.update(tutorialState(),battleEvents,battle);
     playerEffects.applyPose(battle,dt,battleEvents,activeGesture?.name==='Block');
     modelPivot.visible=!battle.earthRoll;
     battleFrameTime=undefined;

@@ -11,6 +11,7 @@ export function createRestSite(doc,{equipment=()=>null}={}){
  const finish=()=>{const callback=leave;api.close();callback?.();};
  const reforge=createEquipmentReforge(doc,equipment);
  const workshop=createHingeWorkshop(doc,{equipment,finish:()=>{
+  if(order==='lesson'){complete('equipment');return;}
   reforgeProgress.upgraded=true;save();renderOptions();
  }});
  const save=()=>onProgress([...completed],{...reforgeProgress});
@@ -24,6 +25,7 @@ export function createRestSite(doc,{equipment=()=>null}={}){
   });
  }
  function complete(action){
+  if(order==='lesson'){completed.add(action);renderOptions();return;}
   if(order!=='forge'){finish();return;}
   completed.add(action);
   renderOptions();
@@ -56,6 +58,10 @@ export function createRestSite(doc,{equipment=()=>null}={}){
  function renderOptions(){
   if(!options)return;
   options.replaceChildren();
+  const lesson=order==='lesson',current=REST_ACTIONS.find(a=>!completed.has(a.id));
+  const header=screen?.querySelector?.('h1'),leaveButton=doc.getElementById?.('rest-leave');
+  if(header)header.textContent=lesson?'实战通常只能选一项':'休息处';
+  if(leaveButton)leaveButton.disabled=lesson&&!!current;
   if(reforgeProgress.upgraded&&!completed.has('equipment')){
    const add=(label,action)=>{
     const button=doc.createElement('button');button.type='button';button.textContent=label;
@@ -73,6 +79,10 @@ export function createRestSite(doc,{equipment=()=>null}={}){
    if(action.id==='equipment')button.disabled=!workshop.canOpen('upgrade');
    if(order==='forge'&&action.id==='upgrade')button.disabled=!equipment()?.upgradeChoices().some(choice=>choice.level<choice.maxLevel);
    if(completed.has(action.id)){button.disabled=true;button.textContent+='（已完成）';}
+   if(lesson){
+    button.textContent=({restock:'补充血瓶',upgrade:'升级装配台',equipment:'升级装备'})[action.id]+(completed.has(action.id)?' ✓':'');
+    button.disabled=current!==action;
+   }
    button.addEventListener('click',()=>{
     if(!opened||button.disabled)return;
     if(action.id==='upgrade'){chooseUpgrade();return;}
@@ -91,4 +101,3 @@ export function createRestSite(doc,{equipment=()=>null}={}){
  },refresh(){if(opened){renderOptions();updateCount();}},close(){reforge.close();workshop.close();upgradeDialog?.close();opened=false;if(screen)screen.hidden=true;leave=null;}};
  doc.getElementById?.('rest-leave')?.addEventListener('click',finish);return api;
 }
-
