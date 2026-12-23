@@ -227,7 +227,7 @@ export function createEquipmentMenu(doc,win,{equip=()=>{},characterRows,onOpen=(
   modifyShape(id,hinge,trim){if(!model.modifyShape(id,hinge,trim))return false;commit();return true;},
   addHinges(changes){if(!model.addHinges(changes))return false;commit();return true;},
   get interactionCounts(){return {...interactionCounts};},
-  get ownedIds(){return owned?[...owned]:EQUIPMENT.map(item=>item.id);},get loadout(){return model.loadout;},get assembly(){return model.snapshot();},get opened(){return opened;},get holding(){return Boolean(selected||drag);},
+  get ownedIds(){return owned?[...owned]:EQUIPMENT.map(item=>item.id);},get loadout(){return model.loadout;},get assembly(){return model.snapshot();},get opened(){return opened;},get heldItem(){return (selected??drag)?.id;},get holding(){return Boolean(selected||drag);},
   place(id,x,y,rotation=0){const result=model.place(id,x,y,rotation);if(result.ok)commit();else text(result.reason);return result;},
   remove(id){const changed=model.remove(id);if(changed)commit();return changed;},clear(){model.clear();selected=null;clearGhost();commit();},
   selectUltimate(id){if(fixedUltimate&&id!==fixedUltimate||!model.selectUltimate(id))return false;selected=null;clearGhost();commit();return true;},

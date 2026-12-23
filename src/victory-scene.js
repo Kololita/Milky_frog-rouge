@@ -55,7 +55,8 @@ export function createVictoryScene(scene,prompt,hud,onCoins=()=>{}){
   if(stage==='unopened'&&near(chest))return 'chest';
   return gates.nearest(position)??null;
  }
- return {root,ready:textures.ready(),nearest,portalClearance:1.15*PORTAL_SCALE,
+ return {root,ready:textures.ready(),nearest,
+  get guideTargets(){return stage==='claimed'?gates.visibleRoots:[chest];},portalClearance:1.15*PORTAL_SCALE,
   get showingExit(){return root.visible&&kind==='chest'&&stage==='claimed';},
   get focusPosition(){
    if(kind==='trophy')return trophy.position;

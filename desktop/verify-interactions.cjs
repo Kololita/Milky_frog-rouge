@@ -12,7 +12,7 @@ async function verifyInteractions(win){
  async function click(selector,index=0){const r=await hit(selector,index);assert(!r.disabled,selector+' disabled');await evalJS(`document.querySelectorAll(${JSON.stringify(selector)})[${index}].click()`);await wait(30);}
  async function select(selector,value){await hit(selector);await evalJS(`(()=>{let e=document.querySelector(${JSON.stringify(selector)});e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);}
  async function textButton(root,label){const index=await evalJS(`Array.from(document.querySelectorAll(${JSON.stringify(root+' button')})).findIndex(b=>b.textContent===${JSON.stringify(label)})`);assert(index>=0,label+' missing');await click(root+' button',index);}
- for(const id of ['home-new-game','home-practice','home-tutorial','home-arena','home-settings'])await hit('#'+id);checks.push('home menu buttons unobstructed');
+ for(const id of ['home-new-game','home-practice','home-local','home-arena','home-settings'])await hit('#'+id);checks.push('home menu buttons unobstructed');
  await click('#home-settings');await hit('[data-setting="camera"]');assert.equal(await evalJS("document.getElementById('developer-mode').open"),false);await click('#developer-mode > summary');await click('#developer-equipment-get');
  await hit('.developer-equipment-list section:last-child button');await hit('.developer-equipment-list section:first-child select');await click('#developer-equipment-dialog .settings-heading button');checks.push('developer inventory scroll, shape dropdown and return');
  await click('#settings-close');await click('#home-arena');await click('#home-samurai');

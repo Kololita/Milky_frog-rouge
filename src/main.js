@@ -27,8 +27,7 @@ import {ENCOUNTERS,SELECTABLE_ENCOUNTERS} from './encounters.js';
 import {RUN_EVENTS as jumpEvents} from './run-events.js';
 import {createRunStartUI} from './run-start.js';
 import {NODE_LABELS} from './run-map.js';
-import {createFirstJourney} from './first-journey.js';
-import {createTutorial,TUTORIAL_SECTIONS} from './tutorial.js';
+import {createRunGuide} from './run-guide.js';
 import {loadEnemyModels,ENEMY_MODEL_IDS} from './enemy-models.js';
 import {watchModelLoading} from './model-loading.js';
 import * as THREE from 'three';
@@ -60,7 +59,7 @@ import {createBackThrowClip} from './back-throw.js';
 import {moveActorMotion} from './actor-collision.js';
 import {createThrowGrip} from './throw-grip.js';
 import {randomHomeArt} from './home-art.js';
-import {createSettings} from './settings.js';
+import {createSettings,keyLabel} from './settings.js';
 import {createRestSite} from './rest-site.js';
 import {createRunUI} from './run-ui.js';
 import {createVictoryScene} from './victory-scene.js';
@@ -425,7 +424,7 @@ createDeveloperSettings(document,window,{onApply(){
 }});
 function showHome(){
   if(coop?.active)return;
-  firstJourney?.stop();tutorial?.stop();
+  guide.detach();
   if(!homeScreen)return;
   closeStage();runGame?.abandon();restSite.close();document.getElementById('app').classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
@@ -437,13 +436,13 @@ function showHome(){
   orbit.yaw=Math.PI;orbit.distance=5.5;updateCamera();
   document.getElementById('home-practice').focus();
 }
-function enterArena(mode='practice',{run=false,floor=0,lesson=false}={}){
+function enterArena(mode='practice',{run=false,floor=0}={}){
   if(!loaded)return;
   closeStage();if(!run)runGame?.abandon();restSite.close();document.getElementById?.('app')?.classList.remove('on-map','on-rest');
   cameraOcclusion.clear();combatCamera.reset();
   const mapRun=run?runGame?.run:null;
   const modifiers=mapRun?.playerModifiers??{runHealthBonus:0,runHealthScale:1,runPoseBonus:0,runPotionCapacityDelta:0};
-  settings.close();battle.reset(mode,{floor,ascension:lesson?0:coop?.active?coop.rank:settings.values.ascension,...modifiers,runGold:mapRun?.gold??0,profession:lesson?'earth':mapRun?.startingUltimate??(coop?.arena?equipmentMenu.loadout.ultimate:null),runTalents:mapRun?.talents??null});
+  settings.close();battle.reset(mode,{floor,ascension:coop?.active?coop.rank:settings.values.ascension,...modifiers,runGold:mapRun?.gold??0,profession:mapRun?.startingUltimate??(coop?.arena?equipmentMenu.loadout.ultimate:null),runTalents:mapRun?.talents??null});
   if(mapRun)for(const enemy of battle.enemies)enemy.seed=deriveSeed(mapRun.seedFor('enemy-ai'),enemy.id);
   blinkRandom=mapRun?seededRandom(mapRun.seedFor('blink')):Math.random;
   blinkCountdown=nextBlinkDelay(blinkRandom);
@@ -459,44 +458,6 @@ function enterSurge(run=false){
   }
 }
 practiceButton?.addEventListener('click',()=>{equipmentMenu.sandbox();enterArena();});
-const tutorialDirectory=document.getElementById('tutorial-directory');
-const tutorialState=()=>({activeLaugh:Boolean(battle.breakLaugh?.active),x:player.position.x,z:player.position.z,yaw:orbit.yaw,speed:velocity,sprint:currentMovement().sprint,locked:Boolean(targetLock.target),jumpName:activeJump?.name,dodgeName:activeDodge?.name,equipment:equipmentMenu.opened,skillEquipped:equipmentMenu.loadout.skill,ultimate:equipmentMenu.loadout.ultimate,assemblyActions:{...equipmentMenu.interactionCounts},holding:equipmentMenu.holding,now:performance.now()/1000,placements:equipmentMenu.assembly.boards[equipmentMenu.assembly.ultimate]?.placements??[]});
-function prepareTutorialBoard(id){
-  for(let level=0;level<3;level++)equipmentMenu.upgrade(id);
-}
-function prepareTutorialMove(id){
-  equipmentMenu.startRun();returnToOrigin();
-  battle.enemy.x=0;battle.enemy.z=id==='BackThrow'?1:id==='CounterWave'?4:2;
-  battle.enemy.heading=id==='BackThrow'?0:Math.PI;
-  if(id==='DodgeBackflip'||id==='DodgeSide')characterState.begin('TutorialDirection');
-}
-const tutorial=createTutorial(document,{
-  ascension:()=>battle.ascension,
-  bindings:()=>xbox?.bindings(settings.values.bindings)??settings.values.bindings,
-  prepareAssembly:()=>{equipmentMenu.startRun();prepareTutorialBoard('rage');equipmentMenu.grant('armor-light');equipmentMenu.grant('fist-guard',{shapeId:'blue-double-hinge'});equipmentMenu.grant('charm-thread');equipmentMenu.grant('fistwind');prepareTutorialBoard('fistwind');for(const id of ['longarm','drain','shield','focus'])equipmentMenu.grant(id);equipmentMenu.open();},
-  closeAssembly:()=>equipmentMenu.close(),prepareSkill:()=>{
-    restoreStanding({clearKeys:true});battle.clearBattleEffects();battle.player.health=battle.maxHealth;battle.player.energy=100;
-    if(!equipmentMenu.loadout.skill){equipmentMenu.clear();equipmentMenu.grant('longarm');equipmentMenu.place('longarm',1,1);}
-  },prepareMove:prepareTutorialMove,
-  exit:()=>{equipmentMenu.close();battle.clearBattleEffects();showHome();tutorialDirectory?.showModal();}
-});
-const firstJourney=createFirstJourney(document,{
-  battle,gear:equipmentMenu,bindings:()=>xbox?.bindings(settings.values.bindings)??settings.values.bindings,
-  pad:()=>xbox?.active,home:showHome,rest:openRestSite,stopLaugh:exitActiveLaugh,
-  sound:()=>gameAudio.sound('loot',.64),
-  enter:gold=>{enterArena('practice',{lesson:true});battle.runGold=gold;},
-  release:clearInput,
-  stand(lock){
-    clearInput();restoreStanding({clearKeys:true});
-    player.position.set(0,0,0);player.rotation.y=heading=0;
-    targetLock.clear();if(lock)targetLock.toggle(battle.enemy);
-    orbit.yaw=0;combatCamera.reset();updateCamera();
-  }
-});
-document.getElementById('journey-start')?.addEventListener('click',()=>{tutorialDirectory.close();firstJourney.start();});
-document.getElementById('home-tutorial')?.addEventListener('click',()=>tutorialDirectory?.showModal());
-document.getElementById('tutorial-directory-close')?.addEventListener('click',()=>tutorialDirectory?.close());
-for(const section of TUTORIAL_SECTIONS)document.getElementById(`tutorial-${section.id}`)?.addEventListener('click',()=>{tutorialDirectory.close();equipmentMenu.startRun();enterArena();tutorial.start(tutorialState(),section.id);});
 const arenaMenu=createArenaMenu(document,{select:mode=>{
   equipmentMenu.sandbox({maxLevel:true});
   battle.reset('practice',{ascension:settings.values.ascension,floor:0});
@@ -510,6 +471,38 @@ const eventReforge=createEquipmentReforge(document,()=>equipmentMenu);
 const runSave=createRunSaveStore({
   getItem:key=>(window.naiwaSettings??window.localStorage).getItem(key),
   setItem:(key,value)=>(window.naiwaSettings??window.localStorage).setItem(key,value),
+});
+const guide=createRunGuide({
+  battle,gear:equipmentMenu,settings,storage:window.naiwaSettings??window.localStorage,
+  run:()=>runGame?.run,readSave:()=>runSave.read(),writeSave:save=>runSave.save(save),save:()=>runGame?.save(),
+  paired:()=>Boolean(coop?.active||coop?.inRoom||window.couchSeat),release:clearInput,
+  bindings:()=>xbox?.bindings(settings.values.bindings)??settings.values.bindings,pad:()=>xbox?.active,
+  state(){
+    const input=currentMovement();
+    const onGround=!activeJump&&!activeDodge&&!activeAirAttack&&!battle.drinking&&!battle.backThrow&&!battle.breakLaugh&&!battle.absorption&&!battle.earthRoll&&!battle.earthExit&&!battle.counterCharge;
+    return {x:player.position.x,z:player.position.z,moving:input.move,sprint:input.sprint,
+     jump:!!activeJump,roll:!!activeDodge,locked:!!targetLock.target,
+     free:onGround&&(!activeGesture||activeGesture.name==='Block'),
+     guardable:onGround&&activeGesture?.name!=='Hit'&&!battle.electricChain};
+  },
+  guard(origin){
+    restoreStanding({preserveCounter:true});
+    heading=Math.atan2(origin.x-player.position.x,origin.z-player.position.z);player.rotation.y=heading;
+    blockButtonHeld=true;beginBlock();
+    return {...battlePose(),guarding:true,guardElapsed:0};
+  },
+  project(chest){
+    const size=chest?1.85:3.6;
+    return victoryScene.guideTargets.flatMap(o=>{
+      const p=o.getWorldPosition(new THREE.Vector3());p.y+=chest ? .57 : 1.52;
+      const distance=-p.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      if(distance<.2)return [];
+      p.project(camera);
+      const h=Math.min(innerHeight*.7,size*innerHeight*camera.projectionMatrix.elements[5]/(2*distance));
+      const w=h*(chest?1.08:.72);
+      return [{left:(p.x+1)*innerWidth/2-w/2,top:(1-p.y)*innerHeight/2-h/2,width:w,height:h,round:true}];
+    });
+  }
 });
 function reportSaveError(){window.alert('无法保存远征进度，请检查本地存储是否可用。');}
 coop=createCoop({
@@ -564,8 +557,9 @@ runGame=createRunUI(document,{
    if(effect.upgraded?.length)effect.upgradeNames=Object.fromEntries(equipmentMenu.hingeItems().map(({item})=>[item.id,item.name]));
    battleHUD.update(battle);
   },
-  onNew(save,progress){
-   const assembly=save?.assembly??progress.startingAssembly;
+  onNew(save,progress,guided=false){
+   const preset=guide.start(progress,!save,guided);
+   const assembly=save?.assembly??preset??progress.startingAssembly;
    equipmentMenu.startRun({...assembly,rolls:{...progress.equipmentRolls,...assembly?.rolls}},progress.inventory,{fixedUltimate:progress.startingUltimate});
    battle.reset('practice',{floor:0,...progress.playerModifiers,runGold:progress.gold,profession:progress.startingUltimate,ascension:progress.ascension,runTalents:progress.talents});
    battle.flaskRefillClaims=new Set(save?.player.flaskRefillClaims??battle.flaskEquipmentIds);
@@ -581,6 +575,7 @@ runGame=createRunUI(document,{
   stage:showStage,
   onMap(){closeStage();restSite.close();document.getElementById('app').classList.remove('on-home');document.getElementById('app').classList.remove('on-rest');clearCombatEffects();targetLock.clear();inPractice=false;if(homeScreen)homeScreen.hidden=true;document.getElementById('app').classList.add('on-map');},
   prepare(node,start,cancel){
+   if(guide.prepare(node)){start();return;}
    const open=()=>equipmentMenu.open({beforeBattle:true,onStart:()=>coop?.active?coop.prepare(node,start):start(),onCancel:coop?.active?()=>queueMicrotask(()=>{if(coop?.active)open();}):cancel});
    open();
   },
@@ -593,6 +588,7 @@ runGame=createRunUI(document,{
    battle.startTalentEncounter();
    if(opening.openingDamage)battle.applyPlayerStatus(opening.openingDamage);
    if(opening.enemyHealthFactor!==1)for(const enemy of battle.enemies)enemy.health=enemy.maxHealth=Math.round(enemy.maxHealth*opening.enemyHealthFactor*100)/100;
+   guide.enter(node);
    coop?.fight(node,player);
   },
   showAftermath(node,state,resumed){
@@ -651,7 +647,7 @@ for(const [type,label] of Object.entries(NODE_LABELS)){
  }
  jumpSelect.append(group);
 }
-document.getElementById('developer-jump-go').addEventListener('click',()=>{if(!loaded)return;settings.close();equipmentMenu.close({starting:true});firstJourney.stop();tutorial.stop();restSite.close();clearInput();runGame.jump(jumpEntries[Number(jumpSelect.value)]);});
+document.getElementById('developer-jump-go').addEventListener('click',()=>{if(!loaded)return;settings.close();equipmentMenu.close({starting:true});guide.detach();restSite.close();clearInput();runGame.jump(jumpEntries[Number(jumpSelect.value)]);});
 
 const homeNewGame=document.getElementById('home-new-game'),homeContinue=document.getElementById('home-continue-game');
 const newGameDialog=document.getElementById('new-game-dialog'),discardGameDialog=document.getElementById('discard-game-dialog');
@@ -672,17 +668,19 @@ const runStart=createRunStartUI(document,{
   },
   start(seed,setup){
     if(!loaded||(!coop?.active&&runSave.read())){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
-    const begin=()=>runGame.start(seed,{...setup,lootSeat:coop?.side??0,ascension:coop?.active?coop.rank:settings.values.ascension});
+    const guided=guide.next;
+    const begin=()=>runGame.start(seed,{...setup,lootSeat:coop?.side??0,guided,ascension:coop?.active?coop.rank:guided?0:settings.values.ascension});
     if(coop?.active)coop.meet('boon','正在领取共同选择的赠礼',begin);
     else begin();
   },
   inRoom:()=>coop?.inRoom,
-  back:seed=>openRunStart(seed),
+  back:seed=>{if(guide.next){homeScreen.hidden=false;newGameDialog.showModal();}else openRunStart(seed);},
 });
 function openRunStart(seed){
   if(!runStart)return;
   newGameDialog.close();
   homeScreen.hidden=true;
+  if(guide.next){runStart.open(seed);return;}
   ranks.chooseForRun(()=>runStart.open(seed),()=>{
     homeScreen.hidden=false;
     if(runSave.read()){updateHomeRunButtons();homeContinue.focus();return;}
@@ -742,7 +740,7 @@ customGameForm?.addEventListener('submit',event=>{
   customGameDialog.close();openRunStart(seed);
 });
 
-document.getElementById?.('potion-use')?.addEventListener('click',()=>{if(inPractice&&firstJourney.allows('KeyH')&&!runGame?.run?.aftermath&&!settings.opened&&!equipmentMenu.opened)battle.usePotion();});
+document.getElementById?.('potion-use')?.addEventListener('click',()=>{if(inPractice&&!guide.frozen&&!runGame?.run?.aftermath&&!settings.opened&&!equipmentMenu.opened)battle.usePotion();});
 
 // A pre-battle loadout is mandatory in co-op. Esc still needs a way to
 // reach the settings menu after the current drag/selection is dismissed.
@@ -756,11 +754,12 @@ openHomeSettings?.addEventListener('click',()=>settings.open());
 document.getElementById('settings-dialog')?.addEventListener('toggle',event=>{
   if(event.newState==='open'&&saveAndExit){
     saveAndExit.hidden=!coop?.inRoom&&!homeScreen.hidden;
-    saveAndExit.textContent=firstJourney.active?'退出教学':coop?.inRoom?(coop.active&&!coop.arena&&runGame.run?'保存并退出联机':'退出联机'):'保存并退出';
+    guide.refreshSettings();
+    saveAndExit.textContent=coop?.inRoom?(coop.active&&!coop.arena&&runGame.run?'保存并退出联机':'退出联机'):'保存并退出';
   }
 });
 document.getElementById?.('return-home')?.addEventListener('click',()=>{
-  if(!firstJourney.active&&!runGame.save()){reportSaveError();return;}
+  if(!runGame.save()){reportSaveError();return;}
   settings.close();if(coop?.inRoom)coop.close();else showHome();
 });
 window.addEventListener('pagehide',()=>runGame.save());
@@ -883,7 +882,7 @@ function dispatchBinding(event,down,physical) {
     return;
   }
   if(settings.opened||equipmentMenu.opened||!inPractice)return;
-  if(physical==='KeyE'&&down){
+  if(physical==='KeyE'&&down&&!guide.frozen){
     const mirror=nearestMirror(battle.enemy,player.position);
     if(mirror){
       if(!event.repeat){
@@ -904,7 +903,8 @@ function dispatchBinding(event,down,physical) {
       event.preventDefault();clearInput();runGame.viewMap();return;
     }
     if(modal)return;
-    if(physical==='KeyE'){
+    const interact=guide.active&&!event.pad?settings.resolve(physical)==='Laugh':physical==='KeyE';
+    if(interact){
       event.preventDefault();
       if(down&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey){
         const target=victoryScene.nearest(player.position);
@@ -919,7 +919,7 @@ function dispatchBinding(event,down,physical) {
   }
   const code=event.pad?event.action:settings.resolve(physical);
   if(!code)return;
-  if(firstJourney.active&&(firstJourney.modal||down&&!firstJourney.allows(code)))return;
+  if(guide.consume(code,down,event.repeat)){event.preventDefault();return;}
   if(code==='Mouse0'){
     if(down)attackInputsHeld.add(physical);
     else attackInputsHeld.delete(physical);
@@ -1489,7 +1489,7 @@ function applyBackThrowPose(sample){
   player.updateMatrixWorld(true);throwGrip?.apply(battle.backThrow);
 }
 function currentMovement(now=performance.now()){
-  const input=movementInput(keys,camera.getWorldDirection(movementForward),firstJourney.canWalk?xbox?.move:null);
+  const input=movementInput(keys,camera.getWorldDirection(movementForward),xbox?.move);
   const timing=shiftTap.sprintTiming(now,keys,canWalkForSprint()&&!battle.drinking);
   input.sprintRamp=timing?.ramp;
   input.sprint=activeJump ? input.sprint&&activeJump.name==='JumpRun' : timing?.sprint??false;
@@ -1984,13 +1984,11 @@ async function loadPlayer() {
     loaded = true;
     coop?.ready();
     document.getElementById('startup-loading')?.remove();if(homeScreen)homeScreen.hidden=false;
-    const tutorialButton=document.getElementById("home-tutorial");if(tutorialButton)tutorialButton.disabled=false;
     if(practiceButton){practiceButton.disabled=false;practiceButton.textContent='练习场';}
     updateHomeRunButtons();
     arenaMenu.setReady();document.getElementById('developer-jump-go').disabled=false;document.getElementById('developer-equipment-get').disabled=false;
     if(!inPractice){orbit.yaw=Math.PI;updateCamera();}
-    if(new URLSearchParams(location.search).get('tutorial')==='1'&&!coop?.active&&!coop?.inRoom)firstJourney.start();
-    else if(new URLSearchParams(location.search).get('arena')==='surge'&&!coop?.active)arenaMenu.entries.find(x=>x.id==='surge')?.button.click();
+    if(new URLSearchParams(location.search).get('arena')==='surge'&&!coop?.active)arenaMenu.entries.find(x=>x.id==='surge')?.button.click();
     mixer.addEventListener('finished', event => {
       if (event.action === actions.Blink) {
         return;
@@ -2072,10 +2070,7 @@ xbox=createXbox({
     if(coop?.active&&!coop.fighting&&!bound.has(14)&&taps.includes(14)&&(typeof screen==='string'||screen.id==='duo-card')){
       coop.toggleCard();return true;
     }
-    if(!tutorial.active||!taps.length||screen!=='fight'&&screen.id!=='equipment-dialog')return false;
-    const code=tutorial.done&&taps.includes(0)?'Enter':!bound.has(15)&&taps.includes(15)&&screen==='fight'?'KeyN':!bound.has(14)&&taps.includes(14)&&screen==='fight'?'KeyP':null;
-    if(!code)return false;
-    document.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true,cancelable:true}));return true;
+    return false;
   },
   send(key,down,consumed){
     const interact=key==='Laugh';
@@ -2083,6 +2078,7 @@ xbox=createXbox({
     dispatchBinding({pad:true,action,consumed,repeat:false,preventDefault(){}},down,interact?'KeyE':key==='KeyM'?key:'Xbox'+key);
   },
   look(stick,dt,invert,time){
+    if(guide.frozen)return;
     if(Math.abs(stick.x)<.3)padFlickReady=true;
     if(!stick.r)return;
     exitActiveLaugh();
@@ -2100,7 +2096,7 @@ xbox=createXbox({
   }
 });
 renderer.setAnimationLoop(time => {
-  if(loaded){const wasPad=xbox.active;xbox.poll(time);if(!wasPad&&xbox.active)gameAudio.unlock();tutorial.setPad(xbox.active);}
+  if(loaded){const wasPad=xbox.active;xbox.poll(time);if(!wasPad&&xbox.active)gameAudio.unlock();}
   profile?.raf(time);
   if(loaded)coop?.tick(time);
   if(loaded)gameAudio.frame(battle,inPractice,runGame?.run,journey?.state?.type,settings.opened,equipmentMenu.opened);
@@ -2114,11 +2110,10 @@ renderer.setAnimationLoop(time => {
       document.exitPointerLock?.();
     }
   }
-  if(equipmentMenu.opened&&firstJourney.active)firstJourney.boardHint();
-  if(equipmentMenu.opened&&tutorial.active)tutorial.update(tutorialState(),[],battle);
+  const guidePaused=guide.tick(time);
   // When just one player opens settings, the combat clock still advances.
   if(coop?.paused&&coop.fighting)resumeMenuTimers(Math.max(0,(time-previousTime)/1000));
-  if(firstJourney.modal||coop?.paused||settings.opened&&!coop?.fighting||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
+  if(guidePaused||coop?.paused||settings.opened&&!coop?.fighting||equipmentMenu.opened){journey?.pause();previousTime=time;nextFrameAt=time;return;}
   if(journey?.state){
     const step=document.hidden||document.querySelector('dialog[open]')?0:Math.max(0,(time-previousTime)/1000);
     previousTime=nextFrameAt=time;
@@ -2145,7 +2140,7 @@ renderer.setAnimationLoop(time => {
   else if(loaded&&!document.hidden&&arenaPixels.sample(battle.mode,time,quality,window.innerHeight*Math.min(window.devicePixelRatio||1,2))){
     resize(quality);
   }
-  const dt = Math.min(Math.max((time - previousTime) / 1000, 0), 0.05);
+  const dt = Math.min(Math.max((time - previousTime) / 1000, 0), 0.05)*guide.scale;
   previousTime = time;
   profile?.begin(time);
   const combatStart = profile && performance.now();
@@ -2245,8 +2240,7 @@ renderer.setAnimationLoop(time => {
     }
     battleEvents=updateBattle(dt);
     if(battle.counterChargeAutoRelease)releaseCounterCharge();
-    if(firstJourney.active)firstJourney.update(tutorialState(),battleEvents);
-    else tutorial.update(tutorialState(),battleEvents,battle);
+    guide.observe(battleEvents);
     playerEffects.applyPose(battle,dt,battleEvents,activeGesture?.name==='Block');
     modelPivot.visible=!battle.earthRoll;
     battleFrameTime=undefined;
@@ -2276,7 +2270,7 @@ renderer.setAnimationLoop(time => {
 
   const waterStart = profile && performance.now();
   profile?.beginPass('gpuWaterMs');
-  const interact=xbox.active?xbox.bindings(settings.values.bindings).Laugh:'E';
+  const interact=xbox.active?xbox.bindings(settings.values.bindings).Laugh:guide.active?keyLabel(settings.values.bindings.Laugh):'E';
   const mirrorText='按 '+interact+' 旋转镜子';
   if(mirrorPrompt.textContent!==mirrorText)mirrorPrompt.textContent=mirrorText;
   const victoryKey=document.querySelector('#victory-interaction kbd');

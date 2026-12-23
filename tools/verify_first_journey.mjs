@@ -1,62 +1,120 @@
-// Launch the current Vite server first. Read the simulation clock for timing,
-// but drive the whole lesson through UI actions in a fresh browser profile.
-import assert from 'node:assert/strict';
+// Start Vite first. A fresh browser profile isolates tutorial completion and game saves.
+// Skip only the walk across boon/route rooms and inject rare edge cases explicitly.
 import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
 import config from '../vite.config.js';
-
-const browser=await chromium.launch({channel:'msedge',headless:true,args:['--no-proxy-server']});
-const page=await browser.newPage({viewport:{width:1200,height:790}});
+const browser=await chromium.launch({channel:'msedge',headless:true,args:['--no-proxy-server','--disable-background-timer-throttling']});
+const page=await browser.newPage({viewport:{width:1280,height:760},reducedMotion:'reduce'});
 const errors=[];
-page.on('pageerror',e=>errors.push(e.message));
-page.setDefaultTimeout(18000);
+page.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,360));});
+page.setDefaultTimeout(24000);
+const read=fn=>page.evaluate(fn),wait=ms=>page.waitForTimeout(ms);
+const click=s=>page.click(s),key=k=>page.keyboard.press(k,{delay:85});
+const cue=id=>page.waitForFunction(id=>document.querySelector('#run-guide:not([hidden])')?.dataset.hint===id,id);
+const shot=id=>page.screenshot({path:'output/guide-'+id+'.jpg',quality:78});
+const hit=(button='left')=>page.mouse.click(650,408,{button,delay:84});
+const pause=async()=>{await key('Escape');await page.waitForSelector('#settings-dialog[open]');};
+const times=()=>read(()=>{const {b}=testRun;return [b.time,b.enemyTime,b.enemy.elapsed,b.player.counterUntil,b.player.health];});
+async function start(){
+ await click('#home-new-game');await click('#home-random-game');
+ await page.locator('#run-class-roster button').first().click();
+ await click('#run-class-detail-confirm');await click('#wardrobe-save');
+ await page.waitForFunction(()=>testRun.stage?.type==='boon');
+ await read(()=>testRun.stage.choose(testRun.stage.options[0]));
+ await page.waitForFunction(()=>testRun.stage?.type==='exit');
+ await read(()=>testRun.stage.go(testRun.stage.nodes[0]));
+ await cue('health');
+ assert.deepEqual(await read(()=>[testRun.run.ascension,testRun.b.loadout.skill,testRun.b.mode]),[0,'shield','raider']);
+}
+const defeat=()=>read(()=>{const {b,player}=testRun;for(const enemy of b.enemies)b.damageEnemy(enemy,1e5,{origin:player.position,impactLevel:0,label:'test'});});
 try{
+ await page.addInitScript(()=>{
+  const pad=window.testPad={id:'Xbox',mapping:'standard',connected:true,index:0,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+  Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});
+ });
  await page.route('**/src/main.js*',async route=>{
   const response=await route.fetch();
   await route.fulfill({response,body:await response.text()+
-   '\nwindow.readLesson=()=>({step:firstJourney.step,enemy:battle.enemy,z:player.position.z});'});
+   '\nwindow.testRun={b:battle,guide,player,gear:equipmentMenu,settings,game:runGame,get run(){return runGame.run},get stage(){return journey?.state},get loaded(){return loaded},victoryScene,runSave};'});
  });
- await page.goto('http://127.0.0.1:'+config.server.port+'/?tutorial=1',{waitUntil:'domcontentloaded'});
- const step=id=>page.waitForFunction(id=>window.readLesson?.().step===id,id);
- const key=k=>page.keyboard.press(k,{delay:65});
- const hit=()=>page.mouse.click(590,420,{delay:60});
- const cue=lead=>page.waitForFunction(t=>{
-  const e=readLesson().enemy;return e.state==='windup'&&e.hitAt-e.elapsed<t;
- },lead);
- const win=async()=>{
-  for(let n=0;n<36;n++){
-   if(!await page.evaluate(()=>['free','finish'].includes(readLesson().step)))break;
-   await hit();await page.waitForTimeout(340);
-  }
-  await step('reward');await page.click('#lesson-page button');
- };
- await page.waitForSelector('#lesson-tip[data-lesson=lock]',{timeout:150000});
- await hit();await step('lock');
- await key('q');await step('punch');await hit();
- await step('guard');
- await page.waitForFunction(()=>document.querySelector('#lesson-tip').textContent.includes('再试一次'));
- await cue(.45);await page.mouse.down({button:'right'});await step('absorb');
- await page.mouse.up({button:'right'});await key('1');await step('skill');await key('2');
- await step('wave');await hit();await step('roll');await cue(.23);
- await page.keyboard.down('a');await key('Shift');await page.keyboard.up('a');
- await step('drain');await step('broken');await step('laugh');await key('e');
- await step('drink');await key('r');await step('free');await win();await step('route');
- assert.equal(await page.locator('.lesson-node:enabled').count(),1);
- await page.click('.lesson-node.n1');await step('event');await page.click('#lesson-page button');
- await page.click('.lesson-node.n2');await step('camp');
- assert.ok(await page.isDisabled('#rest-leave'));
- await page.click('#rest-options button:enabled');await page.click('#rest-options button:enabled');
- await page.click('#assembly-upgrade-list button:enabled');await page.click('#rest-options button:enabled');
- await page.click('#hinge-workshop button:has-text("长臂")');await page.click('#hinge-workshop button:has-text("确认")');
- await page.click('#rest-leave');await page.click('.lesson-node.n3');await step('board');
- assert.ok(await page.isDisabled('#equipment-start'));
- await page.click('#equipment-add');await page.click('.equipment-choice:has-text("轻型护甲")');
- await page.click('#assembly-board [data-x="2"][data-y="4"]');await page.click('#equipment-start');
- await step('ultimate');await key('3');await step('rock');
- await page.keyboard.down('w');await page.waitForTimeout(1100);await page.keyboard.up('w');
- await step('jump');await cue(.48);await key('Space');await step('grab');await hit();
- await step('run');await page.keyboard.down('w');await page.keyboard.down('Shift');
- await page.waitForFunction(()=>readLesson().z>3.68);await hit();await page.waitForTimeout(360);
- await page.keyboard.up('Shift');await page.keyboard.up('w');await step('finish');
- await win();await page.click('#lesson-page button');await page.waitForSelector('#home-screen:visible');
- assert.deepEqual(errors,[]);console.log('First journey OK: retry, fights, rewards, fork, event, camp, assembly and home');
+ await page.goto('http://127.0.0.1:'+config.server.port+'/',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.testRun?.loaded,null,{timeout:155000});
+ console.log('Loaded');
+ await start();await wait(330);await shot('bars');
+ await cue('pose');await cue('energy');await cue('walk');
+ await page.keyboard.down('w');await cue('jump');await page.keyboard.up('w');
+ await key('Space');await cue('run');await page.keyboard.down('w');await page.keyboard.down('Shift');
+ await cue('roll');await page.keyboard.up('Shift');await page.keyboard.up('w');await wait(340);await key('Shift');
+ await cue('lock');await key('q');await cue('attack');await hit();await cue('guard');
+ const before=await times();
+ await key('r');await key('Space');await hit();await wait(260);await shot('parry');
+ assert.deepEqual(await times(),before);
+ await pause();await wait(240);assert.deepEqual(await times(),before);await key('Escape');await cue('guard');
+ await read(()=>{testPad.axes[0]=.75;});
+ await page.waitForFunction(()=>document.querySelector('#run-guide kbd')?.textContent==='LB');
+ await read(()=>{testPad.axes[0]=0;Object.assign(testPad.buttons[4],{pressed:true,value:1});});
+ await page.waitForFunction(()=>testRun.run.guide.done.guard);
+ await read(()=>Object.assign(testPad.buttons[4],{pressed:false,value:0}));
+ await cue('absorb');const paused=await times();await wait(500);assert.deepEqual(await times(),paused);
+ assert(paused[0]-before[0]>.12);
+ await key('1');await cue('skill');await key('2');await page.waitForFunction(()=>testRun.run.guide.done.skill);
+ assert(await read(()=>testRun.b.player.shield>0));
+ console.log('Movement, parry, frozen inputs, controller switch, gold and skill passed');
+ // Earn a second charge on the next actual punch; an injected charge mid-swing
+ // could be lost to the incoming hit before the palm can release.
+ await page.waitForFunction(()=>{const e=testRun.b.enemy;return e.state==='windup'&&!e.hitResolved&&e.hitAt-e.elapsed<.29&&e.hitAt-e.elapsed>.14;});
+ await page.mouse.down({button:'right'});
+ await page.waitForFunction(()=>testRun.b.player.counterReady);
+ await page.mouse.up({button:'right'});
+ await cue('wave');await hit();await page.waitForFunction(()=>testRun.run.guide.done.wave);
+ await defeat();await cue('chest');await wait(350);await shot('chest');
+ await page.keyboard.down('w');await page.waitForFunction(()=>testRun.victoryScene.nearest(testRun.player.position)==='chest');await page.keyboard.up('w');
+ await key('e');await page.waitForSelector('#loot-dialog[open]');await page.locator('#loot-choices button').first().click();await click('#loot-confirm');
+ await cue('gates');await wait(860);await shot('gates');
+ await read(()=>testRun.game.leaveAftermath(testRun.run.available()[0]));
+ await cue('boardIntro');await cue('boardSkill');await cue('remove');await wait(260);await shot('board');
+ await page.dragAndDrop('[data-item-id="guide-scrap"] .assembly-tile','#equipment-recycle');
+ await cue('add');await click('#equipment-add');await click('#equipment-list [data-item-id="charm-thread"]');
+ await cue('place');
+ const {x,y}=await read(()=>testRun.run.guide.socket);
+ await click('.assembly-cell[data-x="'+x+'"][data-y="'+y+'"]');
+ await page.waitForFunction(()=>testRun.run.guide.done.board);await click('#equipment-start');
+ assert(await read(()=>testRun.gear.loadout.installed.includes('charm-thread')&&!testRun.run.inventory.includes('guide-scrap')));
+ await pause();await click('#return-home');
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.testRun?.loaded,null,{timeout:155000});
+ assert(!await read(()=>testRun.guide.next),'A reload reset the first-run marker');
+ await click('#home-continue-game');await click('#equipment-start');
+ assert(await read(()=>testRun.run.guide.done.board&&testRun.run.guide.done.guard));
+ console.log('Wave, chest, route, board, save/resume passed');
+ await read(()=>{const {b}=testRun;b.player.health=.4*b.maxHealth;b.player.energy=100;b.enemy.z=7;});
+ await cue('potion');assert.equal(await page.locator('#run-guide:not([hidden])').count(),1);
+ await key('r');await page.waitForFunction(()=>testRun.run.guide.done.potion);
+ // Exercise the break animation and the later warning separately.
+ await read(()=>{const {b}=testRun;b.enemy.z=10;b.player.energy=0;b.beginBreakLaugh();});
+ await cue('broken');const breakTime=await times();await wait(430);assert((await times())[0]>breakTime[0]);
+ await page.waitForFunction(()=>!testRun.b.breakLaugh);
+ await read(()=>{const {b}=testRun;b.enemy.z=10;b.player.pose=b.maxPose*.15;b.player.nextPoseRegenAt=Infinity;});
+ await cue('laugh');await key('e');await page.waitForFunction(()=>testRun.run.guide.done.laugh);await key('w');
+ await pause();await click('#guide-skip');assert(!await read(()=>testRun.guide.active));
+ await click('#return-home');await click('#home-new-game');await click('#discard-game-confirm');
+ await click('#home-new-game');await click('#home-random-game');await page.waitForSelector('#rank-dialog[open]');
+ await click('#rank-close');await click('#new-game-cancel');
+ await read(()=>naiwaGuide.reset());await start();await cue('walk');
+ await key('q');await hit();await cue('guard');
+ assert(await read(()=>testRun.run.guide.done.lock&&!testRun.run.guide.done.walk));
+ await pause();await click('#return-home');await click('#home-continue-game');await cue('guard');
+ await pause();await page.locator('.binding-row').filter({hasText:'格挡'}).first().locator('button').click();
+ await key('g');await key('Escape');await cue('guard');
+ assert.equal(await page.locator('#run-guide kbd').textContent(),'G');
+ await key('g');await cue('absorb');
+ await pause();await click('#guide-skip');await key('Escape');
+ const stamp=await times();await wait(430);assert((await times())[0]>stamp[0]);
+ await read(()=>naiwaGuide.reset());await defeat();await cue('chest');
+ assert(await read(()=>!testRun.guide.frozen&&!testRun.run.guide.done.guard));
+ assert.deepEqual(errors,[]);
+ console.log('FIRST_JOURNEY_VERIFIED: concurrent hints, preference, early inputs, restart, skip and instant kill');
+}catch(e){
+ console.log(await read(()=>{const t=window.testRun;return [document.querySelector('dialog[open]')?.id,document.querySelector('#run-guide')?.dataset.hint,t?.run?.guide,t?.b.mode,t?.b.time,t?.b.player.health,t?.b.enemy.state,t?.stage?.type];}));
+ await shot('failure');throw e;
 }finally{await browser.close()}

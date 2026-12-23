@@ -30,6 +30,8 @@ for(const item of EQUIPMENT){if(item.slot!=='ultimate'){item.shape=defaultShapeF
 export function baseEquipmentId(id){return id.replace(/~[1-9]\d*$/,'');}
 export function equipmentDefinition(id){
  if(typeof id!=='string')return undefined;
+ // Only an explicitly granted tutorial inventory can own this. Keep it out of EQUIPMENT.
+ if(id==='guide-scrap')return {id,slot:'charm',rarity:'white',name:'教程专用垃圾',icon:'charm-thread',description:'没有属性',shape:['#'],droppable:false};
  const base=baseEquipmentId(id);
  const item=EQUIPMENT.find(entry=>entry.id===base);
  return base===id?item:item&&item.slot!=='skill'&&item.slot!=='ultimate'?{...item,id}:undefined;

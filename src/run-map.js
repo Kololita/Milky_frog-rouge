@@ -198,7 +198,8 @@ export class RunProgress{
   }
   if(boon?.reward){
    const random=seededRandom(deriveSeed(personalSeed(mapSeed,this.lootSeat),'starting-reward'));
-   this.lootChoices=rollLoot('monster',random,this.inventory,createLootProtection(),{...boon.reward,...this.lootOptions});
+   const owned=setup?.guided?[...this.inventory,'shield','armor-light']:this.inventory;
+   this.lootChoices=rollLoot('monster',random,owned,createLootProtection(),{...boon.reward,...this.lootOptions});
    this.lootRolls=Object.fromEntries(this.lootChoices.map(id=>[id,rollSeededEquipment(id,deriveSeed(personalSeed(mapSeed,this.lootSeat),`starting-shape:${id}`))]));
    if(this.lootChoices.length)this.status='startingReward';
   }
@@ -312,7 +313,7 @@ export class RunProgress{
   if(!node)return null;
   if(this.status==='shop')this.finishShop();
   if(!node.debugReplacement){
-   if(node.type==='monster')node.encounter=chooseFormation(node,this.ordinaryBattles,this.lastOrdinary);
+   if(node.type==='monster')node.encounter=this.guide?.enabled&&node.layer===0?'raider':chooseFormation(node,this.ordinaryBattles,this.lastOrdinary);
    if(node.type==='elite')this.assignElite(node);
   }
   this.selected=node;this.status='preparing';return node;

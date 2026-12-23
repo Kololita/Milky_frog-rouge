@@ -1,4 +1,4 @@
-import {createPadMenu} from './xbox-menu.js';
+import {createPadMenu,REMOVE_PIECE_BUTTON} from './xbox-menu.js';
 import './xbox.css';
 
 const names=['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS','↑','↓','←','→'];
@@ -51,7 +51,7 @@ export function createXbox({scene,send,reset,pause,look,equipment,lesson}){
  document.querySelector('#settings-close').before(opener);
  const save=()=>{try{if((window.naiwaSettings??localStorage).setItem(storageKey,JSON.stringify(prefs))===false)throw Error();}catch{status.textContent='手柄设置无法保存';}};
  function sync(){
-  reverse.clear();labels={KeyW:'左摇杆↑',KeyA:'左摇杆←',KeyS:'左摇杆↓',KeyD:'左摇杆→'};
+  reverse.clear();labels={RemovePiece:names[REMOVE_PIECE_BUTTON],KeyW:'左摇杆↑',KeyA:'左摇杆←',KeyS:'左摇杆↓',KeyD:'左摇杆→'};
   for(const [key,i] of Object.entries(prefs.buttons)){
    reverse.set(i,reverse.has(i)?null:key);labels[key]=(isChord(i)?'RT+':'')+names[primary(i)];
   }

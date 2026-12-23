@@ -1,3 +1,4 @@
+export const REMOVE_PIECE_BUTTON=6;
 const byId=id=>document.getElementById(id);
 const center=e=>{const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];};
 function back(root){
@@ -105,7 +106,7 @@ export function createPadMenu(equipment){
    }
   }
   if((hit(4)||hit(5))&&!map)select(all[(all.indexOf(focus)+(hit(5)?1:-1)+all.length)%all.length]);
-  if(!hit(0)&&!(board&&hit(6)))return;
+  if(!hit(0)&&!(board&&hit(REMOVE_PIECE_BUTTON)))return;
   if(focus.id==='duo-code'){byId('duo-join').click();return;}
   if(focus.id==='custom-game-seed'){focus.form.requestSubmit();return;}
   if(focus.matches('select')){
@@ -114,7 +115,7 @@ export function createPadMenu(equipment){
   }
   if(focus.matches('.assembly-cell')){
    const {x,y}=focus.dataset;
-   equipment.padActivate(+x,+y,hit(6));
+   equipment.padActivate(+x,+y,hit(REMOVE_PIECE_BUTTON));
    select(equipment.padCell(x,y));return;
   }
   focus.click();

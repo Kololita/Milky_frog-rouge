@@ -257,7 +257,9 @@ export function updateMonster(battle,dt,pose){
   if(distance>1e-5){const result=moveActorMotion(e,{x:e.x+(dx/distance*radial-dz/distance*side)*dt,z:e.z+(dz/distance*radial+dx/distance*side)*dt},[{...pose,radius:PLAYER_STATS.radius,health:1},...battle.enemies.filter(other=>other!==e)],e.radius);e.moving=Math.hypot(result.x-e.x,result.z-e.z)>1e-6;e.x=result.x;e.z=result.z;}
   e.state=radial?'chase':'circle';return;
  }
- const choice=e.plannedMove??selectMove(battle,distance);
+ const choice=battle.guide?.openingJab
+  ?(distance<=stats.stopDistance+MOB_RULES.approachTolerance?{index:0,priority:true}:null)
+  :e.plannedMove??selectMove(battle,distance);
  const spaced=choice?.combo?false:adjustSpacing(battle,pose,dt,spacingTarget);
  if(!choice){
   if(spaced){e.state=e.moving?(canChase?'chase':'circle'):'idle';return;}

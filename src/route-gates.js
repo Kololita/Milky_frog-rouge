@@ -67,6 +67,7 @@ export function createRouteGates(parent,textures=atlas()){
   return {root,model,icon,core};
  }
  return {
+  get visibleRoots(){return slots.filter(s=>s.root.visible).map(s=>s.root);},
   ready:textures.ready(),
   set(nodes,placement,guideId,duo=false){
    for(const slot of slots)slot.root.visible=false;

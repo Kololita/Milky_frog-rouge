@@ -21,6 +21,7 @@ async function main(){
     ['milk-heroes-settings','settings.json'],
     ['naiwa-xbox-v1','xbox-v1.json'],
     ['milk-heroes-run-v1','run-v1.json'],
+    ['naiwa-first-expedition-v1','first-expedition-v1.json'],
     ['milk-heroes-duo-v1','duo-v1.json'],
     ['milk-heroes-assembly-v2','assembly-v2.json'],
     ['milk-heroes-equipment-v1','equipment.json'],

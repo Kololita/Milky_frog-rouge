@@ -954,9 +954,6 @@ export class Battle {
     if(immune || !intersects) {
       this.emit('miss');return;
     }
-    this.stopElectricChain();
-    p.lastAttackAt=hitTime;p.nextPoseRegenAt=hitTime+POSE_STATS.regenDelay;
-    if((attack.impactLevel??1)>0)this.cancelCounterCharge();
     let guardElapsed=(pose.guardElapsed??Infinity)-impactLag,guardScale=pose.guardPerfectScale,guardHeading=pose.heading,guardToken=pose.guardToken;
     let guardActive=pose.guarding&&guardElapsed>=-1e-8;
     const previous=pose.previousGuard;
@@ -965,6 +962,11 @@ export class Battle {
     }
     const guarding=!attack.unblockable&&!this.breakLaugh&&guardActive && inAttackArea(pose,guardHeading,origin,Infinity,GUARD_STATS.halfAngle);
     const tier=guarding?guardTier(Math.max(0,guardElapsed),guardScale):null;
+    // Suspend only a real, intersecting strike. Misses and i-frames already returned.
+    if(tier?.name!=='perfect'&&this.guide?.deferStrike(attack,origin,damageType))return;
+    this.stopElectricChain();
+    p.lastAttackAt=hitTime;p.nextPoseRegenAt=hitTime+POSE_STATS.regenDelay;
+    if((attack.impactLevel??1)>0)this.cancelCounterCharge();
     const poseDamage=Math.max(0,Number(attack.poseDamage)||0);
     const poseCost=roundDamage(poseDamage*(tier?.poseMultiplier??POSE_STATS.unblockedMultiplier)*(1-.08*(this.passives?.poise??0))*(guarding?this.talent('guard'):1));
     const poseFloor=this.isRaging(hitTime)?1:0;
@@ -1088,6 +1090,7 @@ export class Battle {
     }
     this.surge?.tick(this,worldDt,pose);
     if(this.surge?.scene)return;
+    if(this.guide?.waitingForAttack)return;
     this.updateGroupAggro(this.coop&&!p.health?this.coop.peer??pose:pose);
     for(const enemy of this.enemies){
       if(paired?.target===enemy&&this.backThrow&&!this.backThrow.recoveryStarted)continue;
