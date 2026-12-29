@@ -33,7 +33,34 @@ const lockable=enemy=>enemy&&enemy.health>0&&!enemy.field;
 /** Camera-only lock with a dead zone and a latched, shortest-arc recenter. */
 export class TargetLock {
   constructor(){this.clear();}
-  clear(){this.target=null;this.correcting=false;}
+  clear(){this.target=null;this.correcting=false;this.cancelPress();}
+  cancelPress(){this.releaseAt=null;}
+  nearestOther(enemies,player){
+    let best=null,range=Infinity;
+    for(const e of enemies){
+      if(e===this.target||!lockable(e))continue;
+      const d=Math.hypot(e.x-player.x,e.z-player.z);
+      if(d<range){range=d;best=e;}
+    }
+    return best;
+  }
+  press(enemies,player,now){
+    if(this.releaseAt!==null)return;
+    if(!lockable(this.target))this.clear();
+    const next=this.nearestOther(enemies,player);
+    if(!this.target||!next)this.toggle(next);
+    else this.releaseAt=now+400;
+  }
+  checkHold(now){
+    if(this.releaseAt!==null&&now>=this.releaseAt)this.clear();
+  }
+  release(enemies,player,now){
+    this.checkHold(now);
+    if(this.releaseAt===null)return;
+    this.cancelPress();
+    const next=this.nearestOther(enemies,player);
+    if(next){this.target=next;this.correcting=true;}
+  }
   toggle(enemy) {
     if(this.target){this.clear();return false;}
     if(!lockable(enemy))return false;

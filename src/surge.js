@@ -3,6 +3,7 @@ import {Monster} from './monster.js';
 import {AttackMove} from './enemy-move.js';
 import {PLAYER_STATS} from './battle-values.js';
 import {TidalWater,WARNING} from './surge-water.js';
+const GROUND_WINDOW=.20;
 import {angle,dist,inside,offset,mix,clamp,TAU,PI,LANDING,FLIGHT,blastRadius,sample,aim,tunes,scaleFor,formFor,contour,dent,relax} from './surge-shape.js';
 
 const names=['','潮生 · 潜渊','潮生 · 双劫','潮生 · 归一'];
@@ -242,17 +243,18 @@ export class Surge{
    });
    for(const zone of this.water.hot){
      if(t-zone.t<WARNING)continue;
-     const hit=new AttackMove({element:'electric',delivery:'ranged',label:'水面放电',motionMultiplier:1.86,
+     const hit=new AttackMove({element:'electric',delivery:'ranged',label:'水面放电',poolId:zone.id,motionMultiplier:1.86,
        poseDamage:12,impactLevel:1,heightMin:0,heightMax:.51,reach:.3,halfAngle:PI});
      this.both(b,p,(v,who)=>{
-       if(zone.hits.has(who)||!this.water.pulse(v,zone,t))return;
+       if(!this.water.hot.includes(zone)||zone.hits.has(who)||!this.water.pulse(v,zone,t))return;
        // Clear the pulse on a successful jump too, so landing cannot retroactively hit.
        zone.hits.add(who);
        if((v.height??0)>.39)return;
+       if(who)zone.replyUntil=t+.25;
        this.contact(b,this.phase===2?b.enemies[1]:this.lead,v,who,hit,this.lead);
      });
      const actor=this.phase===2?b.enemies[1]:this.lead;
-     if(this.phase<2||actor.cores||actor.leap||actor.state==='windup'||actor.state==='dazed'||actor.state==='recover'||
+     if(t-zone.t<WARNING+GROUND_WINDOW||t<zone.replyUntil||this.phase<2||actor.cores||actor.leap||actor.state==='windup'||actor.state==='dazed'||actor.state==='recover'||
         (zone.source&&zone.source===actor.spentSerial)||!this.water.charged(actor,zone,t))continue;
      this.water.stamp('absorb',zone,0,t,0,zone.id);
      actor.cores=2;
@@ -291,11 +293,22 @@ export class Surge{
    e.lastKey=key;aim(e,p);this.until=0;
    b.emit('monsterMove',{motion:e.move.motion,label});
  }
+ ground(b,e,id,p,remote=false){
+   if(b.coop&&!b.coop.host){b.coop.notify('gelGround',e,{poolId:id});return;}
+   const zone=this.water.hot.find(z=>z.id===id);
+   if(!zone||remote&&!(this.clock<=zone.replyUntil))return;
+   this.water.stamp('ground',zone,0,this.clock,0,id);
+   this.fxAt(b,'parry',p,1.1);this.say('完美格挡 · 雷池消散',1);
+ }
  parry(b,e,serial,p){
    if(!e?.move||e.move.serial!==serial||e.move.unblockable||this.transition||!this.hp||
       !['windup','recover'].includes(e.state)||e.state==='recover'&&e.elapsed>.32)return;
    if(b.coop&&!b.coop.host){b.coop.notify('gelParry',e,{serial});return;}
    const k=e.move.key;
+   for(const z of this.water.hot){
+     if(z.source===serial||Math.abs(this.clock-z.t-WARNING)<=GROUND_WINDOW)
+       this.water.stamp('ground',z,0,this.clock,0,z.id);
+   }
    if(k==='seed')return;
    if(e.move.enhanced){e.cores=0;e.spentSerial=serial;this.fxAt(b,'break',e,1.85);}
    if(k==='burst')this.water.stamp('quench',e,0,this.clock,0,serial);
@@ -425,10 +438,13 @@ export class Surge{
    }
    if(m.enhanced){e.cores=Math.max(0,e.cores-1);e.spentSerial=m.serial;}
    e.state='recover';e.elapsed=e.height=0;e.hitResolved=true;this.active=null;
-   const pair=k!=='drop'&&this.phase===3&&!this.second&&random(this)<.5;
+   const heavy=k==='drop'||k==='burst'||m.enhanced;
+   const finisher=this.second;
+   const pair=!heavy&&this.phase===3&&!this.second&&random(this)<.5;
    this.second=pair;
    const rest=this.phase===1?m.recovery+.43:this.phase===2?m.recovery*.80:m.recovery*.73;
-   e.recovery=pair?.53:rest;
+   // Drinking takes 2s. Preserve the next tell and give a reaction margin.
+   e.recovery=pair?.53:this.phase>1&&(heavy||finisher)?Math.max(rest,this.phase===2?1.53:1.62):rest;
    this.next=this.clock+e.recovery+(this.phase===2?.30:0);
  }
  resolve(e,b,p,shape){
@@ -487,7 +503,7 @@ export class Surge{
  }
 }
 export const SURGE={id:'surge',kind:'boss',Actor:SurgeActor,createSurge:b=>new Surge(b),
- stats:{...Monster.defaults,visual:'surge',name:'潮生',health:1980,attackPower:6.35,permanentSuperArmor:true,
+ stats:{...Monster.defaults,visual:'surge',name:'潮生',health:2106,attackPower:6.35,permanentSuperArmor:true,
   spawn:{x:0,z:4.85,heading:PI},bodyHeight:2.05,bodyPlan:'nonhumanoid',backThrowable:false,respawn:Infinity,
   radius:1.03,noticeRange:35,speed:2.55,turnRate:3.2,windupTurnRate:3.8,
   resistances:{melee:10,ranged:7,normal:16,water:10,fire:10,electric:10}}};

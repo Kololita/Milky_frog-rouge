@@ -280,7 +280,8 @@ for(const fps of [30,60,120]){
   s.next=s.nextRain=s.nextHop=Infinity;
   s.water.stamp('water',e,2.6,0);s.water.stamp('arc',e,0,0);
   frames(b,Math.floor(.8*fps),p,fps);assert.equal(e.cores,0);
-  frames(b,Math.ceil(.15*fps),p,fps);assert.equal(e.cores,2);assert.equal(s.water.hot.length,0);
+  frames(b,Math.ceil(.15*fps),p,fps);assert.equal(e.cores,0);
+  frames(b,Math.ceil(.17*fps),p,fps);assert.equal(e.cores,2);assert.equal(s.water.hot.length,0);
   if(phase===2)assert.equal(b.enemy.cores,0);
   for(const [key,left] of [['cleave',1],[phase===3?'burst':'ram',1],['rail',0]]){
    const from={x:e.x,z:e.z},turn=s.turn;
@@ -340,6 +341,32 @@ for(const phase of [2,3]){
  const z=s.water.hot[0];Object.assign(e,{x:z.x,z:z.z});s.next=Infinity;
  frames(b,30,{...hero,invulnerable:true});assert.equal(e.cores,0);
 }
+for(const phase of [2,3])for(const fps of [30,60,120]){
+ const b=start(phase),s=b.surge,e=b.enemies.at(-1);
+ s.next=s.nextHop=Infinity;
+ Object.assign(e,{x:0,z:1});
+ s.water.stamp('water',hero,2.8,0);s.water.stamp('arc',hero,0,0);
+ frames(b,fps,{...hero,guarding:true,guardElapsed:.02},fps);
+ assert.equal(e.cores,0);assert.equal(s.water.hot.length,0);assert(s.water.wet(hero,s.clock));
+}
+// A parry near discharge grounds the pool even if the other slime attacked.
+for(const offset of [-.15,.15,.35]){
+ const b=start(2),s=b.surge;
+ s.water.stamp('water',hero,1.2,0);s.water.stamp('arc',hero,0,0);
+ s.start(b,b.enemy,hero,'ram');s.clock=.85+offset;
+ s.parry(b,b.enemy,b.enemy.move.serial,hero);
+ assert.equal(s.water.hot.length,offset>.2?1:0);
+}
+// Drink after the slam, allowing 0.4s reaction time before a fast follow-up.
+for(const phase of [2,3]){
+ const b=start(phase,'drop'),s=b.surge;
+ s.nextHop=s.nextRain=Infinity;
+ const p={...hero,invulnerable:true};
+ for(let n=0;n<200&&b.enemy.state!=='recover';n++)frames(b,1,p);
+ assert.equal(b.enemy.state,'recover');
+ s.forced='ram';frames(b,24);b.player.health=b.maxHealth*.4;
+ assert(b.usePotion());assert(frames(b,121).some(x=>x.type==='potionUsed'));
+}
 // Exercise the actual host/guest packet path (not shared Surge objects).
 {
  const host=start(3),peer=start(3),queue=[],duo=[host,peer];
@@ -358,6 +385,11 @@ for(const phase of [2,3]){
  step(20);
  assert.deepEqual(peer.surge.water.fringe,s.water.fringe);assert.deepEqual(peer.surge.water.heat,s.water.heat);
  step(45);
+ assert.equal(e.cores,0);assert.equal(peer.enemy.cores,0);
+ assert.equal(s.water.hot.length,0);assert.equal(peer.surge.water.hot.length,0);
+ assert(s.water.wet(e,s.clock));assert.deepEqual(peer.surge.water.fringe,s.water.fringe);
+ poses[1].guarding=false;poses[1].invulnerable=true;
+ s.water.stamp('arc',e,0,s.clock);step(78);
  assert.equal(e.cores,2);assert.equal(peer.enemy.cores,2);
  assert.equal(peer.surge.water.hot.length,0);assert.deepEqual(peer.surge.water.end,s.water.end);
  poses[1].guarding=false;poses[1].invulnerable=true;

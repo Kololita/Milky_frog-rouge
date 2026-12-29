@@ -33,9 +33,9 @@ export class TidalWater{
    this.version++;
    this.prune(t);
    if(kind==='arc'){this.connect(x,z,t,id,source);return;}
-   if(kind==='absorb'){
+   if(kind==='absorb'||kind==='ground'){
      this.hot=this.hot.filter(h=>h.id!==source);
-     for(let k=0;k<size;k++)if(this.owner[k]===source)this.zap[k]=this.end[k]=this.owner[k]=0;
+     for(let k=0;k<size;k++)if(this.owner[k]===source){this.zap[k]=this.owner[k]=0;if(kind==='absorb')this.end[k]=0;}
      this.rebuild(t);return;
    }
    if(kind==='quench'){

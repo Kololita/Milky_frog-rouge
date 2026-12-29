@@ -804,6 +804,7 @@ function clearCombatEffects(){
   for(const view of enemyViews){view.impactParticles.clear();view.dazeStars.visible=false;view.group.visible=false;}waveView.update(battle);enemyProjectileView.update(battle);battleHUD.clearEffects();
 }
 function clearInput() {
+  targetLock.cancelPress();
   journey?.pause();
   attackInputsHeld.clear();
   if(battle.counterCharge)cancelHeldCounterCharge();
@@ -864,7 +865,7 @@ function controlKeyDown(event) {
     if(battle.player.health<=0 && event.code!=='Home')return;
     if (event.code === 'KeyR') restoreStanding();
     else if (event.code === 'Home') {if(runGame?.run?.status!=='battle')returnToOrigin();}
-    else if (event.code === 'KeyQ') {targetLock.toggle(battle.nearestEnemy(player.position));if(targetLock.target)battle.focusEnemy(targetLock.target);updateCamera();}
+    else if (event.code === 'KeyQ') {targetLock.press(battle.enemies,player.position,performance.now());if(targetLock.target)battle.focusEnemy(targetLock.target);updateCamera();}
     else if (event.code === 'KeyF') startPlayerUltimate();
     else if (event.code === 'KeyI') equipmentMenu.open();
     else if (event.code === 'KeyE') battle.beginSkill();
@@ -876,6 +877,12 @@ function controlKeyDown(event) {
   }
 }
 function controlKeyUp(event) {
+  if(event.code==='KeyQ'){
+    if(settings.opened||equipmentMenu.opened){targetLock.cancelPress();return;}
+    targetLock.release(battle.enemies,player.position,performance.now());
+    if(targetLock.target)battle.focusEnemy(targetLock.target);
+    updateCamera();return;
+  }
   if(battle.earthRoll||battle.earthExit){keys.delete(event.code);event.preventDefault();return;}
   if(settings.opened||equipmentMenu.opened)return;
   const dodgeKeys = isShift(event.code) ? shiftTap.release(event.code,performance.now(),keys) : null;
@@ -1593,6 +1600,7 @@ function faceVictoryTarget(){
   updateCamera();
 }
 function updateCamera(dt=0) {
+  targetLock.checkHold(performance.now());
   targetLock.update(orbit,player.position,dt,{playerAlive:battle.player.health>0,fov:camera.fov,aspect:camera.aspect});
   lockRing.visible=Boolean(targetLock.target)&&!battle.surge?.scene&&settings.values.ui!=='none';
   if(targetLock.target)lockRing.position.set(targetLock.target.x,.025,targetLock.target.z);

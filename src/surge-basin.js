@@ -130,17 +130,36 @@ function waterLayer(parent,clock,sky,slate){
   transparent:true,depthWrite:false,uniforms:{mask:{value:mask},clock,sky,slate:{value:slate},impacts:{value:impacts}},
   vertexShader:`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
   fragmentShader:`uniform sampler2D mask,sky,slate;uniform vec4 impacts[8];uniform float clock;varying vec3 w;
+   // A warped cellular network breaks into short, connected forks.
+   vec2 seed2(vec2 p){
+     vec3 h=fract(p.xyx*vec3(.1031,.1030,.0973));
+     h+=dot(h,h.yzx+33.33);
+     return fract((h.xx+h.yz)*h.zy);
+   }
+   float forkGap(vec2 p){
+     vec2 id=floor(p),u=fract(p);
+     float first=8.,second=8.;
+     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+       vec2 g=vec2(float(i),float(j));
+       vec2 d=g+.12+.76*seed2(id+g)-u;
+       float r=dot(d,d);
+       second=min(second,max(first,r));first=min(first,r);
+     }
+     return sqrt(second)-sqrt(first);
+   }
    vec4 field(ivec2 p){
      vec4 t=texelFetch(mask,clamp(p,ivec2(0),ivec2(111)),0)-clock;
      return vec4(smoothstep(.0,.42,t.x),max(vec3(0.),t.yzw));
    }
    void main(){
     vec2 cell=(w.xz/22.4+.5)*112.-.5;
+    // Sub-cell shoreline breakup, limited to a few centimetres.
+    cell+=.16*sin(w.zx*8.+sin(w.xz*4.))+.075*sin(w.xz*23.+w.zx*14.);
     ivec2 p=ivec2(floor(cell));vec2 f=fract(cell);
     vec4 a=field(p),b=field(p+ivec2(1,0)),c=field(p+ivec2(0,1)),d=field(p+ivec2(1,1));
     vec4 v=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
     float charge=max(max(a.y,b.y),max(c.y,d.y));
-    float electric=smoothstep(.014,.59,v.y/max(charge,.001));
+    float electric=smoothstep(.06,.92,v.y/max(charge,.001));
     vec2 remaining=max(max(a.zw,b.zw),max(c.zw,d.zw));
     vec2 coverage=smoothstep(vec2(.14),vec2(.82),v.zw/max(remaining,vec2(.0001)));
     float fieldTime=remaining.x,heat=remaining.y;
@@ -152,7 +171,11 @@ function waterLayer(parent,clock,sky,slate){
     vec2 flow=vec2(.021,-.013)*t;
     vec2 grit=vec2(texture2D(slate,q*.15+flow).g,texture2D(slate,q.yx*.27-flow).r);
     vec2 slope=.022*vec2(sin(q.x*5.1+q.y+1.5*t),cos(q.y*6.7-q.x*.9-1.24*t));
-    slope+=.16*(grit-.18);
+    slope+=.13*(grit-.18);
+    vec2 swell=q+vec2(.21,-.16)*t;
+    slope+=.039*sin(swell.yx*3.6+sin(swell*2.3))+.016*sin(q*15.+q.yx*8.+t*2.4);
+    vec2 shore=vec2(mix(b.x-a.x,d.x-c.x,f.y),mix(c.x-a.x,d.x-b.x,f.x));
+    slope-=.078*shore;
     for(int i=0;i<8;i++){
       vec4 splash=impacts[i];float age=t-splash.z;
       if(age<0.||age>1.6)continue;
@@ -168,32 +191,36 @@ function waterLayer(parent,clock,sky,slate){
     float fresnel=.035+.965*pow(1.-clamp(dot(view,n),0.,1.),4.);
     vec3 reflection=texture2D(sky,vec2(atan(ray.z,ray.x)/6.283+.5,.5+asin(clamp(ray.y,-1.,1.))/3.142)).rgb;
     float sun=pow(max(dot(ray,normalize(vec3(-.4,.49,.78))),0.),110.);
-    vec3 body=vec3(.012,.126,.161)+.035*grit.x;
-    vec3 color=mix(body,reflection*1.18+vec3(.043,.088,.105),.22+.68*fresnel);
-    color+=sun*vec3(.52,.48,.36)+edge*vec3(.079,.154,.156);
-    float alpha=(.49+.26*fresnel+.17*edge)*smoothstep(.10,.56,bank);
-    if(charge>0.){
-      float jag=abs(fract(q.y*5.2+q.x*2.5+floor(t*12.)*.33)-.5);
-      float phase=3.2*q.x+2.7*q.y+1.65*waves+1.26*jag;
-      float line=pow(1.-abs(sin(phase)),8.);
-      float pulse=step(charge,3.);
-      float border=4.*electric*(1.-electric);
-      vec3 live=mix(vec3(.162,.061,.52),vec3(.82,.89,1.),min(1.,line+.6*border+.39*pulse));
-      color=mix(color,live,electric);
-      alpha=mix(alpha,.8+.17*line,electric);
-    }
+    vec3 bed=texture2D(slate,vec2(q.x,-q.y)*(6./22.46)+.065*slope).rgb;
+    float glint=pow(max(0.,dot(ray,normalize(vec3(-.36,.34,.87)))),74.);
+    float ripple=smoothstep(.075,.15,length(slope))*smoothstep(.09,.32,ray.y);
+    vec3 body=vec3(.007,.082,.106)+bed*vec3(.16,.37,.41);
+    vec3 color=mix(body,reflection*1.13+vec3(.016,.053,.072),.12+.71*fresnel);
+    color+=(sun*.54+glint*.35+ripple*.32)*vec3(.72,.89,.96);
+    color+=edge*(.27+.73*smoothstep(.18,.76,waves))*vec3(.14,.31,.34);
+    float alpha=(.55+.26*fresnel+.14*edge)*smoothstep(.13,.64,bank);
     if(heat>0.&&coverage.y>0.){
       float coal=sin(q.x*16.+waves*4.-t*3.)*sin(q.y*17.+grit.x*14.+t*2.);
       float flame=smoothstep(.28,.94,coal);
       color=mix(color,mix(vec3(.25,.007,.001),vec3(1.,.33,.012),.21+.79*flame),coverage.y);
       alpha=mix(alpha,(.62+.34*flame)*smoothstep(0.,.2,heat)*(1.-smoothstep(2.04,2.5,heat)),coverage.y);
     }
-    if(fieldTime>0.){
-      float spark=pow(max(0.,1.-abs(sin(5.*q.x+4.*q.y+waves+sin(14.*q.y+t*6.)*.35))),6.);
-      float surge=1.-smoothstep(.02,.21,abs(fieldTime-3.));
-      float warm=step(3.,fieldTime);
-      color=mix(color,vec3(.28,.14,.88)+vec3(.58,.75,.83)*(spark+surge),coverage.x*(.65-.32*electric));
-      alpha=max(alpha,coverage.x*(.24+.35*spark+.32*surge+warm*.09+.32*(1.-coverage.x)));
+    if(fieldTime>0.&&coverage.x>0.){
+      float wind=1.-smoothstep(3.,3.85,fieldTime);
+      float flash=1.-smoothstep(0.,.23,abs(fieldTime-3.));
+      float fade=smoothstep(0.,.26,fieldTime);
+      float rim=4.*coverage.x*(1.-coverage.x);
+      vec2 warp=.055*sin(q.yx*11.+sin(q*6.+t))+.021*sin(q*32.+q.yx*23.+waves)+.19*(grit-.18);
+      float gap=forkGap((q+warp)*.86);
+      float flowLight=.5+.5*sin(q.x*3.1-q.y*1.9+t*4.6+1.5*waves);
+      float strength=(.22+.78*wind)*(.12+.88*smoothstep(.36,.91,flowLight))+flash;
+      float arc=(1.-smoothstep(.002,.044,gap))+.23*(1.-smoothstep(.0,.17,gap));
+      vec3 base=mix(vec3(.026,.016,.084),color,electric);
+      float energy=(.13+.23*wind+.19*flash)*electric;
+      vec3 glow=vec3(.12,.16,.53)*energy+vec3(.31,.38,1.)*rim*(.55+.45*wind);
+      glow+=vec3(.68,.89,1.4)*arc*strength+flash*vec3(.105,.145,.31);
+      color=mix(color,base+glow,fade*smoothstep(0.,.35,coverage.x));
+      alpha=max(alpha,fade*coverage.x*min(.95,.16+.42*electric+.19*wind+.67*rim+.55*arc*strength));
     }
     gl_FragColor=vec4(color,alpha);
     #include <colorspace_fragment>

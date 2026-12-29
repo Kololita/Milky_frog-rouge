@@ -187,6 +187,7 @@ export function createCoopBattle(b,host,send,readPose){
    }
    if(!e)return;
    if(m.kind==='hit')remoteDamage(e,m);
+   if(m.kind==='gelGround'&&e.surge&&peer)e.surge.ground(b,e,m.poolId,peer,true);
    if(m.kind==='gelParry'&&e.surge&&peer)e.surge.parry(b,e,m.serial,peer);
    if(m.kind==='enemyParry'&&e.alive&&e.state==='windup'&&e.move?.kind==='parry'){
     b.setEnemyCounter(e,m.pose);

@@ -995,6 +995,7 @@ export class Battle {
         p.guard=roundDamage(returnPose?Math.min(this.maxPose,before+returnPose):Math.max(poseFloor,tier.minimumGuard??0,before-poseCost));
         this.absorbPlayerDamage(chipDamage,true,damageType.element);if(chipDamage>0)this.applyPlayerStatus(statusOnHit);
         const perfect=tier.name==='perfect';
+        if(perfect&&attack.poolId&&e.surge)e.surge.ground(this,e,attack.poolId,pose);
         if(perfect&&attack.serial&&e.surge)e.surge.parry(this,e,attack.serial,pose);
         if(perfect&&this.passives?.mirrorReturn&&p.health>0)p.shield+=GEAR.mirrorShield*this.passives.mirrorReturn;
         if(perfect&&this.runTalents?.parryStrike)this.talentParryUntil=hitTime+5;
