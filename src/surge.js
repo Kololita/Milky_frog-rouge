@@ -302,7 +302,7 @@ export class Surge{
    const recoil={tide:'潮头反卷',divide:'断流',burst:'震散火囊',cleave:'截断落雷',rail:'引弦折返'};
    const duration=k==='burst'?1.76:k==='divide'?1.05:recoil[k]?1.42:1.13;
    e.recoil=sample(e).r;e.bend=clamp(dist(e,p),.9,4.8);e.state='dazed';e.elapsed=e.height=0;e.dazeUntil=this.clock+duration;
-   e.hitResolved=true;this.active=null;this.next=e.dazeUntil+(this.phase===1?.54:.23);this.second=false;
+   e.hitResolved=true;this.active=null;this.next=e.dazeUntil+(this.phase===1?.54:this.phase===2?.40:.23);this.second=false;
    this.nextHop=Math.max(this.nextHop,this.next+.5);
    this.say('完美格挡 · '+(e.move.enhanced?'电核破碎':recoil[k]??'失衡'),duration);
    this.fxAt(b,'parry',p,.99);dent(e,p,9.2);
@@ -427,9 +427,9 @@ export class Surge{
    e.state='recover';e.elapsed=e.height=0;e.hitResolved=true;this.active=null;
    const pair=k!=='drop'&&this.phase===3&&!this.second&&random(this)<.5;
    this.second=pair;
-   const rest=this.phase===1?m.recovery+.43:this.phase===2?m.recovery*.68:m.recovery*.73;
+   const rest=this.phase===1?m.recovery+.43:this.phase===2?m.recovery*.80:m.recovery*.73;
    e.recovery=pair?.53:rest;
-   this.next=this.clock+e.recovery+(this.phase===2?.09:0);
+   this.next=this.clock+e.recovery+(this.phase===2?.30:0);
  }
  resolve(e,b,p,shape){
    const m=e.move,k=m.key,{start,sites}=m.plan;
@@ -487,7 +487,7 @@ export class Surge{
  }
 }
 export const SURGE={id:'surge',kind:'boss',Actor:SurgeActor,createSurge:b=>new Surge(b),
- stats:{...Monster.defaults,visual:'surge',name:'潮生',health:1836,attackPower:6.35,permanentSuperArmor:true,
+ stats:{...Monster.defaults,visual:'surge',name:'潮生',health:1980,attackPower:6.35,permanentSuperArmor:true,
   spawn:{x:0,z:4.85,heading:PI},bodyHeight:2.05,bodyPlan:'nonhumanoid',backThrowable:false,respawn:Infinity,
   radius:1.03,noticeRange:35,speed:2.55,turnRate:3.2,windupTurnRate:3.8,
   resistances:{melee:10,ranged:7,normal:16,water:10,fire:10,electric:10}}};
