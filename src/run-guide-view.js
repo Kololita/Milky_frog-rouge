@@ -14,7 +14,7 @@ export function createGuideView(bindings,pad){
  let previous='';
  function hide(){layer.hidden=true;previous='';delete layer.dataset.hint;}
  function draw(id,text,targets=[],dim=0,kind=''){
-  const host=kind==='board'?document.getElementById('equipment-dialog'):document.body;
+  const host=kind==='shop'?document.getElementById('shop-leave').closest('dialog'):kind==='board'?document.getElementById('equipment-dialog'):document.body;
   if(layer.parentNode!==host)host.append(layer);
   layer.hidden=false;card.hidden=!text;
   layer.dataset.hint=id;layer.className=kind;

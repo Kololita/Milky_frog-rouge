@@ -1,6 +1,7 @@
 import {DAMAGE_DELIVERY,DAMAGE_ELEMENTS,RESISTANCE_LABELS} from './combat-damage.js';
 import {EQUIPMENT_PASSIVES} from './equipment-passives.js';
 const TERMS={
+ '元素抗性':'降低受到的火、水、电伤害。',
  '攻击速度':'出招的快慢。',
  '攻击间隔':'两次攻击之间的等待时间。',
  '攻击力':'提升攻击造成的伤害。',

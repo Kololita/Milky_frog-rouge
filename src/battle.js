@@ -704,8 +704,9 @@ export class Battle {
     }
     if(credited&&damage>0&&before>0&&this.passives?.scytheExecution&&before<enemy.maxHealth*GEAR.scytheThreshold)
       parts.push({element:'electric',amount:damage*GEAR.scytheDamage*this.passives.scytheExecution});
+    const practiceScale=this.guide?.waitingForAttack ? .05 : 1;
     const components=parts.map(({element,amount})=>({
-      element,damage:amount*talentDamage*(credited&&element!=='normal'?this.talent('elemental'):1)*
+      element,damage:amount*practiceScale*talentDamage*(credited&&element!=='normal'?this.talent('elemental'):1)*
         rainDamageMultiplier(rain,element)*damageResistanceMultiplier(enemy.resistances,element,delivery)*reduction,
     }));
     damage=roundDamage(components.reduce((sum,part)=>sum+part.damage,0));

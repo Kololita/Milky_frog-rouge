@@ -140,7 +140,7 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
    voucher&&`${voucher.label}工票 × ${voucher.usesLeft??1}`,
    ...run.roomNotices.filter(notice=>notice.startsWith('旅契履约')),
   ].filter(Boolean).join(' · ');
-  const leave=doc.createElement('button');leave.type='button';leave.textContent='离开商店';
+  const leave=doc.createElement('button');leave.type='button';leave.id='shop-leave';leave.textContent='离开商店';
   leave.addEventListener('click',()=>{
    shop.close();
    together('shop-end/'+run.selected.id,'等待队友完成购物',()=>{if(run.finishShop())map();});

@@ -112,7 +112,7 @@ export function equipmentDescription(item){
  const parts=[],labels={health:'最大生命',pose:'绷住上限',attack:'攻击力',regen:'绷住恢复',attackSpeed:'攻击速度',energyGain:'能量获取',range:'攻击距离',potionHeal:'血瓶恢复量'};
  for(const [key,label]of Object.entries(labels))if(item[key])parts.push(`${label} ${formatEquipmentBonus(item[key]*(PERCENT_STATS.has(key)?100:1))}${key==='regen'?'/秒':PERCENT_STATS.has(key)?'%':''}`);
  if(item.physicalResistance)parts.push(`${RESISTANCE_LABELS.normal}${formatEquipmentBonus(item.physicalResistance*100)}%`);
- for(const [type,label] of Object.entries(RESISTANCE_LABELS))if(item.resistances?.[type])parts.push(`${label}${formatEquipmentBonus(item.resistances[type])}%`);
+ for(const [type,label] of Object.entries({...RESISTANCE_LABELS,elemental:"元素抗性"}))if(item.resistances?.[type])parts.push(`${label}${formatEquipmentBonus(item.resistances[type])}%`);
  const passives=Object.entries(item.passives??{}).map(([id,level])=>{const passive=EQUIPMENT_PASSIVES[id];return passive.unique?`${passive.name}（${passive.effect(level)}）`:`${passive.name}+${level}${["emptyForge","artisan"].includes(id)?`（${passive.effect(level)}）`:""}`;});if(passives.length)parts.push('附加被动：'+passives.join('、'));return parts.join('，')||item.description;
 }
 

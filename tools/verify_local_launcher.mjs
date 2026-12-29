@@ -9,19 +9,19 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {setTimeout as sleep} from 'node:timers/promises';
 import assert from 'node:assert/strict';
-const host='http://127.0.0.1:5250',local='http://127.0.0.1:5226';
+const host='http://127.0.0.1:5252',local='http://127.0.0.1:5226';
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const cwd=resolve('output/local-test'),exe=resolve(cwd,'Naiwa-Local.exe');
 mkdirSync(cwd,{recursive:true});
 class Socket extends WebSocket{constructor(url){super(url,{origin:host});}}
 let seat,browser,child,exit;
-const link=openLink({Socket,address:'ws://127.0.0.1:5250/coop',onData(){},onState(type,msg){
+const link=openLink({Socket,address:'ws://127.0.0.1:5252/coop',onData(){},onState(type,msg){
  if(type==='seat')seat=msg;
 }});
 try{
  for(let i=0;i<100&&!seat;i++)await sleep(50);
  assert(seat?.ips.length);
- const lan='http://'+seat.ips[0]+':5250/';
+ const lan='http://'+seat.ips[0]+':5252/';
  browser=await chromium.launch({channel:'msedge',args:['--no-proxy-server']});
  const page=await browser.newPage({viewport:{width:1120,height:730},reducedMotion:'reduce'});
  const errors=[],requests=[];
@@ -54,7 +54,7 @@ try{
  const code=async base=>hash(Buffer.from(await (await fetch(base+script)).arrayBuffer()));
  assert.equal(await code(host),await code(local));
  console.log('Identical game HTML and JS',script);
- const stale=new WebSocket('ws://127.0.0.1:5250/coop',{origin:host});
+ const stale=new WebSocket('ws://127.0.0.1:5252/coop',{origin:host});
  await once(stale,'open');
  stale.send(JSON.stringify({type:'join',code:seat.code,version:'0.8.1',build:'outdated'}));
  assert.match(JSON.parse((await once(stale,'message'))[0]).reason,/版本不同/);

@@ -2082,6 +2082,7 @@ xbox=createXbox({
     settings.open();
   },equipment:equipmentMenu,
   lesson(taps,bound,screen){
+    if(taps.length&&!taps.includes(9)&&guide.advance())return true;
     if(window.couchSeat===2&&taps.includes(9)&&typeof screen!=='string'){
       const accept=screen.querySelector('#equipment-start:enabled,#wardrobe-save:enabled,#run-class-detail-confirm:enabled');
       if(accept){accept.click();return true;}

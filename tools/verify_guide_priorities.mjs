@@ -21,9 +21,13 @@ console.log(await p.evaluate(async()=>{
  b.player.health*=.36;
  expect(tick(.4),undefined);free=true;expect(tick(),'red');expect(g.scale<1,true);expect(g.frozen,false);
  tick(.85);b.enemy.hitResolved=true;expect(tick(),undefined);expect(tick(.75),'potion');
- b.player.health=b.maxHealth;expect(tick(),undefined);
+ expect(tick(5),'potion');b.player.health=b.maxHealth;expect(tick(),undefined);
  b.beginBreakLaugh();g.observe(b.takeEvents());free=false;expect(tick(1),'broken');expect(g.frozen,false);tick(.92);
  b.breakLaugh=null;b.player.pose=b.maxPose*.15;expect(tick(.95),undefined);free=true;expect(tick(),'laugh');
+ expect(tick(5),'laugh');
+ const dialog=document.createElement('dialog');dialog.innerHTML='<button id="shop-leave">离开商店</button>';document.body.append(dialog);dialog.showModal();
+ Object.assign(r,{status:'shop',shopPurchases:{},selected:{id:'s1'}});
+ expect(tick(16),undefined);expect(tick(3),'shop');r.shopEquipmentBought=true;expect(tick(),undefined);
  paired=true;tick();expect(g.active,false);expect(document.querySelector('#run-guide:not([hidden])'),null);
  return 'priority, stun, red, potion revalidation, laughter and co-op isolation passed';
 }));

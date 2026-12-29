@@ -17,7 +17,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  const view=createGuideView(bindings,pad);
  const byId=id=>document.getElementById(id);
  let data,done={},seen={},dirty=false,eligible=true,encounter=null,first=false,jab=false;
- let cue=null,clock=0,gap=0,held=null,slow=1,slowUntil=0,red=null,story=0,boardStep='',boardSince=0;
+ let cue=null,clock=0,gap=0,held=null,slow=1,slowUntil=0,red=null,story=0,boardStep='',shopIdle=0,practiceUntil=0;
  let last=performance.now(),lastX=0,lastZ=0,walked=0,ran=0,afterGuard=0;
  const active=()=>!!data?.enabled&&!paired()&&run()?.guide===data;
  const mark=id=>{if(!done[id]){done[id]=true;dirty=true;}};
@@ -32,9 +32,9 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  }catch{eligible=!readSave();}
  function clear(){
   cue=null;held=null;slow=1;slowUntil=gap=0;red=null;view.hide();b.guide=null;
-  encounter=null;boardStep='';afterGuard=0;
+  encounter=null;boardStep='';afterGuard=0;practiceUntil=0;
  }
- function detach(){clear();data=null;done={};seen={};dirty=false;}
+ function detach(){clear();shopIdle=0;data=null;done={};seen={};dirty=false;}
  function flush(){if(dirty&&active()){dirty=false;save();}}
  function start(progress,isNew,enabled){
   detach();
@@ -119,6 +119,31 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   show('guard','现在！{Mouse2} 完美格挡',Infinity,{stop:true,kind:'urgent'});
   return true;
  }
+ // Only fresh button presses turn pages. Ignore axes, pointer motion and key repeats.
+ const pageId=()=>cue?.kind==='intro'?cue.id:gear.opened&&['boardIntro','boardSkill'].includes(boardStep)?boardStep:null;
+ function advance(repeat=false){
+  if(!active()||settings.opened||document.hidden||byId('equipment-detail')?.open)return false;
+  const id=pageId();
+  if(!id)return false;
+  if(!repeat&&!done[id]){
+   mark(id);
+   if(cue)end(0);else{boardStep='';view.hide();}
+   flush();
+  }
+  return true;
+ }
+ let pagePointer=false;
+ function swallow(e){e.preventDefault();e.stopImmediatePropagation();}
+ window.addEventListener('keydown',e=>{
+  if(!['Escape','F5','F11','F12'].includes(e.code)&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&advance(e.repeat))swallow(e);
+ },true);
+ window.addEventListener('pointerdown',e=>{
+  pagePointer=advance();
+  if(pagePointer)swallow(e);
+ },true);
+ for(const type of ['mousedown','click','contextmenu'])window.addEventListener(type,e=>{
+  if(pagePointer&&e.detail!==0){swallow(e);if(type==='click')pagePointer=false;}
+ },true);
  function consume(code,down,repeat){
   if(!active()||!cue?.stop||settings.opened)return false;
   if(!down||repeat)return true;
@@ -147,6 +172,9 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   if(s.locked)mark('lock');
   if(b.breakLaugh?.active)mark('laugh');
   for(const event of events){
+   if(first&&!done.attack&&(event.type==='playerSwing'||event.type==='enemyHit')){
+    practiceUntil=b.time+10;
+   }
    if(observeEvents[event.type])mark(observeEvents[event.type]);
    if(event.type==='enemyHit')mark('attack');
    if(event.type==='blocked'&&event.grade==='perfect'){
@@ -161,6 +189,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  function valid(id,s){
   const p=b.player;
   switch(id){
+   case 'practice':return b.time<practiceUntil;
    case 'guard':return held?.origin.alive&&s.guardable;
    case 'wave':case 'absorb':return s.free&&p.counterReady&&p.counterUntil>b.time&&!b.absorption&&!b.counterCharge;
    case 'potion':return s.free&&p.health<b.maxHealth*.5&&b.canUsePotion;
@@ -174,21 +203,24 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  function combat(s){
   if(cue){
    const hint=cue;
-   if(!valid(hint.id,s)){held=null;end();return;}
+   if(!valid(hint.id,s)||hint.optional&&hint.id!=='broken'&&valid('broken',s)&&!learned('broken')){held=null;end();return;}
    if(clock>=hint.end){
     if(hint.kind==='intro')mark(hint.id);else seenHint(hint.id);
     end(hint.kind==='intro' ? .11 : .76);return;
    }
-   if(hint.optional&&hint.id!=='wave'&&clock-hint.start>=.85)seenHint(hint.id);
+   if(hint.optional&&['broken','red'].includes(hint.id)&&clock-hint.start>=.85)seenHint(hint.id);
    return;
   }
   if(clock<gap||clock<afterGuard)return;
   const meter=meters.find(([id])=>!done[id]);
   if(first&&meter){
-   show(meter[0],meter[1],2.05,{kind:'intro',stop:true,targets:[meter[2]],dim:.82});return;
+   show(meter[0],meter[1]+'　按任意键继续',Infinity,{kind:'intro',stop:true,targets:[meter[2]],dim:.82});return;
   }
   if(!learned('broken')&&valid('broken',s)){
-   show('broken','你破绷啦！',2.1,{kind:'urgent',targets:['#player-guard'],optional:true});return;
+   show('broken','你破绷啦！',2.1,{kind:'urgent',targets:['#player-guard'],dim:.54,optional:true});return;
+  }
+  if(first&&!seen.practice&&b.time<practiceUntil){
+   show('practice','试试连招，敌人暂时不会还手',Math.min(4,practiceUntil-b.time));return;
   }
   if(!done.guard&&s.guardable&&b.enemies.length===1&&b.enemy.state==='windup'&&!b.enemy.hitResolved&&!b.enemy.move?.unblockable&&b.enemy.move?.kind!=='projectile'){
    const left=b.enemy.hitAt-b.enemy.elapsed;
@@ -203,13 +235,13 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
    red=b.enemies.find(e=>e.alive&&e.state==='windup'&&e.move?.unblockable&&!e.hitResolved&&e.hitAt-e.elapsed>.18);
    if(red){show('red','红招挡不住！轻按 {ShiftLeft} 闪避',1.95,{slow:.32,slowFor:1.35,optional:true});return;}
   }
-  if(!learned('potion')&&valid('potion',s)){show('potion','{KeyH} 喝一口回血',3,{targets:['#potion-use'],optional:true});return;}
-  if(learned('broken')&&!learned('laugh')&&valid('laugh',s)){show('laugh','又要绷不住了！找个安全处按 {Laugh} 回绷',3.1,{targets:['#player-guard'],optional:true});return;}
+  if(!learned('potion')&&valid('potion',s)){show('potion','{KeyH} 喝一口回血',8,{targets:['#potion-use'],optional:true});return;}
+  if(learned('broken')&&!learned('laugh')&&valid('laugh',s)){show('laugh','又要绷不住了！找个安全处按 {Laugh} 回绷',8,{targets:['#player-guard'],optional:true});return;}
   if(done.absorb&&!learned('wave')&&valid('wave',s)){
-   show('wave','金光也能发波。{Mouse0} 发射！',2.7,{targets:['#gold-shortcut'],slow:.55,slowFor:.85,optional:true});return;
+   show('wave','金光也能发波。{Mouse0} 发射！',5,{targets:['#gold-shortcut'],slow:.55,slowFor:.85,optional:true});return;
   }
   if(!learned('skill')&&valid('skill',s)&&b.skillStats?.energyCost){
-   show('skill','能量够了，{KeyE} 试试技能！',2.75,{targets:['#skill-shortcut'],slow:.5,slowFor:1.15,optional:true});return;
+   show('skill','能量够了，{KeyE} 试试技能！',6,{targets:['#skill-shortcut'],slow:.5,slowFor:1.15,optional:true});return;
   }
   if(first&&!done.attack){
    const next=basics.find(([id])=>!learned(id));
@@ -226,7 +258,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
    mark('board');flush();return view.hide();
   }
   if(gear.heldItem===scrap){
-   key='trash';text=pad()?'移到回收站，确认卸下':'拖到回收站';targets=['#equipment-recycle'];
+   key='trash';text='拆卸掉的护符会回到背包内';targets=['#equipment-recycle'];
   }else if(gear.holding){
    key='place';text='放进空格';const p=data.socket;
    targets=p&&gear.heldItem===spare?['.assembly-cell[data-x="'+p.x+'"][data-y="'+p.y+'"]']:['#assembly-board'];
@@ -235,10 +267,10 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   }else if(installed.includes(scrap)){
    if(!done.boardIntro){key='boardIntro';text='装在这里，才会生效';targets=['#assembly-board'];}
    else if(!done.boardSkill&&gear.loadout.skill){key='boardSkill';text='技能只能装一个';targets=[piece(gear.loadout.skill)];}
-   else{key='remove';text=pad()?'{RemovePiece} 卸下「教程专用垃圾」':'「教程专用垃圾」拖进回收站';targets=[junk,'#equipment-recycle'];}
+   else{key='remove';text=(pad()?'{RemovePiece} 拆卸「教程专用垃圾」':'将「教程专用垃圾」拖到回收站')+'\n拆卸掉的护符会回到背包内';targets=[junk,'#equipment-recycle'];}
   }else{key='add';text='添加一件新装备';targets=['#equipment-add'];}
-  if(boardStep!==key){boardStep=key;boardSince=clock;}
-  if((key==='boardIntro'||key==='boardSkill')&&clock-boardSince>2.15)mark(key);
+  boardStep=key;
+  if(key==='boardIntro'||key==='boardSkill')text+='　按任意键继续';
   view.draw(key,text,targets,(key==='boardIntro'||key==='boardSkill') ? .46 : .18,'board');
  }
  function reward(){
@@ -255,6 +287,20 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   if(close)targets.push('#victory-interaction');
   view.draw(id,close?'':chest?'靠近宝箱':'请选择你的路线',targets,clock-story<2 ? .63 : .26,'reward');
  }
+ function shop(dt){
+  const current=run(),leave=byId('shop-leave');
+  if(!leave?.closest('dialog[open]')||done.shop)return view.hide();
+  if(!data.shopId){data.shopId=current.selected.id;dirty=true;}
+  if(current.selected.id!==data.shopId||current.shopEquipmentBought||Object.values(current.shopPurchases).some(Boolean)){
+   mark('shop');return view.hide();
+  }
+  if(document.querySelectorAll('dialog[open]').length!==1)return view.hide();
+  shopIdle+=dt;
+  if(shopIdle<18)return view.hide();
+  if(shopIdle>=26){mark('shop');return view.hide();}
+  if(!seen.shop){seenHint('shop');leave.scrollIntoView({block:'nearest'});}
+  view.draw('shop','', ['#shop-leave'],.28,'shop');
+ }
  function tick(time){
   const dt=Math.min(.1,Math.max(0,(time-last)/1000));last=time;
   if(!active()){if(encounter||cue||boardStep)clear();return false;}
@@ -265,6 +311,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
    if(byId('equipment-detail')?.open)view.hide();else board();
    flush();return false;
   }
+  if(run().status==='shop'){shop(dt);flush();return false;}
   if(run().aftermath){reward();return false;}
   if(!encounter||run().status!=='battle'||b.allDefeated||b.player.health<=0){clear();return false;}
   combat(state());flush();
@@ -273,10 +320,10 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   }else view.hide();
   return !!cue?.stop;
  }
- const api={start,enter,prepare,detach,refreshSettings,consume,observe,tick,deferStrike,
+ const api={advance,start,enter,prepare,detach,refreshSettings,consume,observe,tick,deferStrike,
   get active(){return active();},get next(){return eligible&&!paired();},
   get scale(){return active()?slow:1;},get frozen(){return active()&&!!cue?.stop;},
-  get waitingForAttack(){return active()&&first&&!done.attack;},get openingJab(){return active()&&jab;}
+  get waitingForAttack(){return active()&&first&&!b.allDefeated&&(!done.attack||b.time<practiceUntil);},get openingJab(){return active()&&jab;}
  };
  return api;
 }

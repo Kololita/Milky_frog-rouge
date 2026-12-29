@@ -42,11 +42,16 @@ try{
  await page.waitForFunction(()=>window.testRun?.loaded,null,{timeout:155000});
  console.log('Loaded');
  await start();await wait(330);await shot('bars');
- await cue('pose');await cue('energy');await cue('walk');
+ await page.mouse.move(170,135);await wait(2250);await cue('health');
+ await key('x');await cue('pose');await hit();await cue('energy');await key('Enter');await cue('walk');
  await page.keyboard.down('w');await cue('jump');await page.keyboard.up('w');
  await key('Space');await cue('run');await page.keyboard.down('w');await page.keyboard.down('Shift');
  await cue('roll');await page.keyboard.up('Shift');await page.keyboard.up('w');await wait(340);await key('Shift');
- await cue('lock');await key('q');await cue('attack');await hit();await cue('guard');
+ await cue('lock');await key('q');await cue('attack');await hit();await cue('practice');
+ const drill=await read(()=>[testRun.b.time,testRun.b.enemy.x,testRun.b.enemy.z]);
+ await wait(1100);
+ assert.deepEqual(await read(()=>[testRun.b.enemy.x,testRun.b.enemy.z]),drill.slice(1));
+ await cue('guard');assert((await times())[0]-drill[0]>=9.9);
  const before=await times();
  await key('r');await key('Space');await hit();await wait(260);await shot('parry');
  assert.deepEqual(await times(),before);
@@ -73,7 +78,8 @@ try{
  await key('e');await page.waitForSelector('#loot-dialog[open]');await page.locator('#loot-choices button').first().click();await click('#loot-confirm');
  await cue('gates');await wait(860);await shot('gates');
  await read(()=>testRun.game.leaveAftermath(testRun.run.available()[0]));
- await cue('boardIntro');await cue('boardSkill');await cue('remove');await wait(260);await shot('board');
+ await cue('boardIntro');await key('x');await cue('boardSkill');
+ await page.mouse.move(300,175);await wait(2400);await cue('boardSkill');await key('Space');await cue('remove');await wait(260);await shot('board');
  await page.dragAndDrop('[data-item-id="guide-scrap"] .assembly-tile','#equipment-recycle');
  await cue('add');await click('#equipment-add');await click('#equipment-list [data-item-id="charm-thread"]');
  await cue('place');
@@ -101,7 +107,7 @@ try{
  await click('#return-home');await click('#home-new-game');await click('#discard-game-confirm');
  await click('#home-new-game');await click('#home-random-game');await page.waitForSelector('#rank-dialog[open]');
  await click('#rank-close');await click('#new-game-cancel');
- await click('#home-settings');await restartButton();await start(true);await cue('walk');
+ await click('#home-settings');await restartButton();await start(true);await key('x');await cue('pose');await key('x');await cue('energy');await key('x');await cue('walk');
  await key('q');await hit();await cue('guard');
  assert(await read(()=>testRun.run.guide.done.lock&&!testRun.run.guide.done.walk));
  await pause();await click('#return-home');await click('#home-continue-game');await cue('guard');

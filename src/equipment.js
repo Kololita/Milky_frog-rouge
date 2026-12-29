@@ -34,7 +34,10 @@ export function equipmentBonuses(value={}){
   const item=installedEquipment(loadout,id);
   if(!item)continue;
   if(item.physicalResistance)gearResistance.normal+=item.physicalResistance*100;
-  if(item.resistances)for(const [key,n] of Object.entries(item.resistances))gearResistance[key]=(gearResistance[key]??0)+n;
+  if(item.resistances)for(const [key,n] of Object.entries(item.resistances)){
+   for(const type of key==='elemental'?['water','fire','electric']:[key])
+    gearResistance[type]=(gearResistance[type]??0)+n;
+  }
   potionMultiplier*=1+(item.potionHeal??0);
   for(const key of Object.keys(bonus))if(key!=='potionHeal')bonus[key]+=item[key]??0;
  }
@@ -50,8 +53,10 @@ export function equipmentEffectSummary(value={}){
   const amount=bonus[key];if(Math.abs(amount)<1e-9)continue;
   rows.push({key,label,value:`${formatEquipmentBonus(unit==='%'?amount*100:amount)}${unit}`,negative:amount<0});
  }
- for(const [type,amount] of Object.entries(bonus.resistances))if(amount!==0)
-  rows.push({key:type,label:RESISTANCE_LABELS[type],value:`${formatEquipmentBonus(amount)}%`,negative:amount<0});
+ const {water,fire,electric,...other}=bonus.resistances;
+ const stats=water===fire&&fire===electric?{...other,elemental:water}:bonus.resistances;
+ for(const [type,amount] of Object.entries(stats))if(amount!==0)
+  rows.push({key:type,label:type==='elemental'?'元素抗性':RESISTANCE_LABELS[type],value:`${formatEquipmentBonus(amount)}%`,negative:amount<0});
  if(loadout.skill){const skill=installedEquipment(loadout,loadout.skill);if(skill)rows.push({key:'skill',label:skill.name,value:equipmentDescription(skill)});}
  const ids=loadout.installed??Object.values(loadout).filter(id=>typeof id==='string');
  for(const [id,level]of Object.entries(passiveLevels(ids.map(id=>installedEquipment(loadout,id)).filter(Boolean)))){const passive=EQUIPMENT_PASSIVES[id];rows.push({key:`passive-${id}`,icon:passive.icon,label:passive.name,value:`等级 ${level}/${passive.max}`,tooltip:id==='emptyForge'?`${passive.effect(level)}

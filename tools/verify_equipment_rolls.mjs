@@ -51,7 +51,11 @@ for(const item of EQUIPMENT.filter(i=>i.rarity&&i.slot!=='skill'&&i.id!=='charm-
 }
 const bonus=equipmentBonuses({installed:['armor-soft','armor-soft~1','armor-linen','armor-linen~1','fist-wrap','fist-wrap~1']});
 assert.equal(bonus.resistances.normal,6);
-assert.equal(bonus.resistances.fire,8);
+for(const type of ['water','fire','electric'])assert.equal(bonus.resistances[type],8);
+for(const id of ['armor-linen','charm-copper','charm-sap']){
+ const res=equipmentBonuses({installed:[id]}).resistances;
+ assert.deepEqual([res.water,res.fire,res.electric,res.normal],[4,4,4,0]);
+}
 assert.equal(bonus.attackSpeed,.1);
 for(const [value,expected] of [[2.24,2],[2.25,2.5],[2.75,3],[-2.25,-2.5],[-.24,0]])
  assert.equal(roundEquipmentDisplay(value),expected);
