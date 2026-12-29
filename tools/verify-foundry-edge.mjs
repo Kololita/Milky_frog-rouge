@@ -7,7 +7,7 @@ import {gzipSync} from 'node:zlib';
 const wait = ms => new Promise(done => setTimeout(done,ms));
 const edge = process.env.NAIWA_EDGE_PATH ??
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5247/?profile';
+const url = process.env.NAIWA_EDGE_URL ?? 'http://127.0.0.1:5249/?profile';
 const output = process.env.NAIWA_EDGE_REPORT ?? 'output/foundry-edge.json';
 // Fixed, isolated viewport for comparing the same work before and after an optimization.
 const fixedFoundry=process.argv.includes('--fixed-foundry');
@@ -167,6 +167,9 @@ try {
     return readiness?.ready;
   },Number(process.env.NAIWA_EDGE_STARTUP_TIMEOUT)||90000);
   const startupMs=await evaluate('performance.now()');
+  if(['--check-ascension','--check-looks','--check-characters'].some(flag=>process.argv.includes(flag))){
+    await evaluate('window.naiwaGuide.off()');
+  }
   const startupMetrics=Object.fromEntries((await send('Performance.getMetrics')).metrics
     .filter(({name})=>['TaskDuration','ScriptDuration','V8CompileDuration'].includes(name))
     .map(({name,value})=>[name,value]));

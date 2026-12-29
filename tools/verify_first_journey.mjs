@@ -1,5 +1,5 @@
 // Start Vite first. A fresh browser profile isolates tutorial completion and game saves.
-// Skip only the walk across boon/route rooms and inject rare edge cases explicitly.
+// Skip the walk to the second room and inject rare edge cases explicitly.
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import config from '../vite.config.js';
@@ -15,15 +15,16 @@ const shot=id=>page.screenshot({path:'output/guide-'+id+'.jpg',quality:78});
 const hit=(button='left')=>page.mouse.click(650,408,{button,delay:84});
 const pause=async()=>{await key('Escape');await page.waitForSelector('#settings-dialog[open]');};
 const times=()=>read(()=>{const {b}=testRun;return [b.time,b.enemyTime,b.enemy.elapsed,b.player.counterUntil,b.player.health];});
-async function start(){
- await click('#home-new-game');await click('#home-random-game');
- await page.locator('#run-class-roster button').first().click();
- await click('#run-class-detail-confirm');await click('#wardrobe-save');
- await page.waitForFunction(()=>testRun.stage?.type==='boon');
- await read(()=>testRun.stage.choose(testRun.stage.options[0]));
- await page.waitForFunction(()=>testRun.stage?.type==='exit');
- await read(()=>testRun.stage.go(testRun.stage.nodes[0]));
+async function restartButton(){
+ if(!await page.locator('#developer-mode[open]').count())await click('#developer-mode > summary');
+ await click('#guide-restart');
+}
+async function start(replay=false){
+ if(!replay)await click('#home-new-game');
  await cue('health');
+ assert(await read(()=>testRun.run.startingUltimate==='earth'&&!testRun.stage&&!testRun.guide.next
+  &&testRun.run.selected.layer===0&&testRun.runSave.read()?.run.status==='preparing'
+  &&document.getElementById('run-class-screen').hidden&&!document.querySelector('dialog[open]')));
  assert.deepEqual(await read(()=>[testRun.run.ascension,testRun.b.loadout.skill,testRun.b.mode]),[0,'shield','raider']);
 }
 const defeat=()=>read(()=>{const {b,player}=testRun;for(const enemy of b.enemies)b.damageEnemy(enemy,1e5,{origin:player.position,impactLevel:0,label:'test'});});
@@ -100,7 +101,7 @@ try{
  await click('#return-home');await click('#home-new-game');await click('#discard-game-confirm');
  await click('#home-new-game');await click('#home-random-game');await page.waitForSelector('#rank-dialog[open]');
  await click('#rank-close');await click('#new-game-cancel');
- await read(()=>naiwaGuide.reset());await start();await cue('walk');
+ await click('#home-settings');await restartButton();await start(true);await cue('walk');
  await key('q');await hit();await cue('guard');
  assert(await read(()=>testRun.run.guide.done.lock&&!testRun.run.guide.done.walk));
  await pause();await click('#return-home');await click('#home-continue-game');await cue('guard');
@@ -112,6 +113,14 @@ try{
  const stamp=await times();await wait(430);assert((await times())[0]>stamp[0]);
  await read(()=>naiwaGuide.reset());await defeat();await cue('chest');
  assert(await read(()=>!testRun.guide.frozen&&!testRun.run.guide.done.guard));
+ await pause();
+ const saveBeforeCancel=await read(()=>testRun.runSave.read());
+ assert(saveBeforeCancel);
+ await restartButton();await click('#guide-restart-cancel');
+ assert.deepEqual(await read(()=>testRun.runSave.read()),saveBeforeCancel);
+ await restartButton();await click('#guide-restart-confirm');
+ await start(true);
+ assert(await read(()=>!testRun.run.guide.done.attack&&!testRun.run.guide.done.guard));
  assert.deepEqual(errors,[]);
  console.log('FIRST_JOURNEY_VERIFIED: concurrent hints, preference, early inputs, restart, skip and instant kill');
 }catch(e){

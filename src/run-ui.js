@@ -631,7 +631,13 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
   return true;
  },get run(){return run;},get opened(){return !screen.hidden;},
  start(seed,setup){
-  api.abandon();openingPending=true;run=new RunProgress(seed,setup);onNew(null,run,setup?.guided);map();
+  api.abandon();run=new RunProgress(seed,setup);onNew(null,run,setup?.guided);
+  if(run.guide?.enabled&&run.status==='map'){
+   // Start in a real room with as many post-fight route choices as possible.
+   const first=run.available().sort((a,b)=>b.next.length-a.next.length)[0];
+   if(first){travel(first);return;}
+  }
+  openingPending=true;map();
   if(run.status==='startingReward'){screen.hidden=true;showLoot();}
  },
  resume(save){

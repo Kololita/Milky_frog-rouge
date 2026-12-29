@@ -274,11 +274,15 @@
           </fieldset>
           <fieldset class="bindings-field"><legend>键位调整</legend><p id="binding-message" class="settings-note">点击按键后输入新键；鼠标按键也可调整。</p><div id="key-bindings"></div></fieldset>
           <details class="developer-field" id="developer-mode"><summary>开发者模式</summary>
+            <div id="guide-controls">
+              <button type="button" id="guide-restart">重玩新手教学（Reset）</button>
+              <button type="button" data-guide="on">开启教学</button>
+              <button type="button" data-guide="off">关闭教学</button>
+            </div>
             <label>启用参数面板<input id="developer-enabled" type="checkbox"></label>
             <label>锅炉房水深与流向<input type="checkbox" data-setting="fluidDebug"></label>
             <label>显示hitbox<input type="checkbox" data-setting="hitboxes"></label>
             <button id="developer-equipment-get" type="button" disabled>获得装备</button>
-            <details><summary>远征教学</summary><div id="guide-controls"><button type="button" data-guide="on">开启</button><button type="button" data-guide="off">关闭</button><button type="button" data-guide="reset">重置</button></div></details>
             <details id="developer-jump"><summary>跳转</summary><label>场景<select id="developer-jump-target"></select></label><button id="developer-jump-go" type="button" disabled>跳转</button></details>
             <section id="developer-panel" hidden>
               <p class="settings-note">拖动滑块调整参数，点击应用后保存并重置当前训练场。关闭面板不会撤销已应用参数。时间单位为秒，帧数以60帧/秒为准；角度使用弧度。开发参数保留小数便于精细调整。</p>
@@ -290,6 +294,14 @@
           </details>
         </form>
         <div class="settings-bottom"><span>设置自动保存在本机 · v%GAME_VERSION%</span><button id="guide-skip" type="button" hidden>跳过教学</button><button id="return-home" type="button">保存并退出</button><button id="settings-reset" type="button">恢复默认</button></div>
+      </dialog>
+      <dialog id="guide-restart-dialog" class="home-game-dialog" aria-labelledby="guide-restart-title" aria-describedby="guide-restart-warning">
+        <h2 id="guide-restart-title">重玩新手教学？</h2>
+        <p id="guide-restart-warning">将放弃当前远征并清除这局存档。形象和设置会保留。</p>
+        <div class="custom-game-actions">
+          <button id="guide-restart-cancel" type="button" autofocus>取消</button>
+          <button id="guide-restart-confirm" type="button">放弃并重玩</button>
+        </div>
       </dialog>
       <section id="boss-hud" class="boss-hud" hidden aria-label="Boss战斗状态"><div id="boss-hint"></div><span id="boss-name"></span><div class="boss-health"><i id="boss-health-fill"></i></div></section>
       <img id="skill-activation-icon" class="skill-activation-icon" alt="" hidden>

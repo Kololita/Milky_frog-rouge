@@ -28,8 +28,8 @@ import {lanNetworks,allowsPeer,lanIPv6,normalize,requestAccess} from '../desktop
  assert(!accept('203.0.116.1',wifi,false));
  const room={code:'123456',invite:'test-only'},rooms=new Map([[room.code,room]]);
  const check=(path,cookie,remoteAddress='203.0.120.1')=>requestAccess({
-  headers:{host:wifi+':5248',cookie},socket:{localAddress:wifi,remoteAddress}
- },new URL(path,'http://'+wifi+':5248'),{nets,rooms,v6:[],port:5248});
+  headers:{host:wifi+':5250',cookie},socket:{localAddress:wifi,remoteAddress}
+ },new URL(path,'http://'+wifi+':5250'),{nets,rooms,v6:[],port:5250});
  assert.equal(check('/'),null);
  assert.equal(check('/?invite=wrong&room=123456').expired,true);
  const grant=check('/?invite=test-only&room=123456');

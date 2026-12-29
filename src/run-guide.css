@@ -15,6 +15,8 @@
 #run-guide[data-hint=gates]>div{top:84%}
 #equipment-dialog [data-item-id="guide-scrap"] img{filter:grayscale(1) contrast(.83);transform:rotate(-22deg)}
 #run-guide[data-hint=health]>div,#run-guide[data-hint=pose]>div,#run-guide[data-hint=energy]>div{color:#fff3cb}
-#guide-controls{display:flex;flex-wrap:wrap;gap:6px}
+#guide-controls:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#settings-dialog #guide-restart{background:#345e50;border-color:#345e50;color:white;font-weight:600}
+#settings-dialog #guide-restart:hover{background:#274b40}
 #guide-skip[hidden]{display:none}
 @keyframes guide-in{from{opacity:0}to{opacity:1}}

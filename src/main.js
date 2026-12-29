@@ -668,19 +668,17 @@ const runStart=createRunStartUI(document,{
   },
   start(seed,setup){
     if(!loaded||(!coop?.active&&runSave.read())){closeStage();homeScreen.hidden=false;updateHomeRunButtons();return;}
-    const guided=guide.next;
-    const begin=()=>runGame.start(seed,{...setup,lootSeat:coop?.side??0,guided,ascension:coop?.active?coop.rank:guided?0:settings.values.ascension});
+    const begin=()=>runGame.start(seed,{...setup,lootSeat:coop?.side??0,ascension:coop?.active?coop.rank:settings.values.ascension});
     if(coop?.active)coop.meet('boon','正在领取共同选择的赠礼',begin);
     else begin();
   },
   inRoom:()=>coop?.inRoom,
-  back:seed=>{if(guide.next){homeScreen.hidden=false;newGameDialog.showModal();}else openRunStart(seed);},
+  back:seed=>openRunStart(seed),
 });
 function openRunStart(seed){
   if(!runStart)return;
   newGameDialog.close();
   homeScreen.hidden=true;
-  if(guide.next){runStart.open(seed);return;}
   ranks.chooseForRun(()=>runStart.open(seed),()=>{
     homeScreen.hidden=false;
     if(runSave.read()){updateHomeRunButtons();homeContinue.focus();return;}
@@ -693,9 +691,30 @@ function updateHomeRunButtons(){
   homeNewGame.disabled=!loaded;homeNewGame.textContent=hasSave?'放弃当前游戏':'开始新游戏';
   homeNewGame.classList.toggle('home-primary',!hasSave);
 }
+const guideRestartDialog=document.getElementById('guide-restart-dialog');
+function startFirstFight(){
+  runGame.start(undefined,{guided:true,ultimate:'earth',ascension:0});
+}
+function restartGuide(confirmed=false){
+  if(!loaded||coop?.active||coop?.inRoom||window.couchSeat)return;
+  if(runSave.read()||runGame.run){
+    if(!confirmed){guideRestartDialog.showModal();return;}
+    if(!runSave.clear()){reportSaveError();return;}
+  }
+  guideRestartDialog.close();
+  settings.close();
+  equipmentMenu.close({starting:true});
+  showHome();
+  startFirstFight();
+}
+document.getElementById('guide-restart').addEventListener('click',()=>restartGuide());
+document.getElementById('guide-restart-cancel').addEventListener('click',()=>guideRestartDialog.close());
+document.getElementById('guide-restart-confirm').addEventListener('click',()=>restartGuide(true));
 homeNewGame.addEventListener('click',()=>{
   if(!loaded)return;
-  (runSave.read()?discardGameDialog:newGameDialog).showModal();
+  if(runSave.read())discardGameDialog.showModal();
+  else if(guide.next)startFirstFight();
+  else newGameDialog.showModal();
 });
 homeContinue.addEventListener('click',()=>{
   if(!loaded)return;
