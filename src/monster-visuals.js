@@ -189,7 +189,7 @@ export function createMonsterVisuals(parent){
    root.position.y+=hop.lift;
    root.scale.y-=hop.compression;
   }
-  entry.animate(e,battle.enemyTime,prep,strike,recover,hop);
+  if(!battle.guide?.shellFraction||!entry.model)entry.animate(e,battle.enemyTime,prep,strike,recover,hop);
   if(entry.model && battle.enemyStats.model==='cinderWarden')entry.model.scale.setScalar(battle.enemyStats.visualScale);
   const age=e.field?.brokenAt!=null?e.elapsed-e.field.brokenAt:-1;
   const shock=age-breakTiming.shock;

@@ -6,6 +6,7 @@ import config from '../vite.config.js';
 const browser=await chromium.launch({channel:'msedge',headless:true,args:['--no-proxy-server','--disable-background-timer-throttling']});
 const page=await browser.newPage({viewport:{width:1280,height:760},reducedMotion:'reduce'});
 const errors=[];
+page.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,500));});
 page.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,360));});
 page.setDefaultTimeout(24000);
 const read=fn=>page.evaluate(fn),wait=ms=>page.waitForTimeout(ms);
@@ -15,6 +16,18 @@ const shot=id=>page.screenshot({path:'output/guide-'+id+'.jpg',quality:78});
 const hit=(button='left')=>page.mouse.click(650,408,{button,delay:84});
 const pause=async()=>{await key('Escape');await page.waitForSelector('#settings-dialog[open]');};
 const times=()=>read(()=>{const {b}=testRun;return [b.time,b.enemyTime,b.enemy.elapsed,b.player.counterUntil,b.player.health];});
+async function breakShell(){
+ await cue('practice');
+ await page.keyboard.down('w');
+ await page.waitForFunction(()=>{const {b,player}=testRun;return Math.hypot(player.position.x-b.enemy.x,player.position.z-b.enemy.z)<1.28;});
+ await page.keyboard.up('w');
+ for(let i=0;i<75&&await read(()=>testRun.guide.waitingForAttack);i++){
+  await hit();await wait(115);
+  if(i===5)await shot('shell-hit');
+ }
+ assert(await read(()=>!testRun.guide.waitingForAttack&&testRun.b.enemy.health>0));
+ await cue('guard');
+}
 async function restartButton(){
  if(!await page.locator('#developer-mode[open]').count())await click('#developer-mode > summary');
  await click('#guide-restart');
@@ -51,7 +64,7 @@ try{
  const drill=await read(()=>[testRun.b.time,testRun.b.enemy.x,testRun.b.enemy.z]);
  await wait(1100);
  assert.deepEqual(await read(()=>[testRun.b.enemy.x,testRun.b.enemy.z]),drill.slice(1));
- await cue('guard');assert((await times())[0]-drill[0]>=9.9);
+ await shot('shell');await breakShell();
  const before=await times();
  await key('r');await key('Space');await hit();await wait(260);await shot('parry');
  assert.deepEqual(await times(),before);
@@ -108,8 +121,9 @@ try{
  await click('#home-new-game');await click('#home-random-game');await page.waitForSelector('#rank-dialog[open]');
  await click('#rank-close');await click('#new-game-cancel');
  await click('#home-settings');await restartButton();await start(true);await key('x');await cue('pose');await key('x');await cue('energy');await key('x');await cue('walk');
- await key('q');await hit();await cue('guard');
+ await key('q');await hit();await cue('practice');
  assert(await read(()=>testRun.run.guide.done.lock&&!testRun.run.guide.done.walk));
+ await breakShell();
  await pause();await click('#return-home');await click('#home-continue-game');await cue('guard');
  await pause();await page.locator('.binding-row').filter({hasText:'格挡'}).first().locator('button').click();
  await key('g');await key('Escape');await cue('guard');

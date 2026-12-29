@@ -704,12 +704,18 @@ export class Battle {
     }
     if(credited&&damage>0&&before>0&&this.passives?.scytheExecution&&before<enemy.maxHealth*GEAR.scytheThreshold)
       parts.push({element:'electric',amount:damage*GEAR.scytheDamage*this.passives.scytheExecution});
-    const practiceScale=this.guide?.waitingForAttack ? .15 : 1;
     const components=parts.map(({element,amount})=>({
-      element,damage:amount*practiceScale*talentDamage*(credited&&element!=='normal'?this.talent('elemental'):1)*
+      element,damage:amount*talentDamage*(credited&&element!=='normal'?this.talent('elemental'):1)*
         rainDamageMultiplier(rain,element)*damageResistanceMultiplier(enemy.resistances,element,delivery)*reduction,
     }));
     damage=roundDamage(components.reduce((sum,part)=>sum+part.damage,0));
+    const sealed=this.guide?.waitingForAttack&&enemy===this.enemy;
+    if(sealed&&damage>0){
+      // Split after defenses. The breaking hit still only deals 30% to the body.
+      this.guide.hitShell(damage);
+      damage=roundDamage(damage*.3);
+      for(const part of components)part.damage*=.3;
+    }
     if(enemy.surge){
       const original=damage;
       damage=enemy.surge.cap(this,enemy,damage,source,attackName??label,origin,impactLevel);
@@ -733,14 +739,14 @@ export class Battle {
     if(damage>0)enemy.lastDamageAt=this.enemyTime;
     enemy.health=roundDamage(Math.max(0,enemy.health-damage));enemy.flash=.16;if(credited)this.healRageHit(damage);
     const level=origin?.ignoreImpactResistance?impactLevel:effectiveImpactLevel(enemy,impactLevel),impact=IMPACT_LEVELS[level];
-    const impacted=this.impactEnemy(impactLevel,origin,source,enemy);
+    const impacted=!sealed&&this.impactEnemy(impactLevel,origin,source,enemy);
     this.emit(credited?'enemyHit':'environmentDamage',{enemy,damage,source,ultimateId:source==='ultimate'?this.elementalUltimate?.id:undefined,attackName,label,delivery,element,components,impactLevel:level,dazed:impacted&&Boolean(impact.daze),dazeDuration:impact.daze??0,x:enemy.x,z:enemy.z,strong:strong&&level>=2});
     const replica=this.coop&&!this.coop.host;
     if(source!=='environment'&&damage>0&&before>0)this.coop?.hit(enemy,damage,impactLevel,origin,source);
     if(!replica&&before>0&&!enemy.health){
       if(!this.backThrow||enemy!==this.backThrow.target){enemy.state='dead';enemy.elapsed=0;}
       enemy.dazeUntil=0;enemy.knockX=0;enemy.knockZ=0;this.defeated++;this.emit('enemyDefeated');
-    }else if(!replica&&enemy.health>0)enemy.onDamaged(this,source);
+    }else if(!sealed&&!replica&&enemy.health>0)enemy.onDamaged(this,source);
     const dealt=roundDamage(before-enemy.health);
     if(replica)enemy.health=before;
     if(credited&&dealt>0&&this.passives?.cinderFeed){
@@ -760,7 +766,7 @@ export class Battle {
     return dealt;
   }
   backThrowTarget(pose) {
-    if(this.backThrow||this.breakLaugh||this.player.health<=0)return undefined;
+    if(this.guide?.waitingForAttack||this.backThrow||this.breakLaugh||this.player.health<=0)return undefined;
     return this.enemies.find(enemy=>!enemy.remoteThrow&&!this.rootedEnemy(enemy)&&canBackThrow(pose,enemy,this.time));
   }
   beginBackThrow(pose,onReady) {

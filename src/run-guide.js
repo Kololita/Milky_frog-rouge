@@ -2,6 +2,8 @@ import {guideKey,prepareGuidedRun,prepareSecondBoard,scrap,spare} from './run-gu
 import {createGuideView} from './run-guide-view.js';
 import {ENERGY_STATS} from './battle-values.js';
 
+// Two fully connected punch chains deal 2 × 86 × .85 × .9 ≈ 132 damage.
+const shellMax=90;
 const meters=[
  ['health','这是血条。没血，就没你了。','#player-health'],
  ['pose','这是绷条。挨打太多，真会绷不住。','#player-guard'],
@@ -17,7 +19,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  const view=createGuideView(bindings,pad);
  const byId=id=>document.getElementById(id);
  let data,done={},seen={},dirty=false,eligible=true,encounter=null,first=false,jab=false;
- let cue=null,clock=0,gap=0,held=null,slow=1,slowUntil=0,red=null,story=0,boardStep='',shopIdle=0,practiceUntil=0;
+ let cue=null,clock=0,gap=0,held=null,slow=1,slowUntil=0,red=null,story=0,boardStep='',shopIdle=0;
  let last=performance.now(),lastX=0,lastZ=0,walked=0,ran=0,afterGuard=0;
  const active=()=>!!data?.enabled&&!paired()&&run()?.guide===data;
  const mark=id=>{if(!done[id]){done[id]=true;dirty=true;}};
@@ -32,7 +34,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  }catch{eligible=!readSave();}
  function clear(){
   cue=null;held=null;slow=1;slowUntil=gap=0;red=null;view.hide();b.guide=null;
-  encounter=null;boardStep='';afterGuard=0;practiceUntil=0;
+  encounter=null;boardStep='';afterGuard=0;
  }
  function detach(){clear();shopIdle=0;data=null;done={};seen={};dirty=false;}
  function flush(){if(dirty&&active()){dirty=false;save();}}
@@ -64,7 +66,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
     if(existing?.run.guide)writeSave({...existing,run:{...existing.run,guide:{...existing.run.guide,enabled:false}}});
    }
   }else if(data&&current?.guide===data){
-   if(mode==='reset'){data.done={};seen=data.seen={};}
+   if(mode==='reset'){data.done={};seen=data.seen={};delete data.shellHP;}
    done=data.done;data.enabled=true;clear();release();
    if(current.status==='battle')enter(current.selected);
    save();
@@ -72,7 +74,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
    const existing=!current&&readSave();
    if(existing?.run.guide){
     const saved=existing.run.guide;saved.enabled=true;
-    if(mode==='reset'){saved.done={};saved.seen={};}
+    if(mode==='reset'){saved.done={};saved.seen={};delete saved.shellHP;}
     writeSave(existing);
    }else remember(true);
   }
@@ -101,6 +103,8 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   if(data)cleanBoard();
   if(!active())return;
   gap=clock+.18;b.guide=api;encounter=node;first=node.layer===0;jab=first&&!done.guard;
+  // Old checkpoints past the opening attack must not trap the enemy again.
+  if(first&&data.shellHP==null)data.shellHP=done.attack?0:shellMax;
   const s=state();lastX=s.x;lastZ=s.z;walked=ran=0;
   if(first)b.player.energy=Math.max(b.player.energy,(b.skillStats?.energyCost??0)-ENERGY_STATS.gain*b.energyGainMultiplier);
   if(node.layer>=1)seenHint('board');
@@ -172,9 +176,6 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   if(s.locked)mark('lock');
   if(b.breakLaugh?.active)mark('laugh');
   for(const event of events){
-   if(first&&!done.attack&&(event.type==='playerSwing'||event.type==='enemyHit')){
-    practiceUntil=b.time+10;
-   }
    if(observeEvents[event.type])mark(observeEvents[event.type]);
    if(event.type==='enemyHit')mark('attack');
    if(event.type==='blocked'&&event.grade==='perfect'){
@@ -189,7 +190,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  function valid(id,s){
   const p=b.player;
   switch(id){
-   case 'practice':return b.time<practiceUntil;
+   case 'practice':return api.shellFraction>0;
    case 'guard':return held?.origin.alive&&s.guardable;
    case 'wave':case 'absorb':return s.free&&p.counterReady&&p.counterUntil>b.time&&!b.absorption&&!b.counterCharge;
    case 'potion':return s.free&&p.health<b.maxHealth*.5&&b.canUsePotion;
@@ -219,8 +220,8 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   if(!learned('broken')&&valid('broken',s)){
    show('broken','你破绷啦！',2.1,{kind:'urgent',targets:['#player-guard'],dim:.54,optional:true});return;
   }
-  if(first&&!seen.practice&&b.time<practiceUntil){
-   show('practice','试试连招，敌人暂时不会还手',Math.min(4,practiceUntil-b.time));return;
+  if(!seen.practice&&api.shellFraction>0){
+   show('practice','试试连续攻击，击碎定身壳',6);return;
   }
   if(!done.guard&&s.guardable&&b.enemies.length===1&&b.enemy.state==='windup'&&!b.enemy.hitResolved&&!b.enemy.move?.unblockable&&b.enemy.move?.kind!=='projectile'){
    const left=b.enemy.hitAt-b.enemy.elapsed;
@@ -323,7 +324,18 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  const api={advance,start,enter,prepare,detach,refreshSettings,consume,observe,tick,deferStrike,
   get active(){return active();},get next(){return eligible&&!paired();},
   get scale(){return active()?slow:1;},get frozen(){return active()&&!!cue?.stop;},
-  get waitingForAttack(){return active()&&first&&!b.allDefeated&&(!done.attack||b.time<practiceUntil);},get openingJab(){return active()&&jab;}
+  get waitingForAttack(){return active()&&first&&data.shellHP>0&&!b.allDefeated;},
+  get shellFraction(){return api.waitingForAttack&&done.attack?data.shellHP/shellMax:0;},
+  hitShell(damage){
+   mark('attack');
+   data.shellHP=Math.max(0,Math.round((data.shellHP-damage*.7)*100)/100);
+   dirty=true;
+   if(data.shellHP===0){
+    if(cue?.id==='practice')end(0);
+    b.emit('shellBroken');
+   }
+  },
+  get openingJab(){return active()&&jab;}
  };
  return api;
 }

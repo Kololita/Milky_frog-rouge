@@ -1,3 +1,4 @@
+import {createBindingShell} from './binding-shell.js';
 import {resonance} from './resonance-fx.js';
 import {addRuptureVolume,faultPathGLSL} from './stone-fissure-effects.js';
 import {stoneTerraceGLSL} from './stone-terrace.js';
@@ -149,6 +150,7 @@ export function createEnemyView(scene) {
   fissure.visible=false;group.add(fissure);
   warning.name='enemy_attack_warning';warning.position.y=.016;group.add(warning);
   const healthBar=createGpuHealthBar({width:.90,height:.10,fillWidth:.84,fillHeight:.055,background:'#37434a',color:'#e89174'});
+  let bindingShell;
   const health=healthBar.group;
   health.position.y=1.76;
   group.add(health);
@@ -330,6 +332,11 @@ export function createEnemyView(scene) {
       }
       health.visible=!dead&&!e.surge;
       healthBar.setFraction(e.health/e.maxHealth);
+      const shell=battle.guide?.shellFraction??0;
+      if(shell&&!bindingShell&&monsterVisuals.entries.raider?.model){
+        bindingShell=createBindingShell(group,health,monsterVisuals.entries.raider.model);
+      }
+      bindingShell?.(shell,e.flash,dt,events.some(event=>event.type==='shellBroken'));
       dazeStars.visible=e.state==='dazed'&&!dead;
       health.position.y=(e.uiHeight??1.76)+(e.field?e.height+.9:0)+(dazeStars.visible?.29:0);dazeStars.position.y=(e.uiHeight??1.76)-.03;
       if(dazeStars.visible)starClock.value=battle.enemyTime;

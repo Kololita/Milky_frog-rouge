@@ -145,6 +145,7 @@ export function createGameAudio(win,doc,mix=createMixer(win,doc)){
           if(e.name==='AirAttack'&&!e.connected)playerSound('heavy',.34,.8,.09);
           break;
         }
+        case 'shellBroken':playerSound('shatter',.65,.93,.12);break;
         case 'enemyHit':{
           if(e.damage<=0||e.source==='siphon'||e.source==='fistwind')break;
           // Chain ticks can hit several targets every 100 ms. Their sound

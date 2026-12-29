@@ -29,6 +29,23 @@ console.log(await p.evaluate(async()=>{
  Object.assign(r,{status:'shop',shopPurchases:{},selected:{id:'s1'}});
  expect(tick(16),undefined);expect(tick(3),'shop');r.shopEquipmentBought=true;expect(tick(),undefined);
  paired=true;tick();expect(g.active,false);expect(document.querySelector('#run-guide:not([hidden])'),null);
- return 'priority, stun, red, potion revalidation, laughter and co-op isolation passed';
+ paired=false;dialog.close();
+ Object.assign(r,{status:'battle',selected:{layer:0},guide:{enabled:true,done:{health:true,pose:true,energy:true}}});
+ b.reset('raider',{ascension:0,floor:1,profession:'earth'});g.start(r,false,false);g.enter(r.selected);
+ const punch=power=>b.damageEnemy(b.enemy,power,{origin:{x:0,z:0},source:'melee',impactLevel:2});
+ const initial=b.enemy.health;
+ g.observe([{type:'playerSwing'}]);b.time+=18;tick(18);
+ expect(g.shellFraction,1);expect(g.waitingForAttack,true);
+ const chain=[10,12,8,8,8,40];
+ expect(punch(10),2.3);expect(r.guide.shellHP,84.65);
+ for(const power of chain.slice(1))punch(power);
+ expect(g.waitingForAttack,true);
+ g.enter(r.selected);expect(g.shellFraction<.5,true);
+ for(const power of chain.slice(0,-1))punch(power);
+ expect(g.waitingForAttack,true);expect(punch(40),9.18);
+ expect(g.waitingForAttack,false);expect(b.takeEvents().filter(e=>e.type==='shellBroken').length,1);
+ expect(Math.abs(b.enemy.health/initial-.677)<.005,true);
+ expect(punch(10),7.65);
+ return 'shell split and break, priority, stun, red, potion revalidation, laughter and co-op isolation passed';
 }));
 }finally{await browser.close()}
