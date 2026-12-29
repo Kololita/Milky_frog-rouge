@@ -41,7 +41,7 @@ export const MONSTER_STATS=tunable('MONSTER_STATS',{
   moves:[
    new ProjectileMove({label:"晶矢三射",prepare:1.85,swing:0.25,recovery:2.1,motion:"shoot",recoveryMovement:{"start":0.5,"forward":0.85,"side":0.55},projectile:{"speed":10,"range":26,"radius":0.12,"height":0.85,"count":3,"spread":0.16,"color":"#ef7976"},motionMultiplier:1.8,poseDamage:18,reach:26,halfAngle:18*Math.PI/180,heightMin:0.73,heightMax:0.97}),
    new AttackMove({label:"回身甩尾",startupResilience:2,prepare:0.75,swing:0.3,recovery:1.3,motion:"tail-sweep",motionMultiplier:2.3,poseDamage:22.5,reach:1.8,halfAngle:120*Math.PI/180,heightMin:0.05,heightMax:0.75}),
-   new MovementMove({label:"后撤步",prepare:.18,swing:.70,recovery:1,motion:"retreat",retreat:4,retreatHop:{height:.36,settle:.20,compression:.10}}),
+   new MovementMove({label:"后撤步",prepare:.18,swing:.70,recovery:1,motion:"retreat",retreat:4.7,retreatHop:{height:.36,settle:.20,compression:.10}}),
   ]},
  mirrorGuard:{...base,standalone:false,resistances:{normal:35,water:20,fire:20,electric:0,melee:10,ranged:30},bodyHeight:1.65,health:315,attackPower:7,radius:0.43,speed:1.45,turnRate:3.5,windupTurnRate:6,noticeRange:40,stopDistance:1.7,ai:{"startAnywhere":true,"rules":[{"min":3,"move":3},{"ready":"nextParryAt","attackingOrCadence":{"period":3,"index":1},"move":1}],"cycle":[0]},name:"镜盾侍",visual:"mirrorGuard",model:"mirrorGuard",uiHeight:1.95,color:"#718ca6",
   moves:[

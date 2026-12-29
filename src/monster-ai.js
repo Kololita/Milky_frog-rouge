@@ -43,6 +43,8 @@ function beginMove(battle,index,repeated=false,thresholdTriggered=false,pose=nul
  e.hitAt=e.telegraph+contactOffset;
  e.nextChannelHit=e.hitAt;
  e.windup=e.telegraph+e.swingDuration;
+ if(e.move.kind==='projectile'&&e.stats.combatRole==='ranged'&&battle.isGroupAggressor?.(e)===false)
+   battle.nextSupportShot=battle.enemyTime+(e.stats.visual==='spitter'?7:8);
  e.retreatHeading=e.heading;
  e.leapDistance=0;
  e.state='windup';e.elapsed=0;e.hitResolved=false;e.lungeDone=0;e.retreatDone=0;e.superArmor=e.move.startupResilience>=3;e.moving=false;
@@ -52,6 +54,9 @@ function beginMove(battle,index,repeated=false,thresholdTriggered=false,pose=nul
 function selectMove(battle,distance){
  const e=battle.enemy,stats=battle.enemyStats,policy=stats.ai??MOB_AI_DEFAULTS;
  const value=x=>typeof x==='string'?x.split('.').reduce((o,k)=>o?.[k],stats):x;
+ // The spitter's fallback cycle includes retreat. Waiting for a ranged
+ // support turn must never select it at long range.
+ if(stats.visual==='spitter'&&distance>=stats.retreatDistance&&!moveAvailable(battle,0,distance))return null;
  const inReach=distance<=stats.stopDistance+MOB_RULES.approachTolerance||
   (battle.isGroupAggressor?.(e)===false&&stats.moves.some((move,index)=>move.kind==='melee'&&moveAvailable(battle,index,distance)));
  for(const rule of policy.rules??[]){

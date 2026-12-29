@@ -118,10 +118,12 @@ export function createRunUI(doc,{coop,preferredRank=()=>4,eventState=()=>({}),ap
  }
  function leaveEvent(node,attack=false){
   const fight=attack||Boolean(run.eventResult?.ambush);
+  const challenge=node.eventId==='hiddenPool'&&run.map.rows.at(-1)[0].encounter==='surge';
   together('event-end/'+node.id,'等待队友完成事件',other=>{
-   if(fight||other)return startAmbush(node,run);
+   if(other==='surge')run.revealSurge();
+   if(fight||other===true)return startAmbush(node,run);
    if(run?.finishEvent())map();
-  },fight);
+  },challenge?'surge':fight);
  }
  const eventUI=createRunEventUI(doc,{state:eventState,apply:applyEvent,award,mountToolbar,updateToolbar,updateRoute:showMini,saveProgress:checkpoint,awardTalent,reforge:eventReforge,startAmbush:node=>leaveEvent(node,true),
   openWorkshop:(action,done)=>eventWorkshop?.open({action,done}),

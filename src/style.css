@@ -622,3 +622,15 @@ html body.assembly-cursor-active,html body.assembly-cursor-active *{cursor:none!
 #equipment-detail.talents dt{color:#f4da9b;font-weight:bold;margin-bottom:8px}
 @media(max-width:760px){#equipment-detail{width:94vw}#equipment-detail>div{grid-template-columns:1fr}#equipment-portrait{display:none}}
 #boss-hint:not(:empty){font:600 16px/1.95 "Microsoft YaHei",sans-serif;color:#ffefc3;text-shadow:0 1px 4px #111}
+
+#home-surge{width:100%;display:flex;align-items:center;justify-content:space-between;font-size:16px;margin:4px 0}
+#home-surge small{font-size:11px}
+#settings-form .setting-group,#settings-form .lock-pref{grid-column:1/-1;border:1px solid #bdd2c6;border-radius:12px;min-width:0}
+#settings-form .setting-group summary{cursor:pointer;padding:13px 16px;font-weight:600;font-size:15px}
+#settings-form .setting-group fieldset{border:0;padding-top:0}
+#settings-form .lock-pref{display:flex;align-items:center;gap:10px;margin:0;background:#dcece2;color:#294d42;padding:12px 16px;cursor:pointer;font-weight:600}
+#settings-form .lock-pref small{font-weight:400}
+#settings-form .lock-pref input{margin-left:auto}
+html.campus :is(#home-coop,#arena-coop,#developer-mode:not([open])){display:none!important}
+
+#practice-surge{grid-column:1/-1}

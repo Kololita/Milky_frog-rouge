@@ -68,7 +68,7 @@ export class Battle {
     this.runGold=runGold;
     this.tookEnemyHealthDamage=false;this.runAttackLockUntil=0;this.counterOrbOrigin=null;this.counterCharge=null;this.pendingChargeMultiplier=1;this.drinking=null;this.encounterFloor=Math.max(0,Math.floor(floor));
     this.encounter=encounterFor(mode);this.mode=this.encounter.id;this.coolingValves=createCoolingState(this.mode);this.sceneryColliders=createFoundryColliders(this.mode);this.enemyStats=this.encounter.stats;
-    this.groupAggressor=null;this.groupAggroChangedAt=-Infinity;this.time=0;this.enemyTime=0;this.windQueue=[];this.events=[];this.attack=null;this.absorption=null;this.breakLaugh=null;this.backThrow=null;this.defeated=0;
+    this.nextSupportShot=3;this.groupAggressor=null;this.groupAggroChangedAt=-Infinity;this.time=0;this.enemyTime=0;this.windQueue=[];this.events=[];this.attack=null;this.absorption=null;this.breakLaugh=null;this.backThrow=null;this.defeated=0;
     this.waves=[];this.waveHitUntil=new WeakMap();this.nextWaveId=0;this.enemyProjectiles=[];this.nextEnemyProjectileId=0;this.attackIntent=0;this.elementalUltimate=null;this.earthExit=null;
     this.player={effects:new StatusEffects(),resistances:{...NO_RESISTANCES,...this.profession?.resistances},lastHealthLossAt:0,shield:0,health:PLAYER_STATS.health,attackPower:PLAYER_STATS.attackPower,energy:0,rageUntil:0,fistwindUntil:0,nextDrainTick:Infinity,counterReady:false,counterUntil:0,lateGuardDamageRatio:GUARD_STATS.lateDamageRatio,invulnerableUntil:0,lastGuardHit:-Infinity,deadTime:0};
     this.player.pose=PLAYER_STATS.pose;this.player.potions=POTION_STATS.capacity;this.player.longarmUntil=0;this.player.drainUntil=0;this.player.energyGainMultiplier=1;
@@ -1138,7 +1138,7 @@ export class Battle {
   }
   isGroupAggressor(enemy){return !this.groupAggressor?.alive||enemy===this.groupAggressor;}
   canEnemyChase(enemy,distance){
-    return this.isGroupAggressor(enemy)||(enemy.stats.combatRole!=='ranged'&&distance<=MOB_RULES.groupMeleeChaseRange);
+    return this.isGroupAggressor(enemy)||(enemy.stats.combatRole==='ranged'?distance>10:distance<=MOB_RULES.groupMeleeChaseRange);
   }
   canEnemyAttack(enemy,move,distance){
     if(this.isGroupAggressor(enemy)||!isDamagingMove(move))return true;
@@ -1146,6 +1146,11 @@ export class Battle {
     const range=distance??(sample?Math.hypot(enemy.x-sample.x,enemy.z-sample.z):Infinity);
     const reach=(move.reach??0)+PLAYER_STATS.radius+(move.lunge??0);
     const ranged=move.kind==='projectile'||move.kind==='channel';
+    // A committed volley can finish even if the nearest aggressor changed.
+    if(move.kind==='projectile'&&enemy.stats.combatRole==='ranged'){
+      if(enemy.state==='windup'&&enemy.move===move)return true;
+      if(range>MOB_RULES.groupRangedRange)return range<=Math.min(12,reach)&&this.enemyTime>=(this.nextSupportShot??3);
+    }
     return range<=(ranged?Math.min(reach,MOB_RULES.groupRangedRange):reach);
   }
   updateEnemy(worldDt,pose){

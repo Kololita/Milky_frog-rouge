@@ -71,14 +71,14 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
     },
     setNickname(value){
       values.nickname=nickname(value);
-      const input=doc.getElementById?.('player-nickname');
-      if(input)input.value=values.nickname;
       save(showNickname);
     },
-    open(){if(!panel||opened)return;opened=true;onOpen();panel.showModal();},
+    open(){if(!panel||opened)return;opened=true;for(const group of panel.querySelectorAll?.(".setting-group, #developer-mode")??[])group.open=false;onOpen();panel.showModal();},
     close(){if(!opened)return;opened=false;capture=null;panel.close();onClose();},
   };
   if(!panel){apply(values);return api;}
+  const campus=win.location?.hostname?.endsWith('.pages.dev')||new URLSearchParams(win.location?.search).has('campus');
+  if(campus)doc.documentElement.classList.add('campus');
   const form=doc.getElementById('settings-form'),bindingList=doc.getElementById('key-bindings'),message=doc.getElementById('binding-message');
   const buttons=new Map();
   for(const [action,label] of Object.entries(labels)){
@@ -109,10 +109,14 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
     if(modal?.open&&modal!==panel)return;
     if(!modal&&event.target?.closest?.('#run-class-screen'))return;
     if(capture)return rebind(event.code,event);
-    if(event.target?.id==='player-nickname'){
-      if(event.isComposing)return;
-      if(event.code==='Enter'){event.preventDefault();event.target.blur();return;}
-      if(event.code==='Escape')event.target.blur();
+    if(campus&&(event.code==='Backquote'||event.key==='·')&&!event.repeat){
+      if(event.target?.matches?.('input,textarea,[contenteditable]'))return;
+      event.preventDefault();event.stopImmediatePropagation();
+      if(!opened)api.open();
+      const dev=doc.getElementById('developer-mode');
+      dev.open=!dev.open;
+      if(dev.open)dev.scrollIntoView({block:'nearest'});
+      return;
     }
     if(event.code==='Escape'){
       event.preventDefault();event.stopImmediatePropagation();

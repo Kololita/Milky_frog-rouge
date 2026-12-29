@@ -19,7 +19,7 @@ export function createBattleHUD(doc,scene=null) {
   const energyText=byId('energy-value');
   const energyBar=byId('player-energy'),rageFilter=byId('rage-filter');let rageActive;
   const damageNumber=byId('combo-damage'),projected=new Vector3();
-  const bossPanel=byId('boss-hud'),bossName=byId('boss-name'),bossFill=byId('boss-health-fill'),bossHint=byId('boss-hint');
+  const bossPanel=byId('boss-hud'),bossName=byId('boss-name'),bossFill=byId('boss-health-fill');
   let damageTotal=0,lastDamageAt=-Infinity,lastTime=0,energyFull;
   const hitNumbers=new Map();
   const threatTags=[];
@@ -123,27 +123,6 @@ export function createBattleHUD(doc,scene=null) {
     panel?.classList.remove('raging');rageFilter?.classList.remove('active');energyBar?.classList.remove('full','draining-skill');
     damageTotal=0;lastDamageAt=-Infinity;clearHitNumbers();if(damageNumber)damageNumber.hidden=true;
   },get damageTotal(){return damageTotal;},updateTarget(battle,camera,visible=true,hero=null){
-    if(bossHint){
-      const s=battle.surge,actor=s?.active;
-      let cue=s&&s.until>s.clock?s.hint:actor?.move?.label??'';
-      if(actor&&hero&&s.phase>=2&&s.clock>=s.until&&actor.elapsed<actor.hitAt){
-        const wet=s.water.wet(hero,s.clock),element=actor.move.element;
-        if(element==='fire'&&s.water.history.length){
-          if(wet)cue+=' · 脚下积水可挡火';
-          else if(s.water.contact(hero,5.2,s.clock))cue+=' · 踏水避火';
-        }
-        if(element==='electric'&&wet)cue+=' · 离开积水';
-      }
-      if(actor&&hero&&s.phase===2){
-        const dx=actor.x-hero.x,dz=actor.z-hero.z,m=camera.matrixWorld.elements;
-        const a=Math.atan2(dx*m[0]+dz*m[2],-dx*m[8]-dz*m[10]);
-        const dir=['前方','右前','右侧','右后','身后','左后','左侧','左前'][(Math.round(a*4/Math.PI)+8)%8];
-        cue=dir+' · '+(actor.id?'雷':'火')+'　'+cue;
-      }
-      const cores=s&&battle.enemies.find(e=>e.cores)?.cores;
-      if(cores)cue=(cores===2?'◆◆':'◆')+'  '+cue;
-      text(bossHint,cue);
-    }
     showThreat(battle,camera,visible);
     if(bossPanel)bossPanel.hidden=!visible||battle.encounter.kind!=='boss';
     if(!damageNumber)return;

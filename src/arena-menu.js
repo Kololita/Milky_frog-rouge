@@ -5,6 +5,8 @@ export function createArenaMenu(doc,{select=()=>{}}={}){
  if(!dialog)return {entries,setReady(){}};
  const choose=id=>{if(!ready)return;dialog.close();select(id);};
  const boss=doc.getElementById('home-samurai');if(boss){boss.addEventListener('click',()=>choose('samurai'));entries.push({id:'samurai',button:boss});}
+ const surge=doc.getElementById('home-surge');
+ if(surge){surge.addEventListener('click',()=>choose('surge'));entries.push({id:'surge',button:surge});}
  root?.replaceChildren();
  if(root)for(const [kind,label] of [['boss','首领'],['elite','精英'],['monster','小怪'],['training','训练']]){
   const section=doc.createElement('section'),heading=doc.createElement('h3'),grid=doc.createElement('div');

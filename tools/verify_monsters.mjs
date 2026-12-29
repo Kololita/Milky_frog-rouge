@@ -58,3 +58,16 @@ for(let seed=0;seed<100;seed++){
 }
 assert.deepEqual(seenElites,new Set(ENCOUNTER_POOLS.elite));
 console.log('MONSTERS_VERIFIED: 4 distinctive models/controllers at 30/60/144FPS, attacks, no tunneling, armor openings, impact/backthrow rules and diverse seeded maps');
+
+for(const mode of ['mirror-spitter','mirror-lantern','spitter-raider','spitter-shellbug','raider-lantern']){
+ const b=new Battle();b.reset(mode);
+ const support=b.enemies.find(e=>e.stats.combatRole==='ranged');
+ for(const e of b.enemies)Object.assign(e,{x:e.id*.9,z:e===support?9:e.stats.combatRole==='ranged'?8:1.5});
+ let shots=0;
+ for(let i=0;i<1800;i++){
+  b.update(1/60,pose);
+  shots+=b.takeEvents().filter(ev=>ev.type==='enemyProjectileReleased'&&ev.enemy.stats.combatRole==='ranged').length;
+  assert(Math.hypot(support.x,support.z)<13,mode+' retreated beyond support range');
+ }
+ assert(shots>=3&&shots<=6,mode+' support volleys: '+shots);
+}

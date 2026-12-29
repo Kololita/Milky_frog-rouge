@@ -42,6 +42,11 @@ const emblems={
 
 // Keys match the boss encounter IDs used by the map.
 const bossEmblems=new Map([
+ ['surge',`
+  <path class="crest-dark" d="M12 46Q14 16 36 13Q57 17 60 46C60 59 12 59 12 46Z"/>
+  <path class="crest-light" d="M19 39Q20 25 32 21L26 31Z M39 22 29 39H36L32 49 46 33H39L44 22Z"/>
+  <path class="crest-detail" d="M17 47Q36 55 55 47"/>
+ `],
  ['samurai',`
   <path class="crest-ink" d="M36 23 24 18l-9-10 2 14 10 8Zm0 0 12-5L57 8l-2 14-10 8Z"/>
   <path class="crest-dark" d="M18 33 22 23q14-10 28 0l4 10 5 16-10 7-5-14H28l-5 14-10-7Z"/>

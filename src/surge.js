@@ -6,7 +6,7 @@ import {TidalWater,WARNING} from './surge-water.js';
 const GROUND_WINDOW=.20;
 import {angle,dist,inside,offset,mix,clamp,TAU,PI,LANDING,FLIGHT,blastRadius,sample,aim,tunes,scaleFor,formFor,contour,dent,relax} from './surge-shape.js';
 
-const names=['','潮生 · 潜渊','潮生 · 双劫','潮生 · 归一'];
+const names=['','史莱姆牢大 · 潜渊','史莱姆牢大 · 双劫','史莱姆牢大 · 归一'];
 const moves={water:['tide','divide','wash','ram','drop'],fire:['burst','seed','ram','drop'],
  electric:['cleave','rail','ram'],prism:Object.keys(tunes)};
 const ranges={
@@ -455,7 +455,7 @@ export class Surge{
    this.second=pair;
    const rest=this.phase===1?m.recovery+.43:this.phase===2?m.recovery*.80:m.recovery*.73;
    // Drinking takes 2s. Preserve the next tell and give a reaction margin.
-   e.recovery=pair?.53:this.phase>1&&(heavy||finisher)?Math.max(rest,this.phase===2?1.53:1.62):rest;
+   e.recovery=pair?.53:this.phase>1&&(heavy||finisher)?Math.max(rest*.94,this.phase===2?1.47:1.55):rest*.94;
    this.next=this.clock+e.recovery+(this.phase===2?.30:0);
  }
  resolve(e,b,p,shape){
@@ -514,7 +514,7 @@ export class Surge{
  }
 }
 export const SURGE={id:'surge',kind:'boss',Actor:SurgeActor,createSurge:b=>new Surge(b),
- stats:{...Monster.defaults,visual:'surge',name:'潮生',health:2106,attackPower:6.35,permanentSuperArmor:true,
+ stats:{...Monster.defaults,visual:'surge',name:'史莱姆牢大',health:2106,attackPower:6.35,permanentSuperArmor:true,
   spawn:{x:0,z:4.85,heading:PI},bodyHeight:2.05,bodyPlan:'nonhumanoid',backThrowable:false,respawn:Infinity,
   radius:1.03,noticeRange:35,speed:2.55,turnRate:3.2,windupTurnRate:3.8,
   resistances:{melee:10,ranged:7,normal:16,water:10,fire:10,electric:10}}};

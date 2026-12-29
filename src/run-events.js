@@ -68,6 +68,10 @@ export const RUN_EVENTS=[
   pass,
  ]},
  {id:'ambush',name:'荒野遭遇',repeat:.10,battle:true,choices:[{label:'迎战',detail:'进入一场普通战斗，按普通战斗规则结算。'}]},
+ {id:'hiddenPool',name:'幽潭来客',rare:true,choices:[
+  {label:'饮下泉水',detail:'恢复全部生命',heal:1},
+  {label:'回应水底的挑战',detail:'最终首领换成隐藏首领「史莱姆牢大」',hiddenBoss:true}
+ ]},
 ];
 export function eventForNode(node,excluded=null,context=null){
  if(node.debugEventIndex!==undefined)return RUN_EVENTS[node.debugEventIndex]??emptyEvent;
@@ -75,6 +79,9 @@ export function eventForNode(node,excluded=null,context=null){
  const random=seededRandom((node.eventSeed??node.encounterRoll)>>>0);
  if(context){
   const history=context.run.path.map(id=>context.run.map.nodes.find(room=>room.id===id)?.eventId).filter(Boolean);
+  // One draw per expedition, on the first visited event. Reloading cannot reroll it.
+  if(!history.length&&context.run.map.seed!=null&&seededRandom(deriveSeed(context.run.map.seed,'hiddenPool'))()<.05)
+   return RUN_EVENTS.find(e=>e.rare);
   let roll=random();
   const repeatOffers=[];
   for(const event of RUN_EVENTS.filter(entry=>entry.repeat)){
@@ -89,7 +96,7 @@ export function eventForNode(node,excluded=null,context=null){
   roll*=Math.max(1,total);
   for(const {event,chance} of repeatOffers){roll-=chance;if(roll<0)return event;}
  }
- const available=RUN_EVENTS.filter(event=>!event.repeat&&!excluded?.has(event.id)&&
+ const available=RUN_EVENTS.filter(event=>!event.rare&&!event.repeat&&!excluded?.has(event.id)&&
   (context?(!event.available||event.available({...context,node})):event.id!=='survey'||node.layer<8));
  return available.length?available[Math.floor(random()*available.length)]:emptyEvent;
 }
@@ -316,6 +323,7 @@ export function createRunEventUI(doc,{state,apply,award,mountToolbar,updateToolb
     if(effect.work==='reforge'){openReforge(effect);return;}
     const settle=()=>{
      chosen=true;run.gold=effect.gold;apply(effect);
+     if(choice.hiddenBoss)run.revealSurge();
      if(effect.plan)run.setEventPlan(effect.plan);
      if(choice===pass){finish();return;}
      if(effect.talent){run.talents={...run.talents,[effect.talent]:(run.talents[effect.talent]??0)+1};awardTalent(run.talents);}

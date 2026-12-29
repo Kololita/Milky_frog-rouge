@@ -588,6 +588,7 @@ runGame=createRunUI(document,{
    battle.startTalentEncounter();
    if(opening.openingDamage)battle.applyPlayerStatus(opening.openingDamage);
    if(opening.enemyHealthFactor!==1)for(const enemy of battle.enemies)enemy.health=enemy.maxHealth=Math.round(enemy.maxHealth*opening.enemyHealthFactor*100)/100;
+   if(battle.surge)battle.surge.hp=battle.surge.max=battle.enemy.maxHealth;
    guide.enter(node);
    coop?.fight(node,player);
   },
@@ -768,10 +769,16 @@ document.getElementById('equipment-dialog')?.addEventListener('cancel',event=>{
  event.preventDefault();event.stopImmediatePropagation();settings.open();
 },true);
 const saveAndExit=document.getElementById('return-home');
+const trainSurge=document.getElementById('practice-surge');
+trainSurge?.addEventListener('click',()=>{
+  if(!inPractice||battle.mode!=='practice'||coop?.inRoom||runGame?.run)return;
+  settings.close();document.getElementById('home-surge').click();
+});
 const openHomeSettings=document.getElementById('home-settings');
 openHomeSettings?.addEventListener('click',()=>settings.open());
 document.getElementById('settings-dialog')?.addEventListener('toggle',event=>{
   if(event.newState==='open'&&saveAndExit){
+    if(trainSurge)trainSurge.hidden=!(inPractice&&battle.mode==='practice'&&!coop?.inRoom&&!runGame?.run);
     saveAndExit.hidden=!coop?.inRoom&&!homeScreen.hidden;
     guide.refreshSettings();
     saveAndExit.textContent=coop?.inRoom?(coop.active&&!coop.arena&&runGame.run?'保存并退出联机':'退出联机'):'保存并退出';

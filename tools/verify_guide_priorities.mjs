@@ -12,8 +12,8 @@ console.log(await p.evaluate(async()=>{
  const b=new Battle();b.reset('raider');
  const r={inventory:[],status:'battle',selected:{layer:2},guide:{enabled:true,done:{attack:true,guard:true}}};
  let now=performance.now(),free=false,paired=false;
- const state=()=>({free,guardable:free,x:0,z:0});
- const g=createRunGuide({battle:b,gear:{},storage:localStorage,readSave:()=>null,save(){},run:()=>r,pad:()=>false,bindings:()=>DEFAULT_BINDINGS,state,release(){},settings:{},paired:()=>paired});
+ let locked=false;const state=()=>({locked,free,guardable:free,x:0,z:0});
+ const g=createRunGuide({battle:b,gear:{},storage:localStorage,readSave:()=>null,save(){},run:()=>r,pad:()=>false,bindings:()=>DEFAULT_BINDINGS,state,release(){},settings:{values:{manualLock:false}},paired:()=>paired});
  g.start(r,false,false);g.enter(r.selected);
  const tick=(duration=.1)=>{for(let i=0;i<duration*20;i++)g.tick(now+=50);return document.querySelector('#run-guide:not([hidden])')?.dataset.hint};
  const expect=(actual,exp)=>{if(actual!==exp)throw Error('wanted '+exp+' got '+actual)};
@@ -37,15 +37,17 @@ console.log(await p.evaluate(async()=>{
  g.observe([{type:'playerSwing'}]);b.time+=18;tick(18);
  expect(g.shellFraction,1);expect(g.waitingForAttack,true);
  const chain=[10,12,8,8,8,40];
- expect(punch(10),2.3);expect(r.guide.shellHP,84.65);
+ expect(punch(10),2.3);expect(r.guide.shellHP,45.65);
  for(const power of chain.slice(1))punch(power);
  expect(g.waitingForAttack,true);
  g.enter(r.selected);expect(g.shellFraction<.5,true);
- for(const power of chain.slice(0,-1))punch(power);
- expect(g.waitingForAttack,true);expect(punch(40),9.18);
+ expect(punch(10),2.3);
  expect(g.waitingForAttack,false);expect(b.takeEvents().filter(e=>e.type==='shellBroken').length,1);
- expect(Math.abs(b.enemy.health/initial-.677)<.005,true);
+ expect(Math.abs(b.enemy.health/initial-.82)<.005,true);
  expect(punch(10),7.65);
+ b.reset('surge');b.surge.enter(b,2);r.selected.layer=15;g.enter(r.selected);locked=true;
+ expect(tick(.45),'duoLock');expect(g.frozen,true);g.advance();
+ expect(tick(.1),'duoTip');g.advance();expect(g.frozen,false);
  return 'shell split and break, priority, stun, red, potion revalidation, laughter and co-op isolation passed';
 }));
 }finally{await browser.close()}

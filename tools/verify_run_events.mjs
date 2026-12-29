@@ -119,5 +119,17 @@ function rest(run){enter(run,'rest');assert(run.beginRest()&&run.finishRest());}
  for(let seed=0;seed<200;seed++)assert.notEqual(eventForNode({eventSeed:seed,layer:5,next:[]},null,{state:player,run}).id,'master');
  const master=scenario('master');master.inventory=owned;assert.equal(choice(master,0),null);
 }
-assert.equal(RUN_EVENTS.length,14);
+assert.equal(RUN_EVENTS.length,15);
+{
+ let offers=0;
+ const run=new RunProgress('100000001'),node=run.map.nodes.find(n=>n.type==='event');
+ for(let i=0;i<10000;i++){
+  run.map.seed=String(100000000+i);
+  if(eventForNode(node,null,{run,state:player}).id==='hiddenPool')offers++;
+ }
+ assert(offers>425&&offers<575);
+ run.revealSurge();
+ assert.equal(RunProgress.restore(JSON.parse(JSON.stringify(run.snapshot()))).map.rows.at(-1)[0].encounter,'surge');
+ assert.equal(new RunProgress('100000001').map.rows.at(-1)[0].encounter,'samurai');
+}
 console.log('RUN_EVENTS_VERIFIED');

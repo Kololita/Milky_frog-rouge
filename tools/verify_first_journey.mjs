@@ -125,7 +125,7 @@ try{
  assert(await read(()=>testRun.run.guide.done.lock&&!testRun.run.guide.done.walk));
  await breakShell();
  await pause();await click('#return-home');await click('#home-continue-game');await cue('guard');
- await pause();await page.locator('.binding-row').filter({hasText:'格挡'}).first().locator('button').click();
+ await pause();await click('.setting-group:has(.bindings-field) > summary');await page.locator('.binding-row').filter({hasText:'格挡'}).first().locator('button').click();
  await key('g');await key('Escape');await cue('guard');
  assert.equal(await page.locator('#run-guide kbd').textContent(),'G');
  await key('g');await cue('absorb');

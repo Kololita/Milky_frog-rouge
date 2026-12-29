@@ -3,7 +3,7 @@ import {createGuideView} from './run-guide-view.js';
 import {ENERGY_STATS} from './battle-values.js';
 
 // Two fully connected punch chains deal 2 × 86 × .85 × .9 ≈ 132 damage.
-const shellMax=90;
+const shellMax=51;
 const meters=[
  ['health','这是血条。没血，就没你了。','#player-health'],
  ['pose','这是绷条。挨打太多，真会绷不住。','#player-guard'],
@@ -104,7 +104,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
   if(!active())return;
   gap=clock+.18;b.guide=api;encounter=node;first=node.layer===0;jab=first&&!done.guard;
   // Old checkpoints past the opening attack must not trap the enemy again.
-  if(first&&data.shellHP==null)data.shellHP=done.attack?0:shellMax;
+  if(first)data.shellHP=Math.min(shellMax,data.shellHP??(done.attack?0:shellMax));
   const s=state();lastX=s.x;lastZ=s.z;walked=ran=0;
   if(first)b.player.energy=Math.max(b.player.energy,(b.skillStats?.energyCost??0)-ENERGY_STATS.gain*b.energyGainMultiplier);
   if(node.layer>=1)seenHint('board');
@@ -213,6 +213,13 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
    return;
   }
   if(clock<gap||clock<afterGuard)return;
+  if(b.surge?.phase===2&&!b.surge.scene&&s.locked&&!done.duoTip){
+   if(!done.duoLock){
+    const tip=settings.values.manualLock?'点按 {KeyQ} 换目标，长按解除':'按朝向切换目标，再按 {KeyQ} 解除锁定';
+    show('duoLock',tip+'　按任意键继续',Infinity,{kind:'intro',stop:true});
+   }else show('duoTip','设置里可切换手动锁敌模式　按任意键继续',Infinity,{kind:'intro',stop:true});
+   return;
+  }
   const meter=meters.find(([id])=>!done[id]);
   if(first&&meter){
    show(meter[0],meter[1]+'　按任意键继续',Infinity,{kind:'intro',stop:true,targets:[meter[2]],dim:.82});return;

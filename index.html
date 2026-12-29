@@ -205,7 +205,7 @@
       </section>
       <div id="combo-damage" class="combo-damage" aria-label="本次连击累计伤害" hidden></div>
       <button id="settings-open" class="settings-open" type="button" aria-haspopup="dialog" aria-label="设置" title="设置 · Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l.6 2.4 2 .9 2.2-.7 3 5.2-1.7 1.8v2.1l1.7 1.8-3 5.2-2.2-.7-2 .9L15 24H9l-.6-2.4-2-.9-2.2.7-3-5.2L2.9 14v-2.1L1.2 10l3-5.2 2.2.7 2-.9z" transform="translate(1 -1) scale(.9)"/><circle cx="12" cy="11" r="3.2"/></svg></button>
-      <dialog id="boss-arena-dialog" aria-labelledby="arena-title"><div class="settings-heading"><h2 id="arena-title">竞技场</h2><button id="arena-close" type="button" aria-label="关闭竞技场列表">返回</button></div><button id="home-samurai" type="button" disabled>武士 <small>困难 · 快慢刀</small></button><button id="arena-coop" type="button" disabled>双人竞技场 <small>局域网</small></button><div id="arena-encounters"></div></dialog>
+      <dialog id="boss-arena-dialog" aria-labelledby="arena-title"><div class="settings-heading"><h2 id="arena-title">竞技场</h2><button id="arena-close" type="button" aria-label="关闭竞技场列表">返回</button></div><button id="home-samurai" type="button" disabled>武士 <small>困难 · 快慢刀</small></button><button id="home-surge" type="button" disabled>史莱姆牢大 <small>首领训练</small></button><button id="arena-coop" type="button" disabled>双人竞技场 <small>局域网</small></button><div id="arena-encounters"></div></dialog>
       <dialog id="rank-dialog" aria-labelledby="rank-heading">
         <div class="rank-screen">
           <header>
@@ -242,7 +242,9 @@
       <dialog id="settings-dialog" aria-labelledby="settings-title">
         <div class="settings-heading"><div><span class="eyebrow">PREFERENCES</span><h2 id="settings-title">游戏设置 <button type="button" id="settings-rank" aria-haspopup="dialog" title="选择进阶"></button></h2></div><button id="settings-close" type="button">返回游戏 · Esc</button></div>
         <form id="settings-form" onsubmit="return false">
-          <fieldset><legend>画面与性能</legend>
+          <button type="button" id="practice-surge" hidden>首领训练 · 史莱姆牢大</button>
+          <label class="lock-pref">手动切换锁定目标 <small>多敌时点按换目标，长按解除</small><input type="checkbox" data-setting="manualLock"></label>
+          <details class="setting-group"><summary>画面与性能</summary><fieldset>
             <label>渲染分辨率<select data-setting="resolution"><option value="native">自动 · 最高 2 倍像素</option><option value="1920x1080">1920 × 1080</option><option value="1600x900">1600 × 900</option><option value="1280x720">1280 × 720</option><option value="960x540">960 × 540</option></select></label>
             <p class="settings-note">按窗口比例适配所选像素预算，保持画面比例。</p>
             <label>垂直同步<input type="checkbox" checked disabled></label><p class="settings-note">由浏览器与显示器控制，网页无法强制关闭。帧率上限可单独调整。</p>
@@ -254,26 +256,23 @@
             <label>水体画质<select data-setting="waterQuality"><option value="low">性能</option><option value="high">高</option></select></label>
             <label>画面亮度<input type="range" data-setting="brightness" min="0.7" max="1.6" step="0.05"></label>
             <button id="settings-fullscreen" type="button">切换全屏</button>
-          </fieldset>
-          <fieldset><legend>镜头与界面</legend>
-            <label>玩家昵称<input type="text" id="player-nickname" data-setting="nickname" placeholder="奶蛙" autocomplete="off" maxlength="24" aria-describedby="nickname-tip"></label>
-            <p id="nickname-tip" class="settings-note">最多 12 个字符，自动保存在本机。留空恢复默认昵称。</p>
+          </fieldset></details>
+          <details class="setting-group"><summary>镜头与界面</summary><fieldset>
             <label>镜头距离<select data-setting="camera"><option value="near">近</option><option value="medium">中</option><option value="far">远</option></select></label>
             <label>鼠标灵敏度<input type="range" data-setting="sensitivity" min="0.25" max="2.5" step="0.05"></label>
-            <label>多目标手动切换（点按换敌，长按解除）<input type="checkbox" data-setting="manualLock"></label>
             <label>反转水平视角<input type="checkbox" data-setting="invert"></label>
-            <label title="仅在自动分辨率下生效。单人首领、精英和双人全程根据本机帧率调整 3D 分辨率。">战斗与联机自适应画质<input type="checkbox" data-setting="adaptiveArena"></label>
+            <label title="仅在自动分辨率下生效。首领、精英和同机双人全程根据本机帧率调整 3D 分辨率。">战斗自适应画质<input type="checkbox" data-setting="adaptiveArena"></label>
             <label>冲击镜头晃动<input type="checkbox" data-setting="shake"></label>
             <label>显示UI程度<select data-setting="ui"><option value="none">无</option><option value="simple">简略</option><option value="detailed">详细</option></select></label>
-          </fieldset>
-          <fieldset class="sound-field"><legend>声音</legend>
+          </fieldset></details>
+          <details class="setting-group"><summary>声音</summary><fieldset class="sound-field">
             <label>音乐<input type="range" min="0" max="1" step="0.01" data-setting="musicVolume"></label>
             <label>音效与语音<input type="range" min="0" max="1" step="0.01" data-setting="effectVolume"></label>
             <label title="控制选人、大笑、完美格挡、喝药与胜负语音">奶蛙语音<input type="checkbox" data-setting="frogVoice"></label>
             <button type="button" id="voice-test">试听奶蛙语音</button>
             <label>全部静音<input type="checkbox" data-setting="muted"></label>
-          </fieldset>
-          <fieldset class="bindings-field"><legend>键位调整</legend><p id="binding-message" class="settings-note">点击按键后输入新键；鼠标按键也可调整。</p><div id="key-bindings"></div></fieldset>
+          </fieldset></details>
+          <details class="setting-group"><summary>键位调整</summary><fieldset class="bindings-field"><p id="binding-message" class="settings-note">点击按键后输入新键；鼠标按键也可调整。</p><div id="key-bindings"></div></fieldset></details>
           <details class="developer-field" id="developer-mode"><summary>开发者模式</summary>
             <div id="guide-controls">
               <button type="button" id="guide-restart">重玩新手教学（Reset）</button>
@@ -304,7 +303,7 @@
           <button id="guide-restart-confirm" type="button">放弃并重玩</button>
         </div>
       </dialog>
-      <section id="boss-hud" class="boss-hud" hidden aria-label="Boss战斗状态"><div id="boss-hint"></div><span id="boss-name"></span><div class="boss-health"><i id="boss-health-fill"></i></div></section>
+      <section id="boss-hud" class="boss-hud" hidden aria-label="Boss战斗状态"><div id="boss-hint" hidden></div><span id="boss-name"></span><div class="boss-health"><i id="boss-health-fill"></i></div></section>
       <img id="skill-activation-icon" class="skill-activation-icon" alt="" hidden>
       <dialog id="equipment-dialog" aria-labelledby="equipment-title">
         <div class="settings-heading"><h2 id="equipment-title">装备</h2><div id="arena-rank" class="rank-selector" hidden></div><button id="arena-customize" type="button" aria-haspopup="dialog">更改形象</button><button id="equipment-close" type="button">关闭 · Esc</button></div>

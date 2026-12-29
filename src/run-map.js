@@ -337,6 +337,10 @@ export class RunProgress{
   node.encounter=chooseElite(node,previous?.encounter);
  }
  cancel(){if(this.status==='preparing'){this.status='map';this.selected=null;}}
+ revealSurge(){
+  const boss=this.map.rows.at(-1).find(n=>n.type==='boss');
+  if(boss){boss.encounter='surge';boss.name='史莱姆牢大';}
+ }
  beginEvent(state={},excluded=[]){
   if(this.status!=='preparing'||this.selected.type!=='event')return false;
   const visited=new Set(this.path);
