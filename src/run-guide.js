@@ -5,7 +5,7 @@ import {ENERGY_STATS} from './battle-values.js';
 const meters=[
  ['health','这是血条。没血，就没你了。','#player-health'],
  ['pose','这是绷条。挨打太多，真会绷不住。','#player-guard'],
- ['energy','能量越高，打人越疼。还能放技能。','#player-energy']
+ ['energy','这是能量条。攒能量，放技能。','#player-energy']
 ];
 const basics=[
  ['walk','{walk} 移动'],['jump','{Space} 跳跃'],['run','长按 {ShiftLeft} 疾跑'],
