@@ -29,7 +29,7 @@ async function breakShell(){
  await cue('guard');
 }
 async function restartButton(){
- if(!await page.locator('#developer-mode[open]').count())await click('#developer-mode > summary');
+ assert.equal(await page.locator('#developer-mode #guide-restart').count(),0);
  await click('#guide-restart');
 }
 async function start(replay=false){

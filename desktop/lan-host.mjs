@@ -221,12 +221,12 @@ sockets.on('connection',(ws,req)=>{
   clearTimeout(room.expire);room.expire=setTimeout(()=>end(room,'重连超时'),120000);
  });
 });
-const heartbeat=setInterval(()=>{for(const ws of sockets.clients){if(!ws.alive)ws.terminate();else{ws.alive=false;ws.ping();}}},5000).unref();
 // Node uses a dual-stack socket where available and falls back to IPv4.
 await new Promise((resolve,reject)=>{
  server.once('error',reject);
  server.listen(port,resolve);
 });
+const heartbeat=setInterval(()=>{for(const ws of sockets.clients){if(!ws.alive)ws.terminate();else{ws.alive=false;ws.ping();}}},5000).unref();
 port=server.address().port;
 discovery=createDiscovery(rooms,networks,port);
 return {port,ips:addresses(),close(){

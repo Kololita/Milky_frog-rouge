@@ -78,6 +78,8 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
   };
   if(!panel){apply(values);return api;}
   const campus=win.location?.hostname?.endsWith('.pages.dev')||new URLSearchParams(win.location?.search).has('campus');
+  const releaseUI=campus||!!win.naiwaWindow?.startLan;
+  if(releaseUI)doc.documentElement.classList.add('release-ui');
   if(campus)doc.documentElement.classList.add('campus');
   const form=doc.getElementById('settings-form'),bindingList=doc.getElementById('key-bindings'),message=doc.getElementById('binding-message');
   const buttons=new Map();
@@ -109,7 +111,7 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
     if(modal?.open&&modal!==panel)return;
     if(!modal&&event.target?.closest?.('#run-class-screen'))return;
     if(capture)return rebind(event.code,event);
-    if(campus&&(event.code==='Backquote'||event.key==='·')&&!event.repeat){
+    if(releaseUI&&(event.code==='Backquote'||event.key==='·')&&!event.repeat){
       if(event.target?.matches?.('input,textarea,[contenteditable]'))return;
       event.preventDefault();event.stopImmediatePropagation();
       if(!opened)api.open();

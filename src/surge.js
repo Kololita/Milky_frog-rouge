@@ -454,8 +454,9 @@ export class Surge{
    const pair=!heavy&&this.phase===3&&!this.second&&random(this)<.5;
    this.second=pair;
    const rest=this.phase===1?m.recovery+.43:this.phase===2?m.recovery*.80:m.recovery*.73;
-   // Drinking takes 2s. Preserve the next tell and give a reaction margin.
+   // Preserve the slam and ordinary combo drinking windows.
    e.recovery=pair?.53:this.phase>1&&(heavy||finisher)?Math.max(rest*.94,this.phase===2?1.47:1.55):rest*.94;
+   if(this.phase>1&&(k==='burst'||m.enhanced))e.recovery*=.5;
    this.next=this.clock+e.recovery+(this.phase===2?.30:0);
  }
  resolve(e,b,p,shape){

@@ -416,6 +416,19 @@ for(const offset of [-.15,.15,.35]){
  s.parry(b,b.enemy,b.enemy.move.serial,hero);
  assert.equal(s.water.hot.length,offset>.2?1:0);
 }
+// Only burst and enhanced electric attacks lose half their recovery.
+for(const phase of [2,3])for(const key of ['burst','rail','cleave','drop','ram']){
+ if(key==='ram'&&phase===2)continue;
+ const b=start(phase),s=b.surge;
+ const charged=key==='rail'||key==='cleave';
+ const e=charged?b.enemies.at(-1):b.enemy;
+ e.cores=charged?2:0;s.nextHop=s.nextRain=Infinity;
+ s.start(b,e,hero,key);
+ s.second=phase===3;
+ for(let i=0;i<330&&e.state==='windup';i++)frames(b,1,{...hero,invulnerable:true});
+ assert.equal(e.state,'recover',key);
+ assert.equal(e.recovery,(phase===2?1.47:1.55)*(charged||key==='burst'?.5:1),key);
+}
 // Drink after the slam, allowing 0.4s reaction time before a fast follow-up.
 for(const phase of [2,3]){
  const b=start(phase,'drop'),s=b.surge;

@@ -82,6 +82,7 @@ export function createRunGuide({battle:b,gear,storage,readSave,writeSave,save,ru
  }
  function refreshSettings(){
   byId('guide-skip').hidden=paired()||!(active()||(!run()&&(eligible||readSave()?.run.guide?.enabled)));
+  byId('guide-restart').hidden=paired();
   byId('guide-controls').hidden=paired();
  }
  byId('guide-skip').onclick=()=>command('off');

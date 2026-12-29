@@ -356,7 +356,7 @@ h1 { margin: 8px 0; font-size: 25px; font-weight: 650; letter-spacing: 1px; }
 .binding-row { display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px; }
 .binding-row button { min-width:88px; }
 .binding-row button.binding-conflict { color:#ff7373;border-color:#ff7373; }
-.settings-bottom { margin-top:20px;font-size:11px;color:#71847b; }
+.settings-bottom { flex-wrap:wrap;margin-top:20px;font-size:11px;color:#71847b; }
 @media(max-width:600px){#settings-form,#key-bindings{grid-template-columns:1fr;}#settings-dialog{padding:18px;}.settings-open{right:14px;top:14px;}}
 @media (max-width: 680px) {
   .title-card { top: 22px; left: 20px; }
@@ -631,6 +631,6 @@ html body.assembly-cursor-active,html body.assembly-cursor-active *{cursor:none!
 #settings-form .lock-pref{display:flex;align-items:center;gap:10px;margin:0;background:#dcece2;color:#294d42;padding:12px 16px;cursor:pointer;font-weight:600}
 #settings-form .lock-pref small{font-weight:400}
 #settings-form .lock-pref input{margin-left:auto}
-html.campus :is(#home-coop,#arena-coop,#developer-mode:not([open])){display:none!important}
+html.campus :is(#home-coop,#arena-coop),html.release-ui #developer-mode:not([open]),#settings-dialog #guide-restart[hidden]{display:none!important}
 
 #practice-surge{grid-column:1/-1}

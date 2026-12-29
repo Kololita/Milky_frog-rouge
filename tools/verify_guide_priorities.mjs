@@ -3,7 +3,7 @@ import config from '../vite.config.js';
 const browser=await chromium.launch({channel:'msedge',headless:true,args:['--no-proxy-server']});
 try{
 const p=await browser.newPage();
-await p.route('**/guide-test',r=>r.fulfill({contentType:'text/html',body:'<button id="guide-skip"></button><div id="guide-controls"></div>'}));
+await p.route('**/guide-test',r=>r.fulfill({contentType:'text/html',body:'<button id="guide-restart"></button><button id="guide-skip"></button><div id="guide-controls"></div>'}));
 await p.goto('http://127.0.0.1:'+config.server.port+'/guide-test');
 console.log(await p.evaluate(async()=>{
  const {createRunGuide}=await import('/src/run-guide.js');

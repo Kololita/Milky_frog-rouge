@@ -64,7 +64,11 @@ async function main(){
   win.webContents.session.setPermissionCheckHandler((contents,permission,requestingOrigin)=>contents===win.webContents&&permission==='pointerLock'&&requestingOrigin===origin);
   ipcMain.handle('desktop-start-lan',async event=>{
     if(event.sender!==win.webContents||event.senderFrame?.url!==origin+'/')throw new Error('Invalid LAN caller');
-    lan??=require('./lan-host.mjs').startLanHost(5227,origin,null,null,reservedRooms);
+    const start=port=>require('./lan-host.mjs').startLanHost(port,origin,null,null,reservedRooms);
+    lan??=start(5227).catch(error=>{
+      if(error.code!=='EADDRINUSE')throw error;
+      return start(5226);
+    });
     try{return (await lan).port;}catch(error){lan=null;throw error;}
   });
   ipcMain.on('desktop-stop-lan',stopLan);
