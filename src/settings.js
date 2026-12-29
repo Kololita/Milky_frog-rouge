@@ -77,7 +77,7 @@ export function createSettings(doc,win,{apply=()=>{},applyAudio=()=>{},previewMu
     close(){if(!opened)return;opened=false;capture=null;panel.close();onClose();},
   };
   if(!panel){apply(values);return api;}
-  const campus=win.location?.hostname?.endsWith('.pages.dev')||new URLSearchParams(win.location?.search).has('campus');
+  const campus=import.meta.env?.MODE==='campus'||win.location?.hostname?.endsWith('.pages.dev')||new URLSearchParams(win.location?.search).has('campus');
   const releaseUI=campus||!!win.naiwaWindow?.startLan;
   if(releaseUI)doc.documentElement.classList.add('release-ui');
   if(campus)doc.documentElement.classList.add('campus');

@@ -10,6 +10,7 @@
     "lan": "npm run build && npm run build:launcher && node tools/lan-server.mjs",
     "build:launcher": "node tools/build-launcher.mjs",
     "dev": "vite --host 127.0.0.1",
+    "build:campus": "vite build --mode campus --outDir output/campus-site",
     "build": "vite build && node tools/build-lan-assets.mjs",
     "verify": "node tools/verify-game.mjs",
     "verify:guide:edge": "node tools/verify_guide_priorities.mjs && node tools/verify_first_journey.mjs",
