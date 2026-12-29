@@ -1532,13 +1532,16 @@ function updateLocomotion(input,dt) {
   const stonePlatform=arenaView.stonePlatform;
   const wading=!activeJump&&stonePlatform.visible&&
     stonePlatform.userData.hasWaterAt(player.position.x,player.position.z,battle.enemyTime);
-  const moveScale=wading?MOVEMENT.waterSpeedScale:battle.mirrorMoveScale;
+  const wet=!activeJump&&!activeDodge&&!activeAirAttack&&!battle.earthRoll&&battle.surge?.water.wet(player.position,battle.surge.clock);
+  const surge=battle.surge;
+  if(surge)surge.wading=wet?Math.min(1,(surge.wading??0)+dt/.2):0;
+  const moveScale=wet?1-.2*surge.wading:wading?MOVEMENT.waterSpeedScale:battle.mirrorMoveScale;
   const obstacle=victoryScene.obstacle;
   const obstacles=obstacle?[...battle.movementObstacles,obstacle]:battle.movementObstacles;
   const travel=moveActorMotion(player.position,{x:player.position.x+step.dx*moveScale,z:player.position.z+step.dz*moveScale},obstacles,PLAYER_STATS.radius);
   if(!activeJump&&!activeDodge&&dt>0){
     const speed=Math.hypot(travel.x-player.position.x,travel.z-player.position.z)/dt;
-    gameAudio.walk(speed,dt,wading);
+    gameAudio.walk(speed,dt,wading||wet);
   }
   player.position.x=travel.x;player.position.z=travel.z;
   const updatedAim=targetAim ? lockedTargetAim() : null;

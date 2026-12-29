@@ -37,7 +37,7 @@ export function aim(e,p){
  if(flight){m.span=m.swing=e.swingDuration=2*flight+.36;e.windup=e.hitAt+m.span;}
  m.plan={start,tip,sites,a,flight};
 }
-export const blastRadius=e=>4.28-.59*(e.move?.vents??0);
+export const blastRadius=e=>4.8-.59*(e.move?.vents??0);
 export const waterRadius=e=>e.phase===3?4.05:3.78;
 export function sample(e,elapsed=e.elapsed){
  const m=e.move,clock=e.surge.clock,R=e.massRadius,form=e.form;
@@ -79,6 +79,9 @@ export function sample(e,elapsed=e.elapsed){
    surge=charge*(1-blown)*(1-.23*(m.vents??0));
    r=R*(1+.52*surge-.18*blown*release);height=h0*(1+.48*surge-.67*blown*release);
    if(t>=0&&t<.12)disk(base,blastRadius(e),2.82);
+ }else if(k==='cleave'&&m.echo){
+   const center=offset(A.start,a,2.35);
+   if(t>=0&&t<m.span)for(const sign of [-1,1])disk(offset(center,a+sign*PI/2,4.2*t/m.span),.64,.61);
  }else if(k==='cleave'){
    // The entire bell lifts and folds over its leading edge. The lightning
    // strikes the marked lane from above, with no appendage or projectile.

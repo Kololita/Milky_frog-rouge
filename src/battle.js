@@ -1009,7 +1009,9 @@ export class Battle {
       p.guard=0;
     }
     const damage=roundDamage((guarding?motionDamage(attacker,GUARD_STATS.breakMultiplier)*damageTaken+chipDamage:attackDamage*damageTaken)*(this.breakLaugh?LAUGH_STATS.damageMultiplier:1));
-    this.absorbPlayerDamage(damage,true,damageType.element);if(damage>0)this.applyPlayerStatus(statusOnHit);p.invulnerableUntil=hitTime+PLAYER_STATS.hitInvulnerability;
+    this.absorbPlayerDamage(damage,true,damageType.element);if(damage>0)this.applyPlayerStatus(statusOnHit);
+    // Residual fire must not grant immunity to the following enemy attack.
+    if(!attack.ember)p.invulnerableUntil=hitTime+PLAYER_STATS.hitInvulnerability;
     this.cancelAbsorption();
     if(!p.health){this.cancelPotion('hit');p.energy=0;p.rageUntil=0;}
     if(!p.health)this.clearCounter();

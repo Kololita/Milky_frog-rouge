@@ -156,6 +156,7 @@ export function createSurgeEffects(root){
  const front=waveFront(root);
  const lightning=arcRibbon(root,36,i=>i<12||i>=24?.54:1);
  const arcs=new Float32Array(36*6);
+ const halos=arcRibbon(root,48),haloData=new Float32Array(48*6);
  const pool=[],beads=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial(),1100);
  root.add(beads);beads.frustumCulled=false;
  let n=0,count=0;
@@ -172,6 +173,24 @@ export function createSurgeEffects(root){
    drops.count=0;
    n=count=0;front.mesh.visible=false;lightning.visible=false;
    const s=b.surge,e=s.active,t=s.clock;
+   halos.visible=false;
+   for(const actor of b.enemies)if(actor.cores&&s.hp>0){
+     const a=hero?angle(actor,hero):actor.heading;
+     for(let i=0;i<actor.cores;i++){
+       const side=i?1:-1,c=offset(actor,a+side*PI/2,actor.massRadius*1.13);
+       const y=actor.height+Math.min(actor.bodyHeight*.81,actor.massRadius*1.28)+.13+.09*Math.sin(t*4+i*PI);
+       dust(c.x,y,c.z,.142,.166,0xe3fcff);
+       let prev;
+       for(let j=0;j<=24;j++){
+         const u=j*2*PI/24+t*2.7,r=.226+.029*Math.sin(u*7+t*12);
+         const dx=Math.cos(u)*r;
+         const q=[c.x+Math.cos(a)*dx,y+Math.sin(u)*r,c.z-Math.sin(a)*dx];
+         if(j)haloData.set([...prev,...q],(24*i+j-1)*6);
+         prev=q;
+       }
+     }
+     halos.userData.draw(haloData,actor.cores*24,0x7950ff,.143,1.21);
+   }
    if(s.spray&&t>=(s.spray.launch??-Infinity)){
      const {from,launch,land,perch}=s.spray;
 
@@ -217,7 +236,7 @@ export function createSurgeEffects(root){
          if(k==='drop')mark(tip,LANDING,left,0xff3030);
          if(k==='wash')mark(start,3.36,arrival,0xffffff,a,0,1.38);
          if(k==='burst')mark(start,blastRadius(e),left);
-         if(k==='cleave')mark(start,.85,arrival,0xffffff,a,4.32);
+         if(k==='cleave'&&!m.echo)mark(start,.85,arrival,0xffffff,a,4.32);
          if(k==='ram'||k==='rail')mark(start,e.massRadius,arrival,0xffffff,a,dist(start,tip));
        }
      }
@@ -240,7 +259,30 @@ export function createSurgeEffects(root){
          }
          lightning.userData.draw(arcs,36,0x9785ff,.12,1.16);
        }
-       if(k==='cleave'&&left<.065&&left>-.22){
+       if(k==='cleave'&&m.echo){
+         const center=offset(start,a,2.35);
+         for(const sign of [-1,1]){
+           const dir=a+sign*PI/2;
+           if(left>0)mark(center,.64,left,0xc2aeff,dir,4.2);
+           else{
+             const front=offset(center,dir,4.2*clamp(-left/m.span));
+             mark(front,.64,0,0xb699ff);
+             let prev;
+             for(let j=0;j<=18;j++){
+               const q=offset(front,a,(j/9-1)*.61);
+               const pt=[q.x,.095+.17*Math.sin(j*11+t*18)**2,q.z];
+               if(j)arcs.set([...prev,...pt],((sign===1?18:0)+j-1)*6);
+               prev=pt;
+             }
+             if(sign===1)lightning.userData.draw(arcs,36,0x9682ff,.17,1.22);
+             for(let j=0;j<18;j++){
+               const p=offset(front,a,.63*Math.cos(j*PI/17));
+               dust(p.x,.11+.21*Math.sin(j*5+t*29)**2,p.z,.064,.11,j%3?0xb19eff:0xf8f5ff);
+             }
+           }
+         }
+       }
+       if(k==='cleave'&&!m.echo&&left<.065&&left>-.22){
          // Branches terminate on the same lane as the hit volumes.
          const phase=Math.floor(t*24);
          for(let j=0;j<3;j++){

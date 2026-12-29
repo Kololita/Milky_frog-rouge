@@ -140,6 +140,8 @@ export function createBattleHUD(doc,scene=null) {
         const dir=['前方','右前','右侧','右后','身后','左后','左侧','左前'][(Math.round(a*4/Math.PI)+8)%8];
         cue=dir+' · '+(actor.id?'雷':'火')+'　'+cue;
       }
+      const cores=s&&battle.enemies.find(e=>e.cores)?.cores;
+      if(cores)cue=(cores===2?'◆◆':'◆')+'  '+cue;
       text(bossHint,cue);
     }
     showThreat(battle,camera,visible);

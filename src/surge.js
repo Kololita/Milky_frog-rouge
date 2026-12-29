@@ -2,7 +2,7 @@ import {duration,shelves,pairs,retreatSpot} from './surge-stage.js';
 import {Monster} from './monster.js';
 import {AttackMove} from './enemy-move.js';
 import {PLAYER_STATS} from './battle-values.js';
-import {TidalWater} from './surge-water.js';
+import {TidalWater,WARNING} from './surge-water.js';
 import {angle,dist,inside,offset,mix,clamp,TAU,PI,LANDING,FLIGHT,blastRadius,sample,aim,tunes,scaleFor,formFor,contour,dent,relax} from './surge-shape.js';
 
 const names=['','潮生 · 潜渊','潮生 · 双劫','潮生 · 归一'];
@@ -18,6 +18,7 @@ export function select(s,e,d){
  for(const k of moves[e.form]){
    const [lo,hi,w]=ranges[k];if(d<lo||d>hi)continue;
    let weight=w;
+   if(e.cores&&tunes[k][1]==='electric')weight*=1.5;
    if(s.recent.at(-1)===k)weight*=.065;
    if(s.recent.at(-2)===k)weight*=s.phase===2?.19:.48;
    if(s.phase===2&&e.lastKey===k)weight*=.45;
@@ -47,6 +48,7 @@ class SurgeActor extends Monster{
 }
 function setForm(s,e){
  e.surge=s;e.phase=s.phase;e.form=formFor(s.phase,e.id);e.massRadius=scaleFor(s.phase,e.id);
+ e.cores=0;e.spentSerial=null;
  e.radius=e.massRadius*.73;e.uiHeight=e.massRadius*1.6+.27;e.bodyHeight=e.massRadius*1.5;
  e.gel=new Float32Array(32);e.gelV=new Float32Array(32);
  e.state='chase';e.elapsed=e.height=e.flash=0;e.move=null;e.heading=PI;e.maxHealth=s.max;
@@ -60,13 +62,13 @@ export class Surge{
  constructor(b){
    this.phase=1;this.hp=this.max=b.enemy.health;this.clock=0;this.next=1.58;this.turn=0;
    this.lead=b.enemy;this.active=null;this.transition=0;this.recent=[];this.serial=0;
-   this.water=new TidalWater();this.fx=[];this.hint='';this.until=0;this.lastDamage=-Infinity;
+   this.emberNext=[0,0];this.water=new TidalWater();this.fx=[];this.hint='';this.until=0;this.lastDamage=-Infinity;
    this.seed=(b.enemy.seed^Math.floor(Math.random()*0xffffffff))>>>0;
    this.claims=new Map();this.scene=null;this.spray=null;this.nextHop=0;
    setForm(this,b.enemy);b.enemyName=names[1];
  }
  pack(b){
-   return {phase:this.phase,scene:this.scene,spray:this.spray,leaps:b.enemies.map(e=>e.leap),transition:this.transition,active:this.active?.id,home:this.home,max:this.max,
+   return {cores:b.enemies.map(e=>e.cores),phase:this.phase,scene:this.scene,spray:this.spray,leaps:b.enemies.map(e=>e.leap),transition:this.transition,active:this.active?.id,home:this.home,max:this.max,
     hint:this.hint,until:this.until,fx:this.fx,serial:this.water.serial,stamps:this.water.history,
     shapes:b.enemies.map(e=>[e.bend,e.recoil??e.massRadius,...Array.from(e.gel,x=>Math.round(x*100))])};
  }
@@ -75,7 +77,7 @@ export class Surge{
    this.clock=t;this.scene=s.scene;this.spray=s.spray;this.transition=s.transition;this.max=s.max;this.hint=s.hint;this.until=s.until;
    this.fx=s.fx;this.active=b.enemies[s.active];this.water.restore(s.stamps,s.serial);
    for(const [i,e] of b.enemies.entries()){
-     e.leap=s.leaps[i];const shape=s.shapes[i];e.bend=shape[0];e.recoil=shape[1];for(let j=0;j<32;j++)e.gel[j]=shape[j+2]/100;
+     e.cores=s.cores?.[i]??0;e.leap=s.leaps[i];const shape=s.shapes[i];e.bend=shape[0];e.recoil=shape[1];for(let j=0;j<32;j++)e.gel[j]=shape[j+2]/100;
    }
  }
  get floor(){return Math.round(this.max*[0,.67,.32,0][this.phase]*100)/100;}
@@ -123,7 +125,7 @@ export class Surge{
    this.fx=[];this.water=new TidalWater();
    this.say({arrival:'潜渊 · 水灵入场',relay:'水归瀑台 · 火雷接阵',union:'三灵归一 · 潮色示招'}[kind],this.transition);
    for(const e of b.enemies){
-     e.state='transition';e.move=e.leap=null;e.elapsed=e.height=e.flash=e.knockX=e.knockZ=0;
+     e.cores=0;e.state='transition';e.move=e.leap=null;e.elapsed=e.height=e.flash=e.knockX=e.knockZ=0;
    }
  }
  previewRelay(b){
@@ -154,7 +156,7 @@ export class Surge{
  }
  split(b,phase){
    const root=this.lead;
-   this.phase=phase;this.transition=0;this.scene=null;this.spray=null;this.nextHop=this.clock+2;
+   this.emberNext=[0,0];this.phase=phase;this.transition=0;this.scene=null;this.spray=null;this.nextHop=this.clock+2;
    if(phase===2){
      this.water=new TidalWater();this.fx=[];
      this.nextRain=this.clock+2.3;this.rainCount=0;
@@ -232,14 +234,29 @@ export class Surge{
      this.spray=null;
    }
    if(this.active&&this.active.state!=='windup'){this.next=Math.max(t+.55,this.active.dazeUntil+.08);this.active=null;}
+   this.both(b,p,(v,who)=>{
+     if((v.height??0)>.26||t<this.emberNext[who]||!this.water.burning(v,t)||b.rainAt(v))return;
+     this.emberNext[who]=t+.5;
+     this.contact(b,this.lead,v,who,new AttackMove({element:'fire',delivery:'ranged',label:'余燃',ember:true,
+       motionMultiplier:.54,poseDamage:0,impactLevel:0,unblockable:true,reach:1,halfAngle:PI}),this.lead);
+   });
    for(const zone of this.water.hot){
-     if(t-zone.t<.52)continue;
+     if(t-zone.t<WARNING)continue;
      const hit=new AttackMove({element:'electric',delivery:'ranged',label:'水面放电',motionMultiplier:1.86,
        poseDamage:12,impactLevel:1,heightMin:0,heightMax:.51,reach:.3,halfAngle:PI});
      this.both(b,p,(v,who)=>{
-       if(zone.hits.has(who)||!this.water.pulse(v,zone,t)||(v.height??0)>.39)return;
-       zone.hits.add(who);this.contact(b,this.lead,v,who,hit,this.lead);
+       if(zone.hits.has(who)||!this.water.pulse(v,zone,t))return;
+       // Clear the pulse on a successful jump too, so landing cannot retroactively hit.
+       zone.hits.add(who);
+       if((v.height??0)>.39)return;
+       this.contact(b,this.phase===2?b.enemies[1]:this.lead,v,who,hit,this.lead);
      });
+     const actor=this.phase===2?b.enemies[1]:this.lead;
+     if(this.phase<2||actor.cores||actor.leap||actor.state==='windup'||actor.state==='dazed'||actor.state==='recover'||
+        (zone.source&&zone.source===actor.spentSerial)||!this.water.charged(actor,zone,t))continue;
+     this.water.stamp('absorb',zone,0,t,0,zone.id);
+     actor.cores=2;
+     this.fxAt(b,'electric',actor,1.7,.7);this.say('引雷入体 · 双核充能',1.05);
    }
  }
  both(b,p,fn){
@@ -247,7 +264,7 @@ export class Surge{
    if(b.coop?.peer?.hp>0)fn(b.coop.peer,1);
  }
  contact(b,e,p,who,m,source){
-   const origin={x:source.x,z:source.z,heading:angle(source,p),attackPower:e.attackPower*e.damageMultiplier};
+   const origin={x:source.x,z:source.z,heading:angle(source,p),attackPower:e.attackPower*e.damageMultiplier*(e.cores?(this.phase===2?1.15:1.10):1)};
    if(who)b.coop.strike(e,m,origin,true);
    else b.strikePlayer(p,m,0,origin,true);
  }
@@ -261,6 +278,8 @@ export class Surge{
      delivery:ranged?'ranged':'melee',unblockable:key==='drop',reach:1,halfAngle:PI,skipWarning:true,
      lockLead:key==='seed'?.74:key==='drop'?FLIGHT:key==='cleave'?.52:key==='rail'?.53:key==='divide'?.39:.34,
      heightMin:0,heightMax:2.5,aimThroughout:true});
+   e.move.enhanced=!!e.cores&&element==='electric';
+   if(e.move.enhanced)e.move.label='强化·'+label;
    e.state='windup';e.elapsed=0;e.telegraph=e.hitAt=prep;e.windup=prep+span;e.swingDuration=span;
    e.hitResolved=false;e.ventHit=null;e.move.vents=0;e.hits.clear();e.discharge=false;e.splashed=false;e.impact=false;
    e.ranged=false;
@@ -278,12 +297,14 @@ export class Surge{
    if(b.coop&&!b.coop.host){b.coop.notify('gelParry',e,{serial});return;}
    const k=e.move.key;
    if(k==='seed')return;
+   if(e.move.enhanced){e.cores=0;e.spentSerial=serial;this.fxAt(b,'break',e,1.85);}
+   if(k==='burst')this.water.stamp('quench',e,0,this.clock,0,serial);
    const recoil={tide:'潮头反卷',divide:'断流',burst:'震散火囊',cleave:'截断落雷',rail:'引弦折返'};
    const duration=k==='burst'?1.76:k==='divide'?1.05:recoil[k]?1.42:1.13;
    e.recoil=sample(e).r;e.bend=clamp(dist(e,p),.9,4.8);e.state='dazed';e.elapsed=e.height=0;e.dazeUntil=this.clock+duration;
    e.hitResolved=true;this.active=null;this.next=e.dazeUntil+(this.phase===1?.54:.23);this.second=false;
    this.nextHop=Math.max(this.nextHop,this.next+.5);
-   this.say('完美格挡 · '+(recoil[k]??'失衡'),duration);
+   this.say('完美格挡 · '+(e.move.enhanced?'电核破碎':recoil[k]??'失衡'),duration);
    this.fxAt(b,'parry',p,.99);dent(e,p,9.2);
  }
  scatter(from,a,count=4){
@@ -312,9 +333,19 @@ export class Surge{
    return true;
  }
  walk(e,p,dt,b){
+   if(e.cores)dt*=this.phase===2?1.20:1.12;
    const duo=this.phase===2,chosen=!duo||e.id===this.turn%2;
    const d=dist(e,p),go=chosen&&!this.active;
    const waiting=this.clock<this.next||!go;
+   if(!e.cores&&(e.form==='electric'||e.form==='prism')&&!this.forced&&!b.rootedEnemy(e)){
+     const speed=duo?2.54:2.3;
+     const target=this.water.approach(e,this.clock,speed);
+     if(target&&(waiting||dist(e,target)<1.45)){
+       e.state='chase';e.heading=angle(e,p);
+       Object.assign(e,mix(e,target,clamp(speed*dt/Math.max(.01,dist(e,target)))));
+       return;
+     }
+   }
    if(duo&&this.active){
      // Fire can take the outside lane while lightning holds melee range.
      const far=e.ranged,range=far?7.15:3.6,side=e.id?1:-1;
@@ -356,7 +387,7 @@ export class Surge{
      e.move=null;e.height=0;this.walk(e,p,dt,b);return;
    }
    const m=e.move,k=m.key,t=e.elapsed-e.hitAt;
-   if(t< -m.lockLead)aim(e,p);
+   if(!m.echo&&t< -m.lockLead)aim(e,p);
    if(k==='burst'&&e.ventHit&&this.clock<e.ventHit.until&&m.vents<2&&contour(e,e.ventHit.a)<.837){
      m.vents++;
      this.fxAt(b,'steam',offset(e,e.ventHit.a,sample(e).r),.72);
@@ -377,6 +408,22 @@ export class Surge{
      }
    }
    if(t<m.span)return;
+   if(m.enhanced&&!m.echo){
+     // Preserve the actor, serial, turn and shared cooldown across both passes.
+     m.echo=true;e.hits.clear();e.elapsed=0;e.impact=false;
+     const rail=k==='rail';
+     if(rail){
+       const {start,tip,a}=m.plan;
+       m.plan={...m.plan,start:tip,tip:start,a:a+PI};e.heading=a+PI;
+       m.label='引弦 · 折返';
+     }else{
+       m.label='霆斧 · 分雷';m.span=m.swing=e.swingDuration=.45;
+     }
+     m.motionMultiplier*=rail?.78:.65;
+     e.hitAt=e.telegraph=m.prepare=rail?.79:.62;e.windup=e.hitAt+m.span;
+     this.until=0;b.emit('monsterMove',{motion:m.motion,label:m.label});return;
+   }
+   if(m.enhanced){e.cores=Math.max(0,e.cores-1);e.spentSerial=m.serial;}
    e.state='recover';e.elapsed=e.height=0;e.hitResolved=true;this.active=null;
    const pair=k!=='drop'&&this.phase===3&&!this.second&&random(this)<.5;
    this.second=pair;
@@ -405,7 +452,10 @@ export class Surge{
        break;
      }
    });
-   for(const {v,who,origin} of victims)this.contact(b,e,v,who,m,origin);
+   for(const {v,who,origin} of victims){
+     this.contact(b,e,v,who,m,origin);
+     if(e.state!=='windup')break;
+   }
    if(e.state!=='windup'||this.transition||!this.hp)return;
    if(!e.splashed&&m.element==='fire'){
      e.splashed=true;
@@ -415,7 +465,7 @@ export class Surge{
          this.fxAt(b,'steam',wet,Math.min(2.2,z.r),1.07);
          if(this.clock>=this.until)this.say('水汽升腾 · 火焰熄灭',.94);
        }
-       this.water.stamp('dry',z,z.r,this.clock);
+       this.water.stamp(k==='burst'?'ring':'ember',z,z.r,this.clock,2.5,m.serial);
        if(k==='seed')this.fxAt(b,'fire',z,z.r);
      }
    }
@@ -430,7 +480,7 @@ export class Surge{
      for(const z of shape.contacts){
        const point=this.water.contact(z,z.r,this.clock);
        if(!point)continue;
-       this.water.stamp('arc',point,0,this.clock);e.discharge=true;
+       this.water.stamp('arc',point,0,this.clock,0,m.serial);e.discharge=true;
        this.fxAt(b,'electric',point,1.16);this.say('水面带电 · 跳起或离开',1.12);break;
      }
    }

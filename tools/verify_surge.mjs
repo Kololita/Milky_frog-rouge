@@ -24,12 +24,12 @@ function frames(b,n,p=hero,fps=60){
  const w=new TidalWater();
  for(let x=0;x<7;x++)w.stamp('water',{x,z:0},1.25,0);
  assert.ok(w.wet(hero,0));w.stamp('arc',hero,0,1);
- assert.ok(w.pulse({x:3,z:0},w.hot[0],1.59));
- assert.ok(!w.pulse({x:5,z:0},w.hot[0],1.59));
+ assert.ok(w.pulse({x:3,z:0},w.hot[0],1.9));
+ assert.ok(w.pulse({x:5,z:0},w.hot[0],1.9));
  w.stamp('dry',{x:5,z:0},.56,1.62);
  assert.ok(w.wet({x:6,z:0},1.64));assert.ok(!w.wet({x:5,z:0},1.64));
  const wire=new TidalWater();wire.restore(w.history,w.serial);
- assert.deepEqual(w.end,wire.end);assert.ok(!w.wet(hero,1.86));
+ assert.deepEqual(w.end,wire.end);assert.ok(w.wet(hero,1.86)&&!w.wet(hero,4.86));
 }
 {
  const b=start(),s=b.surge;
@@ -130,7 +130,7 @@ for(const [distance,length] of [[2,6.5],[9,11.65],[12.5,13]]){
    frames(b,1,{...hero,invulnerable:true});
    const active=b.enemies.filter(e=>e.state==='windup'||(e.state==='recover'&&e.elapsed<e.recovery));
    assert.ok(active.length<=1);
-   if(s.active?.elapsed===0&&s.active){
+   if(s.active?.elapsed===0&&s.active&&!s.active.move.echo){
      assert.notEqual(s.active.id,last);last=s.active.id;attacks++;if(s.active.move.key==='seed')shots++;
    }
    if(s.spray?.perch&&previous!==s.spray){
@@ -170,7 +170,7 @@ for(const fps of [30,60,120]){
  assert.equal(s.water.hot.length,1);
  const hp=b.player.health;
  frames(b,23);assert.equal(b.player.health,hp,'electric warning gives time to leave');
- frames(b,15);assert.ok(b.player.health<hp,'water conducts after the warning');
+ frames(b,33);assert.ok(b.player.health<hp,'water conducts after the warning');
 }
 {
  const b=start(2),s=b.surge;s.next=Infinity;
@@ -205,7 +205,7 @@ for(const fps of [30,60,120]){
  frames(b,15,p);
  b.damageEnemy(b.enemy,24,{origin:p,impactLevel:3,source:'slam'});
  frames(b,12,p);assert.equal(b.enemy.move.vents,1);
- p.z=-2.08;frames(b,82,p);
+ p.z=-2.68;frames(b,82,p);
  assert.equal(b.player.health,b.maxHealth,'deformation moves the blast edge inside the player');
 }
 for(const k of ['seed','burst']){
@@ -258,5 +258,114 @@ for(const k of ['seed','burst']){
      for(const e of peer.enemies)assert.ok(Number.isFinite(sample(e).r));
    }
  }
+}
+// Conductive film, dry fringe, local extinction and late-join reconstruction.
+{
+ const w=new TidalWater(),edge={x:1.8,z:0};
+ w.stamp('water',hero,1,0);w.stamp('arc',hero,0,0);
+ const z=w.hot[0];
+ assert(!w.pulse(edge,z,.84));assert(w.pulse(edge,z,.86));assert(!w.charged(edge,z,1));
+ assert(!w.pulse({x:2.6,z:0},z,1));assert(!w.pulse(edge,z,3.86));
+ w.stamp('absorb',hero,0,1,0,z.id);assert(!w.wet(hero,1));assert.equal(w.hot.length,0);
+ w.stamp('water',hero,.7,2);w.stamp('ember',hero,2.1,2,2.5,23);
+ assert(!w.burning(hero,3));assert(w.burning(edge,3));
+ w.stamp('water',edge,.8,3.1);assert(!w.burning(edge,3.2));
+ const copy=new TidalWater();copy.restore(JSON.parse(JSON.stringify(w.history)),w.serial);
+ for(const k of ['end','zap','heat','fringe'])assert.deepEqual(copy[k],w[k]);
+}
+for(const fps of [30,60,120]){
+ const p={...hero,invulnerable:true};
+ for(const phase of [2,3]){
+  const b=start(phase),s=b.surge,e=b.enemies.at(-1);
+  s.next=s.nextRain=s.nextHop=Infinity;
+  s.water.stamp('water',e,2.6,0);s.water.stamp('arc',e,0,0);
+  frames(b,Math.floor(.8*fps),p,fps);assert.equal(e.cores,0);
+  frames(b,Math.ceil(.15*fps),p,fps);assert.equal(e.cores,2);assert.equal(s.water.hot.length,0);
+  if(phase===2)assert.equal(b.enemy.cores,0);
+  for(const [key,left] of [['cleave',1],[phase===3?'burst':'ram',1],['rail',0]]){
+   const from={x:e.x,z:e.z},turn=s.turn;
+   s.start(b,e,p,key);
+   let echo=false;
+   for(let n=0;n<5*fps&&s.active;n++){
+    frames(b,1,p,fps);
+    assert(b.enemies.filter(a=>a.state==='windup').length<=1);
+    if(e.move.echo&&s.active){echo=true;assert.equal(e.cores,left+1);}
+   }
+   assert.equal(echo,key==='cleave'||key==='rail');
+   assert.equal(s.turn,turn+1);assert.equal(e.cores,left);
+   if(key==='rail')assert(dist(e,from)<.01);
+  }
+ }
+ for(const k of ['rail','cleave']){
+  const b=start(3,k,k==='rail'?7:2);b.enemy.cores=2;
+  frames(b,Math.floor(1.85*fps),{...hero,guarding:true,guardElapsed:.03},fps);
+  assert.equal(b.enemy.cores,0);assert.equal(b.enemy.state,'dazed');assert(!b.surge.active);
+ }
+ const fire=start(3,'burst',3.65);
+ frames(fire,Math.floor(2.2*fps),{...hero,guarding:true,guardElapsed:.04},fps);
+ assert(!fire.surge.water.burning(hero,fire.enemyTime));
+ const burn=start(3,'burst',3.65);
+ frames(burn,Math.floor(2.12*fps),p,fps);
+ assert(burn.surge.water.burning(hero,burn.enemyTime));
+ frames(burn,Math.ceil(.68*fps),hero,fps);assert(burn.player.health<burn.maxHealth);
+}
+// Either number of cores grants the full benefit, including non-electric moves.
+for(const phase of [2,3]){
+ const damage=(cores,key,fire=false)=>{
+   const b=start(phase),s=b.surge,e=fire?b.enemy:b.enemies.at(-1);
+   b.enemies.at(-1).cores=cores;
+   s.start(b,e,hero,key);
+   s.contact(b,e,hero,0,e.move,e);
+   return b.maxHealth-b.player.health;
+ };
+ for(const key of phase===2?['ram','cleave']:['ram','tide','burst','rail']){
+   const n=damage(0,key);
+   assert(n>0);
+   for(const count of [1,2])assert(Math.abs(damage(count,key)-n*(phase===2?1.15:1.10))<.02);
+ }
+ if(phase===2)assert.equal(damage(2,'burst',true),damage(0,'burst',true));
+}
+{
+ const b=start(3),s=b.surge;
+ s.next=s.nextHop=Infinity;
+ s.pool(hero,1.1);s.water.stamp('arc',hero,0,0);
+ frames(b,58,{...hero,height:.92});frames(b,17);
+ assert.equal(b.player.health,b.maxHealth);assert.equal(b.enemy.cores,0);
+}
+{
+ const b=start(3,'rail',7),e=b.enemy,s=b.surge;
+ e.cores=1;s.pool(hero,3);
+ frames(b,198,{...hero,invulnerable:true});
+ assert.equal(e.cores,0);assert(s.water.hot.length>0);
+ const z=s.water.hot[0];Object.assign(e,{x:z.x,z:z.z});s.next=Infinity;
+ frames(b,30,{...hero,invulnerable:true});assert.equal(e.cores,0);
+}
+// Exercise the actual host/guest packet path (not shared Surge objects).
+{
+ const host=start(3),peer=start(3),queue=[],duo=[host,peer];
+ const poses=[{...hero,x:6,invulnerable:true},{...hero,guarding:true,guardElapsed:.02}];
+ for(const [i,b] of duo.entries()){
+   b.coop=createCoopBattle(b,i===0,m=>queue.push([1-i,JSON.parse(JSON.stringify(m))]),()=>poses[i]);
+   b.coop.setPeer(poses[1-i]);
+ }
+ const step=n=>{for(let j=0;j<n;j++){
+   duo.forEach((b,i)=>{b.update(1/60,poses[i]);b.coop.step(b.takeEvents());});
+   while(queue.length){const [i,m]=queue.shift();duo[i].coop.receive(m);}
+ }};
+ const s=host.surge,e=host.enemy;s.next=s.nextHop=Infinity;
+ s.pool(e,2.6);s.water.stamp('arc',e,0,0);
+ s.water.stamp('ember',{x:4,z:1},1.5,0,2.5,13);
+ step(20);
+ assert.deepEqual(peer.surge.water.fringe,s.water.fringe);assert.deepEqual(peer.surge.water.heat,s.water.heat);
+ step(45);
+ assert.equal(e.cores,2);assert.equal(peer.enemy.cores,2);
+ assert.equal(peer.surge.water.hot.length,0);assert.deepEqual(peer.surge.water.end,s.water.end);
+ poses[1].guarding=false;poses[1].invulnerable=true;
+ s.start(host,e,poses[1],'cleave');step(110);
+ assert(peer.enemy.move.echo);assert.equal(peer.enemy.cores,2);
+ step(57);assert.equal(peer.enemy.cores,1);
+ poses[1].guarding=true;poses[1].invulnerable=false;
+ s.start(host,e,poses[1],'rail');step(103);
+ assert.equal(e.cores,0);assert.equal(peer.enemy.cores,0);assert.equal(e.state,'dazed');
 }
 console.log('Surge OK: staged jumps, fusion, ranged turns, retreat and rail stretching, 9 attacks at 30/60/120 Hz, parry and gold, jumping, perch rain, water/steam, bounded conduction, shared HP, co-op split and fusion.');

@@ -130,18 +130,21 @@ function waterLayer(parent,clock,sky,slate){
   transparent:true,depthWrite:false,uniforms:{mask:{value:mask},clock,sky,slate:{value:slate},impacts:{value:impacts}},
   vertexShader:`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
   fragmentShader:`uniform sampler2D mask,sky,slate;uniform vec4 impacts[8];uniform float clock;varying vec3 w;
-   vec2 field(ivec2 p){
-     vec2 t=texelFetch(mask,clamp(p,ivec2(0),ivec2(111)),0).xy-clock;
-     return vec2(smoothstep(.0,.42,t.x),max(.0,t.y));
+   vec4 field(ivec2 p){
+     vec4 t=texelFetch(mask,clamp(p,ivec2(0),ivec2(111)),0)-clock;
+     return vec4(smoothstep(.0,.42,t.x),max(vec3(0.),t.yzw));
    }
    void main(){
     vec2 cell=(w.xz/22.4+.5)*112.-.5;
     ivec2 p=ivec2(floor(cell));vec2 f=fract(cell);
-    vec2 a=field(p),b=field(p+ivec2(1,0)),c=field(p+ivec2(0,1)),d=field(p+ivec2(1,1));
-    vec2 v=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+    vec4 a=field(p),b=field(p+ivec2(1,0)),c=field(p+ivec2(0,1)),d=field(p+ivec2(1,1));
+    vec4 v=mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
     float charge=max(max(a.y,b.y),max(c.y,d.y));
     float electric=smoothstep(.014,.59,v.y/max(charge,.001));
-    if(v.x<.07&&charge<.001)discard;
+    vec2 remaining=max(max(a.zw,b.zw),max(c.zw,d.zw));
+    vec2 coverage=smoothstep(vec2(.14),vec2(.82),v.zw/max(remaining,vec2(.0001)));
+    float fieldTime=remaining.x,heat=remaining.y;
+    if(v.x<.07&&charge<.001&&max(fieldTime,heat)<=0.)discard;
     vec2 q=w.xz;
     float t=clock;
     // Thin water over the original slate. Short-lived ring normals cross
@@ -173,11 +176,24 @@ function waterLayer(parent,clock,sky,slate){
       float jag=abs(fract(q.y*5.2+q.x*2.5+floor(t*12.)*.33)-.5);
       float phase=3.2*q.x+2.7*q.y+1.65*waves+1.26*jag;
       float line=pow(1.-abs(sin(phase)),8.);
-      float pulse=step(charge,.32);
+      float pulse=step(charge,3.);
       float border=4.*electric*(1.-electric);
       vec3 live=mix(vec3(.162,.061,.52),vec3(.82,.89,1.),min(1.,line+.6*border+.39*pulse));
       color=mix(color,live,electric);
       alpha=mix(alpha,.8+.17*line,electric);
+    }
+    if(heat>0.&&coverage.y>0.){
+      float coal=sin(q.x*16.+waves*4.-t*3.)*sin(q.y*17.+grit.x*14.+t*2.);
+      float flame=smoothstep(.28,.94,coal);
+      color=mix(color,mix(vec3(.25,.007,.001),vec3(1.,.33,.012),.21+.79*flame),coverage.y);
+      alpha=mix(alpha,(.62+.34*flame)*smoothstep(0.,.2,heat)*(1.-smoothstep(2.04,2.5,heat)),coverage.y);
+    }
+    if(fieldTime>0.){
+      float spark=pow(max(0.,1.-abs(sin(5.*q.x+4.*q.y+waves+sin(14.*q.y+t*6.)*.35))),6.);
+      float surge=1.-smoothstep(.02,.21,abs(fieldTime-3.));
+      float warm=step(3.,fieldTime);
+      color=mix(color,vec3(.28,.14,.88)+vec3(.58,.75,.83)*(spark+surge),coverage.x*(.65-.32*electric));
+      alpha=max(alpha,coverage.x*(.24+.35*spark+.32*surge+warm*.09+.32*(1.-coverage.x)));
     }
     gl_FragColor=vec4(color,alpha);
     #include <colorspace_fragment>
@@ -188,7 +204,7 @@ function waterLayer(parent,clock,sky,slate){
  return water=>{
    if(last===water&&rev===water.version)return;
    last=water;rev=water.version;
-   for(let i=0;i<GRID*GRID;i++){bits[4*i]=water.end[i];bits[4*i+1]=water.zap[i];}
+   for(let i=0;i<GRID*GRID;i++){bits[4*i]=water.end[i];bits[4*i+1]=water.zap[i];bits[4*i+2]=water.fringe[i];bits[4*i+3]=water.heat[i];}
    let n=0;
    for(let j=water.history.length-1;j>=0&&n<impacts.length;j--){
      const [kind,x,z,r,t]=water.history[j];
