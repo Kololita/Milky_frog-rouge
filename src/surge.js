@@ -218,7 +218,7 @@ export class Surge{
      sites.push(best);
    }
    this.spray={perch:true,from:shelves.water,sites,launch:t+.43,land:t+1.68,delays:[0,.13,.215,.36],landed:0};
-   this.nextRain=t+9+4*random(rng);this.rainSeed=rng.seed;
+   this.nextRain=t+6+3*random(rng);this.rainSeed=rng.seed;
  }
  tick(b,dt,p){
    this.clock=b.enemyTime;this.hero={x:p.x,z:p.z};
@@ -249,10 +249,15 @@ export class Surge{
    });
    for(const zone of this.water.hot){
      if(t-zone.t<WARNING)continue;
-     const hit=new AttackMove({element:'electric',delivery:'ranged',label:'水面放电',poolId:zone.id,motionMultiplier:1.86,
-       poseDamage:12,impactLevel:1,heightMin:0,heightMax:.51,reach:.3,halfAngle:PI});
+     const strike=!zone.fired&&t>=zone.fireAt;
+     if(strike)zone.fired=true;
      this.both(b,p,(v,who)=>{
-       if(!this.water.hot.includes(zone)||zone.hits.has(who)||!this.water.pulse(v,zone,t))return;
+       if(!this.water.hot.includes(zone)||zone.hits.has(who))return;
+       const core=this.water.pulse(v,zone,t);
+       if(!core&&!(strike&&this.water.branchAt(v,zone)))return;
+       const hit=new AttackMove({element:'electric',delivery:'ranged',label:core?'水面放电':'分叉闪电',
+         poolId:zone.id,motionMultiplier:1.86*(core?1:.65),poseDamage:core?12:8,impactLevel:1,
+         heightMin:0,heightMax:.51,reach:.3,halfAngle:PI});
        // Clear the pulse on a successful jump too, so landing cannot retroactively hit.
        zone.hits.add(who);
        if((v.height??0)>.39)return;
@@ -260,7 +265,7 @@ export class Surge{
        this.contact(b,this.phase===2?b.enemies[1]:this.lead,v,who,hit,this.lead);
      });
      const actor=this.phase===2?b.enemies[1]:this.lead;
-     if(t-zone.t<WARNING+GROUND_WINDOW||t<zone.replyUntil||this.phase<2||actor.cores||actor.leap||actor.state==='windup'||actor.state==='dazed'||actor.state==='recover'||
+     if((zone.branches.size&&t<zone.fireAt+.16)||t-zone.t<WARNING+GROUND_WINDOW||t<zone.replyUntil||this.phase<2||actor.cores||actor.leap||actor.state==='windup'||actor.state==='dazed'||actor.state==='recover'||
         (zone.source&&zone.source===actor.spentSerial)||!this.water.charged(actor,zone,t))continue;
      this.water.stamp('absorb',zone,0,t,0,zone.id);
      actor.cores=2;

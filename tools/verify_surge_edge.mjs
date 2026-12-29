@@ -22,10 +22,12 @@ try{
   s.spray=null;s.next=s.nextHop=Infinity;
   Object.assign(e,{x:0,z:4,cores:2});
   const q={x:2.75,z:2};
-  s.pool({x:1.35,z:-1.7},1.55);s.pool({x:2.7,z:-1.9},1.35);s.pool(q,1.35);s.water.stamp('arc',q,0,s.clock);
+  s.pool({x:1.35,z:-1.7},1.55);s.pool({x:2.7,z:-1.9},1.35);s.pool(q,5.25);s.water.stamp('arc',q,0,s.clock);
   s.water.stamp('ember',{x:-2.5,z:2},1.72,s.clock,2.5,91);
   s.start(b,e,player.position,'cleave');
  });
+ await p.waitForFunction(()=>check.b.enemy.elapsed>.52);
+ await shot('forks');
  await p.waitForFunction(()=>check.b.enemy.elapsed>.92);
  await shot('charged');
  await p.waitForFunction(()=>check.b.enemy.move?.echo);

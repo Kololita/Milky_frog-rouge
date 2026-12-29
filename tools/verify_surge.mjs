@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {Battle} from '../src/battle.js';
 import {createCoopBattle,scaleCoopEnemies} from '../src/coop-battle.js';
-import {TidalWater} from '../src/surge-water.js';
+import {TidalWater,CELL,GRID,SPAN} from '../src/surge-water.js';
 import {jumpClearance} from '../src/combat.js';
 import {DODGE_TUNING,dodgeProgress} from '../src/dodge.js';
 import {sample,tunes,dist} from '../src/surge-shape.js';
@@ -31,8 +31,8 @@ function frames(b,n,p=hero,fps=60){
  const w=new TidalWater();
  for(let x=0;x<7;x++)w.stamp('water',{x,z:0},1.25,0);
  assert.ok(w.wet(hero,0));w.stamp('arc',hero,0,1);
- assert.ok(w.pulse({x:3,z:0},w.hot[0],1.9));
- assert.ok(w.pulse({x:5,z:0},w.hot[0],1.9));
+ assert.ok(!w.pulse({x:3,z:0},w.hot[0],1.9));
+ assert.ok(!w.pulse({x:5,z:0},w.hot[0],1.9));
  w.stamp('dry',{x:5,z:0},.56,1.62);
  assert.ok(w.wet({x:6,z:0},1.64));assert.ok(!w.wet({x:5,z:0},1.64));
  const wire=new TidalWater();wire.restore(w.history,w.serial);
@@ -141,12 +141,12 @@ for(const [distance,length] of [[2,6.5],[9,11.65],[12.5,13]]){
      assert.notEqual(s.active.id,last);last=s.active.id;attacks++;if(s.active.move.key==='seed')shots++;
    }
    if(s.spray?.perch&&previous!==s.spray){
-     if(previous)assert.ok(s.spray.land-previous.land>=9&&s.spray.land-previous.land<13.1);
+     if(previous)assert.ok(s.spray.land-previous.land>=6&&s.spray.land-previous.land<16.1);
      previous=s.spray;rains++;
    }
    if(i%60===0)assert.ok(s.water.area(b.enemyTime)<86);
  }
- assert.ok(rains>=4&&rains<=7);
+ assert.ok(rains>=6&&rains<=10);
  assert.ok(shots>=2);
  assert.ok(attacks>=17&&attacks<=25);
 }
@@ -266,9 +266,61 @@ for(const k of ['seed','burst']){
    }
  }
 }
+const cellPos=k=>({x:(k%GRID+.5)*CELL-SPAN/2,z:(Math.floor(k/GRID)+.5)*CELL-SPAN/2});
+{
+ const w=new TidalWater();
+ w.stamp('water',hero,5.7,0);w.stamp('arc',hero,0,0);
+ const zone=w.hot[0];
+ assert(zone.cells.length*CELL*CELL<=12&&zone.cells.every(k=>dist(hero,cellPos(k))<=2.2));
+ assert(zone.paths.length>=2&&zone.paths.length<=4);
+ assert(zone.paths.every(p=>p.length>=2&&p.length<=3.5));
+ assert(zone.branches.size>60);
+ let safe=0,total=0;
+ for(let k=0;k<w.end.length;k++){
+   const p=cellPos(k);
+   if(dist(hero,p)>2.8&&dist(hero,p)<4.8){
+     total++;if(!zone.branches.has(k)&&!zone.mask.has(k))safe++;
+   }
+   if(!zone.branches.has(k))continue;
+   assert(w.wet(p,1.2)&&!w.charged(p,zone,1.2)&&!zone.mask.has(k));
+   assert(Math.abs(w.forks[k*2]-zone.fireAt)<.001);
+ }
+ assert(safe/total>.72);
+ const copy=new TidalWater();copy.restore(JSON.parse(JSON.stringify(w.history)),w.serial);
+ assert.deepEqual(copy.forks,w.forks);
+ const path=zone.paths[0].route;
+ w.stamp('dry',cellPos(path[2]),.35,.36);
+ assert(!zone.branches.has(path.at(-1)));
+ const split=new TidalWater();
+ for(const x of [0,4.7])split.stamp('water',{x,z:0},2,0);
+ split.stamp('arc',hero,0,0);
+ assert([...split.hot[0].branches].every(k=>cellPos(k).x<2.4));
+ console.log('Flood: core area',zone.cells.length*CELL*CELL,'paths',zone.paths.length,'safe annulus %',Math.round(100*safe/total));
+}
+for(const fps of [30,60,120]){
+ function checkFork(mode){
+   const b=start(3),s=b.surge;
+   s.next=s.nextHop=Infinity;b.enemy.cores=1;
+   s.pool(hero,5.6);s.water.stamp('arc',hero,0,0);
+   const z=s.water.hot[0],p={...hero,...cellPos(z.paths[0].route.at(-2))};
+   assert(s.water.branchAt(p,z));
+   const pose=mode==='core'?hero:mode==='jump'?{...p,height:1}:mode==='roll'?{...p,dodgeName:'DodgeRoll',dodgeElapsed:.08}:p;
+   frames(b,Math.floor(1.15*fps),pose,fps);
+   if(mode!=='core')assert.equal(b.player.health,b.maxHealth);
+   frames(b,Math.ceil(.08*fps),pose,fps);
+   const damage=b.maxHealth-b.player.health;
+   assert(z.hits.has(0));
+   frames(b,fps,hero,fps);
+   assert.equal(b.maxHealth-b.player.health,damage);
+   return damage;
+ }
+ const full=checkFork('core'),reduced=checkFork('fork');
+ assert(full>0&&Math.abs(reduced-.65*full)<.025);
+ assert.equal(checkFork('jump'),0);assert.equal(checkFork('roll'),0);
+}
 // Conductive film, dry fringe, local extinction and late-join reconstruction.
 {
- const w=new TidalWater(),edge={x:1.8,z:0};
+ const w=new TidalWater(),edge={x:1.3,z:0};
  w.stamp('water',hero,1,0);w.stamp('arc',hero,0,0);
  const z=w.hot[0];
  assert(!w.pulse(edge,z,.84));assert(w.pulse(edge,z,.86));assert(!w.charged(edge,z,1));
@@ -278,7 +330,7 @@ for(const k of ['seed','burst']){
  assert(!w.burning(hero,3));assert(w.burning(edge,3));
  w.stamp('water',edge,.8,3.1);assert(!w.burning(edge,3.2));
  const copy=new TidalWater();copy.restore(JSON.parse(JSON.stringify(w.history)),w.serial);
- for(const k of ['end','zap','heat','fringe'])assert.deepEqual(copy[k],w[k]);
+ for(const k of ['end','zap','heat','fringe','forks'])assert.deepEqual(copy[k],w[k]);
 }
 for(const fps of [30,60,120]){
  const p={...hero,invulnerable:true};
@@ -288,7 +340,7 @@ for(const fps of [30,60,120]){
   s.water.stamp('water',e,2.6,0);s.water.stamp('arc',e,0,0);
   frames(b,Math.floor(.8*fps),p,fps);assert.equal(e.cores,0);
   frames(b,Math.ceil(.15*fps),p,fps);assert.equal(e.cores,0);
-  frames(b,Math.ceil(.17*fps),p,fps);assert.equal(e.cores,2);assert.equal(s.water.hot.length,0);
+  frames(b,Math.ceil(.45*fps),p,fps);assert.equal(e.cores,2);assert.equal(s.water.hot.length,0);
   if(phase===2)assert.equal(b.enemy.cores,0);
   for(const [key,left] of [['cleave',1],[phase===3?'burst':'ram',1],['rail',0]]){
    const from={x:e.x,z:e.z},turn=s.turn;
@@ -374,6 +426,29 @@ for(const phase of [2,3]){
  s.forced='ram';frames(b,24);b.player.health=b.maxHealth*.4;
  assert(b.usePotion());assert(frames(b,121).some(x=>x.type==='potionUsed'));
 }
+// Split a single discharge between two independently simulated players.
+{
+ const host=start(3),guest=start(3),duo=[host,guest],queue=[];
+ const s=host.surge;s.next=s.nextHop=Infinity;
+ s.pool(hero,5.6);s.water.stamp('arc',hero,0,0);
+ const z=s.water.hot[0],poses=[{...hero},{...hero,...cellPos(z.paths[0].route.at(-2))}];
+ Object.assign(host.enemy,{x:8,z:0});
+ for(const [i,b] of duo.entries()){
+   b.coop=createCoopBattle(b,i===0,m=>queue.push([1-i,JSON.parse(JSON.stringify(m))]),()=>poses[i]);
+   b.coop.setPeer(poses[1-i]);
+ }
+ for(let j=0;j<90;j++){
+   duo.forEach((b,i)=>{b.update(1/60,poses[i]);b.coop.step(b.takeEvents())});
+   while(queue.length){const [i,m]=queue.shift();duo[i].coop.receive(m);}
+   if(j===60){
+     assert(host.player.health<host.maxHealth);assert.equal(guest.player.health,guest.maxHealth);
+     assert.deepEqual(guest.surge.water.forks,s.water.forks);
+   }
+ }
+ const damage=duo.map(b=>b.maxHealth-b.player.health);
+ assert(Math.abs(damage[0]*.65-damage[1])<.025,JSON.stringify(damage));
+ assert.equal(z.hits.size,2);
+}
 // Exercise the actual host/guest packet path (not shared Surge objects).
 {
  const host=start(3),peer=start(3),queue=[],duo=[host,peer];
@@ -387,16 +462,18 @@ for(const phase of [2,3]){
    while(queue.length){const [i,m]=queue.shift();duo[i].coop.receive(m);}
  }};
  const s=host.surge,e=host.enemy;s.next=s.nextHop=Infinity;
- s.pool(e,2.6);s.water.stamp('arc',e,0,0);
+ Object.assign(poses[1],{x:e.x,z:e.z-1.4});
+ s.pool(e,4.65);s.water.stamp('arc',e,0,0);
+ assert(s.water.forks.some(x=>x>0));
  s.water.stamp('ember',{x:4,z:1},1.5,0,2.5,13);
  step(20);
- assert.deepEqual(peer.surge.water.fringe,s.water.fringe);assert.deepEqual(peer.surge.water.heat,s.water.heat);
+ assert.deepEqual(peer.surge.water.forks,s.water.forks);assert.deepEqual(peer.surge.water.fringe,s.water.fringe);assert.deepEqual(peer.surge.water.heat,s.water.heat);
  step(45);
  assert.equal(e.cores,0);assert.equal(peer.enemy.cores,0);
  assert.equal(s.water.hot.length,0);assert.equal(peer.surge.water.hot.length,0);
  assert(s.water.wet(e,s.clock));assert.deepEqual(peer.surge.water.fringe,s.water.fringe);
  poses[1].guarding=false;poses[1].invulnerable=true;
- s.water.stamp('arc',e,0,s.clock);step(78);
+ s.water.stamp('arc',e,0,s.clock);step(87);
  assert.equal(e.cores,2);assert.equal(peer.enemy.cores,2);
  assert.equal(peer.surge.water.hot.length,0);assert.deepEqual(peer.surge.water.end,s.water.end);
  poses[1].guarding=false;poses[1].invulnerable=true;

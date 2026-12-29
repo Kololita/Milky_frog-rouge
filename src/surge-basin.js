@@ -150,11 +150,12 @@ function build(root,clock){
 function waterLayer(parent,clock,sky,slate){
  const impacts=Array.from({length:8},()=>new T.Vector4(0,0,-10,0));
  const bits=new Float32Array(GRID*GRID*4),mask=new T.DataTexture(bits,GRID,GRID,T.RGBAFormat,T.FloatType);
+ const forks=new T.DataTexture(new Float32Array(GRID*GRID*2),GRID,GRID,T.RGFormat,T.FloatType);
  mask.needsUpdate=true;
  const ground=new T.Mesh(new T.PlaneGeometry(SPAN,SPAN),new T.ShaderMaterial({
-  transparent:true,depthWrite:false,uniforms:{mask:{value:mask},clock,sky,slate:{value:slate},impacts:{value:impacts}},
+  transparent:true,depthWrite:false,uniforms:{forks:{value:forks},mask:{value:mask},clock,sky,slate:{value:slate},impacts:{value:impacts}},
   vertexShader:`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-  fragmentShader:`uniform sampler2D mask,sky,slate;uniform vec4 impacts[8];uniform float clock;varying vec3 w;
+  fragmentShader:`uniform sampler2D mask,sky,slate,forks;uniform vec4 impacts[8];uniform float clock;varying vec3 w;
    // A warped cellular network breaks into short, connected forks.
    vec2 seed2(vec2 p){
      vec3 h=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -171,6 +172,17 @@ function waterLayer(parent,clock,sky,slate){
        second=min(second,max(first,r));first=min(first,r);
      }
      return sqrt(second)-sqrt(first);
+   }
+   // Trace the connected centreline across each 2x2 block. Filtering intensity
+   // alone breaks diagonal segments into bright dots at grazing camera angles.
+   float strand(vec2 f,vec2 a,vec2 b,float u,float v){
+     if(min(u,v)<.9)return 2.;
+     vec2 d=b-a;
+     return length(f-a-d*clamp(dot(f-a,d)/dot(d,d),0.,1.));
+   }
+   vec2 branch(ivec2 p){
+     vec2 value=texelFetch(forks,clamp(p,ivec2(0),ivec2(111)),0).rg;
+     return value.x>clock-.19?value:vec2(0.);
    }
    vec4 field(ivec2 p){
      vec4 t=texelFetch(mask,clamp(p,ivec2(0),ivec2(111)),0)-clock;
@@ -247,6 +259,30 @@ function waterLayer(parent,clock,sky,slate){
       color=mix(color,base+glow,fade*smoothstep(0.,.35,coverage.x));
       alpha=max(alpha,fade*coverage.x*min(.95,.16+.42*electric+.19*wind+.67*rim+.55*arc*strength));
     }
+    if(v.x>.07){
+      vec2 fa=branch(p),fb=branch(p+ivec2(1,0)),fc=branch(p+ivec2(0,1)),fd=branch(p+ivec2(1,1));
+      float when=max(max(fa.x,fb.x),max(fc.x,fd.x));
+      if(when>0.){
+        float age=t-when;
+        float signal=mix(mix(fa.y,fb.y,f.x),mix(fc.y,fd.y,f.x),f.y);
+        float width=smoothstep(.10,.32,signal);
+        float flash=step(0.,age)*(1.-smoothstep(.04,.19,age));
+        vec2 uv=f+.083*sin(q*34.+q.yx*23.+waves+t*3.);
+        vec2 A=vec2(0.),B=vec2(1.,0.),C=vec2(0.,1.),D=vec2(1.);
+        float gap=min(strand(uv,A,B,fa.y,fb.y),strand(uv,C,D,fc.y,fd.y));
+        gap=min(gap,min(strand(uv,A,C,fa.y,fc.y),strand(uv,B,D,fb.y,fd.y)));
+        gap=min(gap,min(strand(uv,A,D,fa.y,fd.y),strand(uv,B,C,fb.y,fc.y)));
+        if(fa.y>.9)gap=min(gap,length(uv));
+        if(fb.y>.9)gap=min(gap,length(uv-B));
+        if(fc.y>.9)gap=min(gap,length(uv-C));
+        if(fd.y>.9)gap=min(gap,length(uv-D));
+        float wire=1.-smoothstep(.025,.19,gap);
+        float fade=1.-smoothstep(.06,.19,age);
+        vec3 light=vec3(.17,.25,.8)*(.47+.13*sin(12.*age))+vec3(.78,.91,1.)*(wire+flash);
+        color+=light*width*fade;
+        alpha=max(alpha,width*fade*(.62+.34*max(flash,wire)));
+      }
+    }
     gl_FragColor=vec4(color,alpha);
     #include <colorspace_fragment>
    }`
@@ -264,6 +300,7 @@ function waterLayer(parent,clock,sky,slate){
      if(kind==='water')impacts[n++].set(x,z,t,r);
    }
    while(n<impacts.length)impacts[n++].z=-10;
+   forks.image.data=water.forks;forks.needsUpdate=true;
    mask.needsUpdate=true;
  };
 }

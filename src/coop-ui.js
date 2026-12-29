@@ -199,7 +199,7 @@ export function createCoop({battle:b,profile,readPose,readScene,animation,launch
   if(link)return;
   status(recoverToken?'正在恢复原房间…':invitation?'正在直连房主…':code&&local?'正在局域网查找房间 '+code+'…':'正在连接…');rank=Number($('duo-rank').value);
   const token=++attempt;
-  let port=location.port==='5226'?5226:5260;
+  let port=location.port==='5226'?5226:5262;
   if(!couch&&window.naiwaWindow?.startLan){
    try{port=await window.naiwaWindow.startLan();}
    catch{if(token===attempt)status('无法启动局域网服务，请重试。');return;}

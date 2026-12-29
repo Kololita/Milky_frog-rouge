@@ -4,15 +4,53 @@ export const GRID=112,SPAN=22.4,CELL=SPAN/GRID;
 const row=x=>Math.floor((x+SPAN/2)/CELL);
 const world=i=>(i+.5)*CELL-SPAN/2;
 const index=(x,z)=>row(z)*GRID+row(x);
-export const WARNING=.85, LIVE=3, SPREAD=4.5;
+export const WARNING=.85, LIVE=3, SPREAD=2.2, FORK_DELAY=.32;
 const fringe=[];
-for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++)if(i*i+j*j<=25)fringe.push([i,j]);
+for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)if(i*i+j*j<=6.25)fringe.push([i,j]);
 const size=GRID*GRID;
+const MAX_CORE=Math.floor(12/(CELL*CELL));
+const adjacent=[1,-1,GRID,-GRID];
+const directions=Array.from({length:8},(_,i)=>[Math.round(Math.cos(i*Math.PI/4)),Math.round(Math.sin(i*Math.PI/4))]);
+// Try outward routes from the wet boundary. Only the recorded strike and grid
+// determine the path, including on a late-joining client.
+function traceForks(w,zone){
+ const {x,z,id,cells}=zone,paths=[];
+ const wet=k=>w.end[k]>zone.fireAt&&w.zap[k]<=zone.t;
+ const candidates=[];
+ for(const base of cells){
+   if(!adjacent.some(d=>wet(base+d)))continue;
+   const a=Math.atan2(world(Math.floor(base/GRID))-z,world(base%GRID)-x);
+   let k=base,length=0;
+   const route=[base],limit=2.4+1.1*(.5+.5*Math.sin(7*a+id));
+   while(length<limit){
+     const angle=a+.56*Math.sin(route.length*1.74+id+base);
+     const dx=Math.cos(angle),dz=Math.sin(angle);
+     let best=.28,chosen=0,step=0;
+     for(const [u,v] of directions){
+       const n=k+u+GRID*v,h=Math.hypot(u,v);
+       if(!wet(n)||route.includes(n)||length+h*CELL>limit)continue;
+       if(u&&v&&(!wet(k+u)||!wet(k+GRID*v)))continue;
+       const score=(u*dx+v*dz)/h;
+       if(score>best){best=score;chosen=n;step=h*CELL;}
+     }
+     if(!chosen)break;
+     k=chosen;route.push(k);length+=step;
+   }
+   if(length>=1) candidates.push({a,length,route});
+ }
+ candidates.sort((a,b)=>b.length-a.length);
+ for(const c of candidates){
+   if(paths.some(p=>Math.cos(p.a-c.a)>.30))continue;
+   paths.push(c);if(paths.length===4)break;
+ }
+ return paths;
+}
 export class TidalWater{
  constructor(){
    this.end=new Float64Array(size);this.zap=new Float64Array(size);
    this.fringe=new Float64Array(size);this.heat=new Float64Array(size);
    this.owner=new Uint32Array(size);this.fireId=new Uint32Array(size);
+   this.forks=new Float32Array(size*2);
    this.hot=[];this.history=[];this.version=0;this.serial=0;
  }
  wet(p,now){return this.end[index(p.x,p.z)]>now;}
@@ -73,7 +111,7 @@ export class TidalWater{
      for(const cmd of history)if(cmd[6]>this.serial)this.apply(cmd);
    }else{
      for(const field of [this.end,this.zap,this.fringe,this.owner,this.heat,this.fireId])field.fill(0);
-     this.hot=[];
+     this.hot=[];this.forks.fill(0);
      for(const cmd of history)this.apply(cmd);
    }
    this.serial=serial;this.history=history;
@@ -87,25 +125,32 @@ export class TidalWater{
     }
  }
  connect(x,z,t,id,source){
-   const k=index(x,z),cells=[k],until=t+WARNING+LIVE;
-   this.zap[k]=until;
-   for(let j=0;j<cells.length;j++){
-     const n=cells[j];
-     this.end[n]=until;this.owner[n]=id;
-     for(const d of [1,-1,GRID,-GRID]){
+   const k=index(x,z),cells=[],until=t+WARNING+LIVE;
+   if(!(this.end[k]>t)||this.zap[k]>t)return;
+   // Grow the nearest connected frontier first, avoiding a diamond at the cap.
+   const frontier=[k],seen=new Set(frontier),ranges=new Map([[k,0]]);
+   const range=n=>Math.hypot(world(n%GRID)-x,world(Math.floor(n/GRID))-z);
+   while(frontier.length&&cells.length<MAX_CORE){
+     let best=0;
+     for(let j=1;j<frontier.length;j++)if(ranges.get(frontier[j])<ranges.get(frontier[best]))best=j;
+     const n=frontier[best];frontier[best]=frontier.at(-1);frontier.pop();
+     cells.push(n);this.end[n]=this.zap[n]=until;this.owner[n]=id;
+     for(const d of adjacent){
        const v=n+d;
-       if(this.end[v]>t&&this.zap[v]<=t&&Math.hypot(world(v%GRID)-x,world(Math.floor(v/GRID))-z)<=SPREAD){
-         this.zap[v]=until;cells.push(v);
+       if(!seen.has(v)&&this.end[v]>t&&this.zap[v]<=t&&range(v)<=SPREAD){
+         seen.add(v);ranges.set(v,range(v));frontier.push(v);
        }
      }
    }
-   this.hot.push({id,t,until,source,cells,x,z,hits:new Set()});
+   const zone={id,t,until,source,cells,x,z,hits:new Set(),fireAt:t+WARNING+FORK_DELAY,fired:false};
+   zone.paths=traceForks(this,zone);
+   this.hot.push(zone);
    this.rebuild(t);
  }
  rebuild(t){
-   this.fringe.fill(0);
+   this.fringe.fill(0);this.forks.fill(0);
    for(const zone of this.hot){
-     zone.mask=new Set();
+     zone.mask=new Set();zone.branches=new Set();
      for(const k of zone.cells){
        if(this.owner[k]!==zone.id||this.zap[k]<=t)continue;
        const x=k%GRID,y=Math.floor(k/GRID);
@@ -116,8 +161,24 @@ export class TidalWater{
          zone.mask.add(n);this.fringe[n]=zone.until;
        }
      }
+     if(t>zone.fireAt+.2)continue;
+     for(const {route} of zone.paths){
+       if(this.owner[route[0]]!==zone.id)continue;
+       for(let i=1;i<route.length;i++){
+         const k=route[i];
+         if(this.end[k]<=zone.fireAt||this.zap[k]>t)break;
+         for(const d of [0,...adjacent]){
+           const n=k+d;
+           if(this.end[n]<=zone.fireAt||this.zap[n]>t||zone.mask.has(n))continue;
+           zone.branches.add(n);
+           this.forks[n*2]=zone.fireAt;
+           this.forks[n*2+1]=Math.max(this.forks[n*2+1],d===0?1:.35);
+         }
+       }
+     }
    }
  }
+ branchAt(p,zone){return zone.branches.has(index(p.x,p.z));}
  // A short detour to the nearest charged cell, never to the dry fringe.
  approach(actor,t,speed){
    let goal,best=3.25;
