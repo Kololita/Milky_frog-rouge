@@ -129,6 +129,12 @@ const server=createServer((req,res)=>{
   input.on('error',()=>res.destroy()).pipe(res);
  }catch{res.writeHead(404).end();}
 });
+// Bind before attaching ws, which otherwise re-emits EADDRINUSE as an unhandled error.
+// Node uses a dual-stack socket where available and falls back to IPv4.
+await new Promise((resolve,reject)=>{
+ server.once('error',reject);
+ server.listen(port,resolve);
+});
 const sockets=new WebSocketServer({server,path:'/coop',maxPayload:128*1024,verifyClient:({req,origin})=>{
  const ip=req.socket.remoteAddress,host=req.headers.host;
  const grant=access(req,new URL(req.url,'http://localhost'));
@@ -220,11 +226,6 @@ sockets.on('connection',(ws,req)=>{
   seat.ws=null;send(other.ws,{type:'offline'});
   clearTimeout(room.expire);room.expire=setTimeout(()=>end(room,'重连超时'),120000);
  });
-});
-// Node uses a dual-stack socket where available and falls back to IPv4.
-await new Promise((resolve,reject)=>{
- server.once('error',reject);
- server.listen(port,resolve);
 });
 const heartbeat=setInterval(()=>{for(const ws of sockets.clients){if(!ws.alive)ws.terminate();else{ws.alive=false;ws.ping();}}},5000).unref();
 port=server.address().port;

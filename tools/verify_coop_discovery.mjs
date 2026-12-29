@@ -22,6 +22,7 @@ async function until(predicate){
 try{
  for(let i=0;i<2;i++)servers.push(await startLanHost(0));
  const [a,b]=servers;
+ await assert.rejects(startLanHost(a.port),{code:'EADDRINUSE'});
  const host=connect(a);await until(()=>host.seat);
  const guest=connect(b,host.seat.code);
  await until(()=>guest.link.connected&&host.link.connected);
