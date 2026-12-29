@@ -17,6 +17,13 @@ function start(phase=1,key,d=2){
  }
  return b;
 }
+{
+ const b=start(),r=e=>[e.resistances.fire,e.resistances.water,e.resistances.electric];
+ assert.deepEqual(r(b.enemy),[32,20,10]);
+ b.surge.enter(b,2);
+ assert.deepEqual(b.enemies.map(r),[[20,10,32],[10,32,20]]);
+ b.surge.enter(b,3);assert.deepEqual(r(b.enemy),[32,32,32]);
+}
 function frames(b,n,p=hero,fps=60){
  const events=[];for(let i=0;i<n;i++){b.update(1/fps,p);events.push(...b.takeEvents());}return events;
 }

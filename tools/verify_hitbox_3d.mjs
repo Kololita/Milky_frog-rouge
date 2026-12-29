@@ -15,7 +15,7 @@ b.beginAttack('Attack1');b.resolveAttack(.3,{...pose,height:2});assert.equal(b.e
 const event=b.takeEvents().find(e=>e.type==='debugHitbox'),points=hitboxWirePoints(event);
 assert.equal(Math.min(...points.map(p=>p.y)),event.yMin);assert.equal(Math.max(...points.map(p=>p.y)),event.yMax);
 b.enemy.height=3;b.launchWave({...pose,height:0});b.updateWaves(.2);assert.equal(b.enemy.health,b.enemy.maxHealth,'Ground wave hits a high target');
-b.enemy.height=0;b.waves=[];b.launchWave({...pose,height:0});b.updateWaves(.2);assert.equal(b.enemy.health,b.enemy.maxHealth-36);
+b.enemy.height=0;b.waves=[];b.launchWave({...pose,height:0});b.updateWaves(.2);assert.equal(b.enemy.health,b.enemy.maxHealth-30);
 const html=await fs.readFile(new URL('../index.html',import.meta.url),'utf8');
 // The low shell model has a taller hurtbox so grounded punches can reach it.
 for(const [name,attack] of Object.entries(ATTACK_STATS)){

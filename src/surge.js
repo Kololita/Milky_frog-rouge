@@ -40,10 +40,16 @@ export function select(s,e,d){
  const v=random(s)*total;
  return choices.find(x=>x[1]>v)?.[0]??null;
 }
+const elementalGuard={
+ water:{fire:32,water:20,electric:10},
+ fire:{electric:32,fire:20,water:10},
+ electric:{water:32,electric:20,fire:10},
+ prism:{water:32,fire:32,electric:32}
+};
 class SurgeActor extends Monster{
  get invulnerable(){return !!this.surge?.transition||super.invulnerable;}
  get damageTakenMultiplier(){return this.state==='dazed'?1.52:super.damageTakenMultiplier;}
- get resistances(){return {...super.resistances,...(this.form==='prism'?{}:{[this.form]:32})};}
+ get resistances(){return {...super.resistances,...elementalGuard[this.form]};}
  contactRadius(p){return sample(this).r*contour(this,angle(this,p));}
  act(b,dt,p){this.surge.drive(this,b,dt,p);}
 }

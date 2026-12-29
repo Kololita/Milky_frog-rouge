@@ -38,7 +38,7 @@ export const IMPACT_LEVELS=tunable('IMPACT_LEVELS',{
   3:Object.freeze({stun:.2,knockback:1.2,knockDuration:.2,daze:1}),
 });
 export const ATTACK_STATS=tunable('ATTACK_STATS',{
-  CounterWave:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.55,heightMax:1.35,label:'气功推掌',motionMultiplier:2,times:[.54],range:1.17*1.2,halfAngle:Math.PI*.34,impactLevel:2},
+  CounterWave:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.55,heightMax:1.35,label:'气功推掌',motionMultiplier:1,times:[.54],range:1.17*1.2,halfAngle:Math.PI*.34,impactLevel:2},
   Attack1:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.65,heightMax:1.2,label:'左直拳',motionMultiplier:1,times:[.27],range:.96*1.2,halfAngle:Math.PI*.29,impactLevel:1},
   Attack2:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.65,heightMax:1.2,label:'跨步右直拳',motionMultiplier:1.2,times:[.42],range:1.04*1.2,halfAngle:Math.PI*.29,impactLevel:1},
   Attack3:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0.6,heightMax:1.25,label:'三连拳',motionMultiplier:.8,times:[.18,.41,.65],range:1.02*1.2,halfAngle:Math.PI*.31,impactLevel:0},
@@ -47,7 +47,7 @@ export const ATTACK_STATS=tunable('ATTACK_STATS',{
   AirAttack:{...COMBAT_DAMAGE_TYPES.punch,heightMin:0,heightMax:0.65,label:'跳跃下砸',motionMultiplier:3,times:[.50],range:1.665,halfAngle:Math.PI,impactLevel:3,radial:true},
 });
 export const COUNTER_CHARGE=tunable('COUNTER_CHARGE',{minimum:.5,stageDuration:1,maxStages:3,bonusPerStage:.2,fullBonus:.2});
-export const WAVE_STATS=tunable('WAVE_STATS',{...COMBAT_DAMAGE_TYPES.chargedOrb,heightMin:.37,heightMax:1.33,range:1.55*3.5,speed:8,radius:.48,motionMultiplier:3.6,hitCooldown:1,impactLevel:1});
+export const WAVE_STATS=tunable('WAVE_STATS',{...COMBAT_DAMAGE_TYPES.chargedOrb,heightMin:.37,heightMax:1.33,range:1.55*3.5,speed:8,radius:.48,motionMultiplier:3,hitCooldown:1,impactLevel:1});
 export function currentImpactResistance(enemy){
  const startup=enemy.state==='windup'?(enemy.move?.startupResilience??enemy.stats?.startupResilience):undefined;
  return Math.max(0,Math.floor(startup??enemy.impactResistance??0));

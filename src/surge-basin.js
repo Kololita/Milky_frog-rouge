@@ -12,7 +12,24 @@ function texture(file,repeat=1){
  return t;
 }
 const sized=(r,h)=>new T.CylinderGeometry(r*.87,r,h,7,2,false);
+// Only clip foreground scenery. The court, living enemies and effects stay intact.
+// A shared plane works even when the bank and pedestals share one merged mesh.
 function build(root,clock){
+ const cut={value:new T.Vector3(0,0,-100)};
+ const foreground=`
+   float side=dot(vec3(basinXZ,1.),basinCut);
+   if(side>0. && dot(basinXZ,basinXZ)>123.21){
+     float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+     if(side>noise*.55)discard;
+   }
+ `;
+ function clipBank(material){
+   material.onBeforeCompile=shader=>{
+     shader.uniforms.basinCut=cut;
+     shader.vertexShader='varying vec2 basinXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n basinXZ=(modelMatrix*vec4(position,1.)).xz;');
+     shader.fragmentShader='varying vec2 basinXZ;uniform vec3 basinCut;\n'+shader.fragmentShader.replace('void main() {','void main() {'+foreground);
+   };
+ }
  const sky=texture('reed-field/valley');
  const dome=new T.Mesh(new T.SphereGeometry(66,64,32),new T.MeshBasicMaterial({map:sky,side:T.BackSide,color:0xc6d6d4,fog:false,depthWrite:false}));
  dome.scale.x=-1;dome.renderOrder=-5;root.add(dome);
@@ -63,10 +80,11 @@ function build(root,clock){
    if(j%4===0)part(gold,new T.BoxGeometry(.17,.029,.63),10.33*sin(a),-.009,10.33*cos(a),a);
  }
  const fallMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{
-   flow:{value:texture('stone-platform/cascade')},froth:{value:texture('stone-platform/waterfall-foam')},clock},
-   vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`varying vec2 v;uniform float clock;uniform sampler2D flow,froth;
+   basinCut:cut,flow:{value:texture('stone-platform/cascade')},froth:{value:texture('stone-platform/waterfall-foam')},clock},
+   vertexShader:`varying vec2 basinXZ,v;void main(){basinXZ=(modelMatrix*vec4(position,1.)).xz;v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec2 basinXZ,v;uniform vec3 basinCut;uniform float clock;uniform sampler2D flow,froth;
    void main(){
+     ${foreground}
      float thread=texture2D(flow,vec2(v.x,v.y+.33*clock)).g;
      float mist=texture2D(froth,vec2(v.x*2.,v.y*2.+clock*.52)).g;
      float edge=smoothstep(.0,.21,min(v.x,1.-v.x)+.051*mist);
@@ -100,7 +118,9 @@ function build(root,clock){
     flash:0,state:'idle',heading:Math.PI,gel:new Float32Array(32)};
    return s=>{
      const pose=stagePose(s,key);
-     group.visible=!!pose&&pose.size>.003;if(!group.visible)return;
+     group.visible=!!pose&&pose.size>.003&&
+       (s.scene!=null||pose.x*cut.value.x+pose.z*cut.value.y+cut.value.z<-.25);
+     if(!group.visible)return;
      const {size,squash}=pose,base=size/Math.sqrt(squash);
      group.scale.set(base,size*squash,base);
      group.position.set(pose.x,pose.y,pose.z);
@@ -109,6 +129,7 @@ function build(root,clock){
    };
  });
  for(const [m,items] of batches){
+   clipBank(m);
    const mesh=new T.Mesh(mergeGeometries(items),m);mesh.receiveShadow=true;root.add(mesh);
  }
  const drops=new T.BufferGeometry(),dust=[];
@@ -120,7 +141,11 @@ function build(root,clock){
  const spray=new T.Points(drops,new T.PointsMaterial({color:0xe9fffe,size:.063,transparent:true,opacity:.39,depthWrite:false}));
  root.add(spray);
  const layer=waterLayer(root,clock,sky,marble.map),fx=createSurgeEffects(root);
- return (b,hero)=>{spray.position.y=.09*sin(clock.value*4);layer(b.surge.water);for(const show of cast)show(b.surge);fx(b,hero);};
+ return (b,hero,camera)=>{
+   const dx=camera?.x-hero.x,dz=camera?.z-hero.z,len=Math.hypot(dx,dz);
+   if(len>.01&&!b.surge.scene)cut.value.set(dx/len,dz/len,1.45-(dx*hero.x+dz*hero.z)/len);
+   else cut.value.set(0,0,-100);
+   spray.position.y=.09*sin(clock.value*4);layer(b.surge.water);for(const show of cast)show(b.surge);fx(b,hero);};
 }
 function waterLayer(parent,clock,sky,slate){
  const impacts=Array.from({length:8},()=>new T.Vector4(0,0,-10,0));
@@ -246,5 +271,5 @@ export function createBasin(scene){
  const root=new T.Group();root.visible=false;root.userData.cameraOcclusion=false;scene.add(root);
  let update;const clock={value:0};
  return {root,setMode(on){root.visible=on;if(on&&!update)update=build(root,clock);},
-  update(b,hero){if(root.visible&&b.surge){clock.value=b.surge.clock;update(b,hero);}}};
+  update(b,hero,camera){if(root.visible&&b.surge){clock.value=b.surge.clock;update(b,hero,camera);}}};
 }

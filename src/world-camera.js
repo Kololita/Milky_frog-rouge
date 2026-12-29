@@ -28,7 +28,7 @@ export function targetLockAngle(player,enemy,cameraPosition) {
   return Math.atan2(Math.abs(ax*bz-az*bx),ax*bx+az*bz);
 }
 
-const lockable=enemy=>enemy&&enemy.health>0&&!enemy.field;
+const lockable=enemy=>enemy&&enemy.health>0&&!enemy.field&&!enemy.retired;
 
 /** Camera-only lock with a dead zone and a latched, shortest-arc recenter. */
 export class TargetLock {
@@ -49,7 +49,13 @@ export class TargetLock {
     if(!lockable(this.target))this.clear();
     const next=this.nearestOther(enemies,player);
     if(!this.target||!next)this.toggle(next);
-    else this.releaseAt=now+400;
+    else this.releaseAt=now+300;
+  }
+  followDeath(enemies,player){
+    if(!this.target||this.target.health>0&&!this.target.retired&&enemies.includes(this.target))return null;
+    this.clear();
+    this.toggle(this.nearestOther(enemies,player));
+    return this.target;
   }
   checkHold(now){
     if(this.releaseAt!==null&&now>=this.releaseAt)this.clear();

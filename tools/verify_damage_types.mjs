@@ -219,7 +219,7 @@ for(const concentration of [0,3]){
   near(charge.attack.chargeMultiplier,expected);
   charge.resolveAttack(.539,pose);assert.equal(charge.waves.length,0);
   charge.resolveAttack(.54,pose);assert.equal(charge.waves.length,1);
-  near(charge.waves[0].damage,Math.round(36*expected*100)/100);
+  near(charge.waves[0].damage,Math.round(30*expected*100)/100);
   charge.waves=[];
   charge.player.counterReady=true;charge.player.counterUntil=charge.time+5;
  }

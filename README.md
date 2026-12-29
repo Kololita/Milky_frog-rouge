@@ -2,17 +2,21 @@
 
 《奶蛙》是一款第三人称动作 Roguelike。你可以从九个职业中选择一只奶蛙，在十六层远征中探索路线、收集装备，用拳掌、闪避和专属大招挑战武士。
 
-**源码 v0.8.1** · **已发布的 Windows x64 安装版 v0.6.0**
+**源码 v0.8.1** · **已发布的 Windows x64 安装版 v0.8.1**
 
-[查看当前源码](https://github.com/Kololita/Milky_frog-rouge/tree/main) · [下载安装版](https://github.com/Kololita/Milky_frog-rouge/releases/download/v0.6.0/Naiwa-0.6.0-Setup-x64.exe) · [查看更新说明](https://github.com/Kololita/Milky_frog-rouge/releases/tag/v0.6.0)
+[查看当前源码](https://github.com/Kololita/Milky_frog-rouge/tree/codex/release-0.8.1) · [下载安装版](https://github.com/Kololita/Milky_frog-rouge/releases/download/v0.8.1/Naiwa-0.8.1-Setup-x64.exe) · [查看更新说明](https://github.com/Kololita/Milky_frog-rouge/releases/tag/v0.8.1)
 
 ## v0.8.1 潮生
 
-在单人或双人竞技场选择「潮生」。先与水体交锋，再应对火雷双体，最后三元素合流。跳过低浪、弹反霆斧、重击火囊泄压。双体阶段场地干燥。合体后站在积水里能避火，雷触水后要离开亮起的区域。见[招式、原理和试玩记录](docs/monsters/潮生.md)。
+在单人或双人竞技场选择「潮生」。先与水体交锋，再应对火雷双体，最后三元素合流。跳过低浪、弹反霆斧、重击火囊泄压。双体阶段，水体会从高台向场中洒水。站在积水里能避火，雷触水后要离开亮起的区域。见[招式、原理和试玩记录](docs/monsters/潮生.md)。
+
+首次单人远征包含实战教学，可以在设置中跳过。双人模式新增同机分屏，键鼠和手柄各控制一位玩家。
+
+默认点按锁定键锁定或解除。在设置中打开「多目标手动切换」后，有多个目标时点按换到最近的另一只，按住 0.3 秒解除。移动鼠标或拨动右摇杆不会切换敌人。
 
 ## v0.8.0 双人联机与 Xbox 手柄
 
-本版为 Windows x64 测试版。可在 [PR #5](https://github.com/Kololita/Milky_frog-rouge/pull/5) 查看测试包和验证情况。上方 v0.6.0 正式版不含以下功能。
+可在 [PR #5](https://github.com/Kololita/Milky_frog-rouge/pull/5) 查看测试包和验证情况。
 
 - **双人远征与竞技场**　两人分别选择职业、形象和装备。开局赠礼、选路和战后传送门需要站在同一圈，填满各自的半圆。两人遇到相同事件，奖励分别抽取。敌人生命为同进阶单人的 2.5 倍，攻击力与单人一致。
 - **局域网直连**　房主建房后复制直连邀请码或完整邀请链接。队友可以在同版客户端里粘贴，直接使用本机资源。只输入六位房间码时需要局域网允许广播。没有客户端也可以在浏览器打开完整邀请链接。

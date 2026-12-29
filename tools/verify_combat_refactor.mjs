@@ -7,7 +7,7 @@ import {moveActorMotion} from '../src/actor-collision.js';
 import {gameFixture} from './game_fixture.mjs';
 const pose={x:0,z:0,heading:0,height:0,landed:true};
 assert.equal(PLAYER_STATS.attackPower,10);assert.equal(BACK_THROW.motionMultiplier,7.5);
-const expected={Attack1:5,Attack2:6,Attack3:4,Attack4:20,CounterWave:20,RunAttack:6,AirAttack:15};
+const expected={Attack1:5,Attack2:6,Attack3:4,Attack4:20,CounterWave:5,RunAttack:6,AirAttack:15};
 for(const [name,base] of Object.entries(expected))for(const power of [5,10,12.5])for(const empowered of [false,true]){
  const b=new Battle();b.player.attackPower=power;b.player.energy=empowered?99:0;b.player.rageUntil=empowered?10:0;
  b.enemy.z=1;b.enemy.health=b.enemy.maxHealth=10000;b.enemy.superArmor=true;
@@ -17,9 +17,9 @@ for(const [name,base] of Object.entries(expected))for(const power of [5,10,12.5]
  assert(hits.every(e=>e.damage===damage));assert.equal(b.enemy.health,10000-damage*stats.times.length);
 }
 {
- const b=new Battle();b.enemy.z=1;b.enemy.superArmor=true;const wave=b.launchWave(pose);assert.equal(wave.damage,36);
- b.player.attackPower=20;b.updateWaves(.2);assert.equal(b.enemy.health,ENEMY_STATS.health-36,'Wave did not snapshot power at launch');
- assert.equal(b.launchWave(pose).damage,72);assert.equal(WAVE_STATS.motionMultiplier,3.6);
+ const b=new Battle();b.enemy.z=1;b.enemy.superArmor=true;const wave=b.launchWave(pose);assert.equal(wave.damage,30);
+ b.player.attackPower=20;b.updateWaves(.2);assert.equal(b.enemy.health,ENEMY_STATS.health-30,'Wave did not snapshot power at launch');
+ assert.equal(b.launchWave(pose).damage,60);assert.equal(WAVE_STATS.motionMultiplier,3);
 }
 for(const power of [5,10]){
  const b=new Battle();b.reset('samurai');b.enemy.z=1;b.enemy.heading=0;b.player.attackPower=power;

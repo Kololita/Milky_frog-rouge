@@ -58,10 +58,13 @@ console.log('TARGET_LOCK_VERIFIED',JSON.stringify(report));
  const lock=new TargetLock(),near={health:1,x:1,z:0},far={health:1,x:8,z:0};
  const group=[far,enemy,near,{health:0,x:0,z:0},{health:1,x:0,z:0,field:{}}];
  lock.press(group,player,0);lock.release(group,player,1);assert.equal(lock.target,near);
- lock.press(group,player,10);lock.release(group,player,409);assert.equal(lock.target,enemy);
- lock.press(group,player,500);lock.checkHold(900);assert.equal(lock.target,null);
+ lock.press(group,player,10);lock.release(group,player,309);assert.equal(lock.target,enemy);
+ lock.press(group,player,500);lock.checkHold(800);assert.equal(lock.target,null);
  lock.release(group,player,901);assert.equal(lock.target,null);
  lock.press([near],player,950);lock.press([near],player,1000);assert.equal(lock.target,null);
  lock.press(group,player,1050);lock.press(group,player,1100);lock.cancelPress();
  lock.checkHold(1600);assert.equal(lock.target,near);
+ far.z=.05;far.x=0;
+ assert.equal(lock.followDeath(group,player),null);assert.equal(lock.target,near);
+ near.health=0;assert.equal(lock.followDeath(group,player),far);
 }

@@ -865,7 +865,12 @@ function controlKeyDown(event) {
     if(battle.player.health<=0 && event.code!=='Home')return;
     if (event.code === 'KeyR') restoreStanding();
     else if (event.code === 'Home') {if(runGame?.run?.status!=='battle')returnToOrigin();}
-    else if (event.code === 'KeyQ') {targetLock.press(battle.enemies,player.position,performance.now());if(targetLock.target)battle.focusEnemy(targetLock.target);updateCamera();}
+    else if (event.code === 'KeyQ') {
+      if(settings.values.manualLock)targetLock.press(battle.enemies,player.position,performance.now());
+      else targetLock.toggle(battle.nearestEnemy(player.position));
+      if(targetLock.target)battle.focusEnemy(targetLock.target);
+      updateCamera();
+    }
     else if (event.code === 'KeyF') startPlayerUltimate();
     else if (event.code === 'KeyI') equipmentMenu.open();
     else if (event.code === 'KeyE') battle.beginSkill();
@@ -877,7 +882,7 @@ function controlKeyDown(event) {
   }
 }
 function controlKeyUp(event) {
-  if(event.code==='KeyQ'){
+  if(event.code==='KeyQ'&&settings.values.manualLock){
     if(settings.opened||equipmentMenu.opened){targetLock.cancelPress();return;}
     targetLock.release(battle.enemies,player.position,performance.now());
     if(targetLock.target)battle.focusEnemy(targetLock.target);
@@ -1054,7 +1059,7 @@ document.addEventListener('mousemove', event => {
     const now=performance.now();
     if(now-lockMouseAt>180||Math.sign(delta)!==Math.sign(lockMouseAccum))lockMouseAccum=0;
     lockMouseAt=now;
-    if(now-lockSwitchAt>=300){
+    if(!settings.values.manualLock&&now-lockSwitchAt>=300){
       lockMouseAccum+=delta;
       if(Math.abs(lockMouseAccum)>=40){
         const next=targetLock.switchDirection(Math.sign(lockMouseAccum),battle.enemies,player.position,orbit);
@@ -1600,7 +1605,11 @@ function faceVictoryTarget(){
   updateCamera();
 }
 function updateCamera(dt=0) {
-  targetLock.checkHold(performance.now());
+  if(settings.values.manualLock){
+    targetLock.checkHold(performance.now());
+    const next=targetLock.followDeath(battle.enemies,player.position);
+    if(next)battle.focusEnemy(next);
+  }
   targetLock.update(orbit,player.position,dt,{playerAlive:battle.player.health>0,fov:camera.fov,aspect:camera.aspect});
   lockRing.visible=Boolean(targetLock.target)&&!battle.surge?.scene&&settings.values.ui!=='none';
   if(targetLock.target)lockRing.position.set(targetLock.target.x,.025,targetLock.target.z);
@@ -2114,7 +2123,7 @@ xbox=createXbox({
     if(!stick.r)return;
     exitActiveLaugh();
     if(targetLock.target){
-      if(padFlickReady&&Math.abs(stick.x)>.65&&time-padFlickTime>=180){
+      if(!settings.values.manualLock&&padFlickReady&&Math.abs(stick.x)>.65&&time-padFlickTime>=180){
         const next=targetLock.switchDirection(Math.sign(stick.x),battle.enemies,player.position,orbit);
         if(next)battle.focusEnemy(next);
         padFlickReady=false;padFlickTime=time;
@@ -2307,7 +2316,7 @@ renderer.setAnimationLoop(time => {
   const victoryKey=document.querySelector('#victory-interaction kbd');
   if(victoryKey&&victoryKey.textContent!==interact)victoryKey.textContent=interact;
   mirrorPrompt.hidden=!(inPractice&&arenaView.court.root.visible&&nearestMirror(battle.enemy,player.position)&&!settings.opened&&!equipmentMenu.opened);
-  arenaView.basin.update(battle,player.position);
+  arenaView.basin.update(battle,player.position,camera.position);
   if(arenaView.court.root.visible)arenaView.court.update(battle.enemy,battle.enemyTime);
   if(arenaView.stonePlatform.visible)arenaView.stonePlatform.userData.update(battle.enemyTime);
   arenaView.reedField.update(battle.enemyTime,arenaView.reedField.root.visible?battlePose():null,battle.enemy);
